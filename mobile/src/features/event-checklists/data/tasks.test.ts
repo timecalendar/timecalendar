@@ -152,6 +152,18 @@ describe("countTasksOnlyOn", () => {
     expect(lost().sort()).toEqual(["a", "done", "gone"])
   })
 
+  it("does not warn about a task without a copy if another source has the class", async () => {
+    insertCalendars("cal-1", "cal-2")
+    await commitSync(
+      ["cal-1", "cal-2"].map((calendarId) =>
+        classRow({ uid: "shared", calendarId }),
+      ),
+    )
+    insertOldTask("t", "shared")
+    expect(countTasksOnlyOn("cal-1")).toBe(0)
+    expect(countTasksOnlyOn("cal-2")).toBe(0)
+  })
+
   it("counts a task that has no copy of its class yet", () => {
     insertCalendars("cal-1")
     db.insert(calendarEvents)
@@ -206,7 +218,7 @@ describe("with 5,000 classes and 500 tasks", () => {
 
     let timetableReads = 0
     database.onExecute = (source) => {
-      if (/^select [^;]* from "calendar_events"$/iu.test(source))
+      if (/^select [^;]* from "calendar_events" order by/iu.test(source))
         timetableReads += 1
     }
     const search = measure(() => readTasks())

@@ -1,6 +1,8 @@
 import {
   and,
   calendarEvents,
+  classColumns,
+  preferredClass,
   db,
   eq,
   gt,
@@ -19,7 +21,9 @@ import type { CalendarEvent } from "@/features/calendar/data/types"
 // merges these with personal events and filters the combined set, so filtering here
 // too would be redundant).
 export function useSyncedEvents(): CalendarEvent[] {
-  const { data } = useLiveQuery(db.select().from(calendarEvents))
+  const { data } = useLiveQuery(
+    db.select(classColumns).from(calendarEvents).where(preferredClass),
+  )
   return [...decodeSyncedEventRows(data).accepted]
 }
 
@@ -27,10 +31,11 @@ export function selectSyncedTimedRowsInRange(range: { from: Date; to: Date }) {
   const fromIso = range.from.toISOString()
   const toIso = range.to.toISOString()
   return db
-    .select()
+    .select(classColumns)
     .from(calendarEvents)
     .where(
       and(
+        preferredClass,
         eq(calendarEvents.allDay, false),
         // One range bound on `starts_at` so `calendar_events_range_idx`
         // (all_day, starts_at, ends_at) serves the scan; the `gte` arm keeps a
@@ -54,10 +59,11 @@ export function selectSyncedDateOnlyRowsInRange(range: {
   const fromDayIso = `${range.fromDay}T00:00:00.000Z`
   const toDayIso = `${range.toDay}T00:00:00.000Z`
   return db
-    .select()
+    .select(classColumns)
     .from(calendarEvents)
     .where(
       and(
+        preferredClass,
         eq(calendarEvents.allDay, true),
         // Half-open civil-day intersection, index-served like the timed read.
         lt(calendarEvents.startsAt, toDayIso),
@@ -86,10 +92,11 @@ export function selectSyncedWrongRowsInRange({
       lt(calendarEvents.endsAt, to),
     )
   return db
-    .select()
+    .select(classColumns)
     .from(calendarEvents)
     .where(
       and(
+        preferredClass,
         gte(calendarEvents.startsAt, calendarEvents.endsAt),
         or(
           isAround(false, instant.from.toISOString(), instant.to.toISOString()),

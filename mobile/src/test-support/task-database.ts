@@ -3,6 +3,9 @@ import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 
 import {
   calendarEvents,
+  classEventId,
+  and,
+  eq,
   checklistItems,
   dateMarks,
   db,
@@ -18,6 +21,25 @@ const SAVED_AT = "2026-06-14T09:00:00.000Z"
 
 type ClassRow = typeof calendarEvents.$inferInsert
 type TaskRow = typeof checklistItems.$inferInsert
+
+/** The previous version had room for the first class of each school id only. */
+export const previousCache = (events: TimetableClass[]) =>
+  events.filter(
+    ({ uid }, i) => events.findIndex((one) => one.uid === uid) === i,
+  )
+
+/** The id a screen gives to a class from the examples, including reused school ids. */
+export const shownId = ({ uid, calendarId }: TimetableClass) =>
+  db
+    .select({ id: classEventId })
+    .from(calendarEvents)
+    .where(
+      and(
+        eq(calendarEvents.uid, uid.trim()),
+        eq(calendarEvents.userCalendarId, calendarId || "cal-1"),
+      ),
+    )
+    .get()!.id
 
 export const classRow = ({
   uid,
@@ -49,6 +71,36 @@ export const classRow = ({
 
 // The rows below are written in SQL, with the columns that every version has: Drizzle
 // names those of today.
+
+/** Refresh as an older build would, both before the migration and on rollback. */
+export function refreshAsBefore(rows: readonly ClassRow[]): void {
+  const database = clientOf(db)
+  db.transaction(() => {
+    database.runSync("DELETE FROM calendar_events WHERE 1 = 1")
+    for (const row of rows)
+      database.runSync(
+        `INSERT INTO calendar_events
+         (uid, title, color, group_color, starts_at, ends_at, exported_at,
+          location, description, all_day, teachers, tags, fields, type, user_calendar_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        row.uid,
+        row.title,
+        row.color,
+        row.groupColor,
+        row.startsAt,
+        row.endsAt,
+        row.exportedAt,
+        row.location ?? null,
+        row.description ?? null,
+        Number(row.allDay),
+        row.teachers,
+        row.tags,
+        row.fields ?? null,
+        row.type,
+        row.userCalendarId,
+      )
+  })
+}
 
 export function insertCalendars(...ids: string[]): void {
   for (const id of ids)

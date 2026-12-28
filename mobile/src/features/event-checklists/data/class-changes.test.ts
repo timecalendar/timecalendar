@@ -14,6 +14,8 @@ import {
   classRow,
   insertCalendars,
   insertOldTask,
+  previousCache,
+  shownId,
 } from "@/test-support/task-database"
 
 import { addTask } from "./repository"
@@ -56,12 +58,10 @@ const calendarsOf = (events: readonly TimetableClass[]) =>
 const refresh = (events: readonly TimetableClass[]) =>
   commitSync(events.map(classRow))
 
-// What the school sends here never reaches the table as it is: one class is kept for
-// each id, the first, and none without an id.
+// Within one calendar only the first class with an id is stored. Blank ids are skipped.
 const STORED_OTHERWISE: Readonly<Record<string, Example["expected"]>> = {
   "a class with an impossible offset": null,
   "a class with an invalid start": null,
-  "calendar replaced: two classes with its id agree": { rule: 4, found: [0] },
   "a class without id at its title and time": { rule: 3, found: [1] },
 }
 
@@ -69,11 +69,11 @@ async function follow({ before, after, calendars }: Example, isOld: boolean) {
   const old = open(before)
   const now = open(after)
   insertCalendars(...calendarsOf(old))
-  await refresh(old)
+  await refresh(isOld ? previousCache(old) : old)
   // As the table gives it back: a broken character is repaired there.
   const uid = db.select().from(calendarEvents).get()!.uid
   if (isOld) insertOldTask("task", uid)
-  else addTask(uid, "Read chapter 3")
+  else addTask(shownId(old[0]!), "Read chapter 3")
   db.delete(userCalendars).run()
   insertCalendars(...(calendars ?? calendarsOf(now)))
   await refresh(now)
@@ -89,6 +89,18 @@ describe.each([
     async (example) => {
       const now = open(example.after)
       const { item, place, savedClass } = await follow(example, isOld)
+      // A uid alone is not a class copy. The first complete answer can reveal
+      // two different meetings behind an old cache entry.
+      if (
+        isOld &&
+        (example.name === "one id in two calendars: nothing changed" ||
+          example.name ===
+            "one id in two calendars: moved to the time of the other")
+      ) {
+        expect(place).toBe("notFound")
+        expect(savedClass).toBeNull()
+        return
+      }
       expect(savedClass?.start).toBeTruthy()
       const expected =
         example.name in STORED_OTHERWISE
@@ -100,7 +112,7 @@ describe.each([
       }
       expect({ place, uid: item.eventUid }).toEqual({
         place: expected.rule,
-        uid: now[expected.found[0]!]!.uid.trim(),
+        uid: shownId(now[expected.found[0]!]!),
       })
     },
   )

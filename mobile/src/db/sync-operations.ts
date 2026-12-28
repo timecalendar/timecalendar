@@ -421,11 +421,11 @@ export function createSyncOperationWriter({
       delete from calendar_events where user_calendar_id = ${from} and exists (
         select 1 from calendar_events as kept
         where kept.user_calendar_id = ${to}
-          and kept.all_day = calendar_events.all_day
+          and (kept.uid = calendar_events.uid or (kept.all_day = calendar_events.all_day
           and kept.starts_at = calendar_events.starts_at
           and kept.ends_at = calendar_events.ends_at
           and kept.title = calendar_events.title
-          and kept.location is calendar_events.location)`)
+          and kept.location is calendar_events.location)))`)
     tx.update(calendarEvents)
       .set({ userCalendarId: to })
       .where(eq(calendarEvents.userCalendarId, from))

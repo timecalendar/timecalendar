@@ -1,4 +1,14 @@
-import { and, calendarEvents, db, eq, gt, lt, useLiveQuery } from "@/db"
+import {
+  and,
+  calendarEvents,
+  classEventId,
+  preferredClass,
+  db,
+  eq,
+  gt,
+  lt,
+  useLiveQuery,
+} from "@/db"
 
 // The rendering domain does not carry the server's event `type`, so Home reads
 // the synced uids typed `exam` in its window straight from the cache, live, for
@@ -9,10 +19,11 @@ export function useExamTypeUids(from: Date, to: Date): ReadonlySet<string> {
   const toIso = to.toISOString()
   const { data } = useLiveQuery(
     db
-      .select({ uid: calendarEvents.uid })
+      .select({ uid: classEventId })
       .from(calendarEvents)
       .where(
         and(
+          preferredClass,
           eq(calendarEvents.type, "exam"),
           gt(calendarEvents.endsAt, fromIso),
           lt(calendarEvents.startsAt, toIso),

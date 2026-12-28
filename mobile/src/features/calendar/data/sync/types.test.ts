@@ -1,5 +1,5 @@
 import type { CalendarEventForPublic } from "@/api/generated/timeCalendar.schemas"
-import { calendarEvents } from "@/db"
+import type { CalendarClassRow } from "@/db"
 
 import {
   decodeFields,
@@ -8,7 +8,7 @@ import {
   tryDtoToRow,
 } from "./types"
 
-type CalendarEventRow = typeof calendarEvents.$inferSelect
+type CalendarEventRow = CalendarClassRow
 
 // Coerce a dtoToRow INSERT row (optional fields) into a SELECT row (string | null)
 // so the row reader's input matches the $inferSelect shape rowToCalendarEvent reads.

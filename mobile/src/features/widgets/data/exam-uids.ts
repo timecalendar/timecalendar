@@ -1,6 +1,17 @@
 import { isExamType } from "@timecalendar/client-core/exams"
 
-import { calendarEvents, db, inArray, sql, useLiveQuery } from "@/db"
+import {
+  calendarEvents,
+  type CalendarClassRow,
+  and,
+  classColumns,
+  classEventId,
+  preferredClass,
+  db,
+  inArray,
+  sql,
+  useLiveQuery,
+} from "@/db"
 import {
   decodeSyncedEventRows,
   isExamCalendarEvent,
@@ -11,13 +22,18 @@ import {
 // runs the canonical detector on them (server type first, then the feed title
 // and tags), so the badge agrees with Search, the Tasks hub and reminders.
 
-type ExamRow = typeof calendarEvents.$inferSelect
+type ExamRow = CalendarClassRow
 
 function selectRows(uids: readonly string[]) {
   return db
-    .select()
+    .select(classColumns)
     .from(calendarEvents)
-    .where(uids.length === 0 ? sql`0` : inArray(calendarEvents.uid, [...uids]))
+    .where(
+      and(
+        preferredClass,
+        uids.length === 0 ? sql`0` : inArray(classEventId, [...uids]),
+      ),
+    )
 }
 
 /** The uids of the rows the canonical detector reads as exams. */

@@ -9,7 +9,11 @@ import {
 import {
   copyPresentClass,
   hasEmptyCalendar,
+  hasUnansweredCalendar,
+  type StudentTimetable,
   loadTimetable,
+  loneAliases,
+  sourcesByUid,
 } from "@/features/event-checklists/data/timetable"
 
 import { importOldMarks } from "./import"
@@ -22,21 +26,54 @@ import { findIdOfMark } from "./match"
  * A mark of an account can be on a class of a calendar that still loads, while another
  * calendar uses the same id: its copy, which is for ever, waits until all have classes.
  */
-function saveMarkCopies(tx: Transaction): void {
+function saveMarkCopies(
+  tx: Transaction,
+  received?: ReadonlySet<string>,
+  before?: StudentTimetable,
+): StudentTimetable | undefined {
   const waiting = tx
     .select({ key: classMarks.key, classUid: classMarks.classUid })
     .from(classMarks)
     .where(isNull(classMarks.class))
     .all()
-  const ready =
+  if (waiting.length === 0) return
+  const waitForAccount =
     waiting.some(({ classUid }) => classUid === null) && hasEmptyCalendar(tx)
-      ? waiting.filter(({ classUid }) => classUid !== null)
-      : waiting
-  if (ready.length === 0) return
   const timetable = loadTimetable(tx)
-  const edits = ready.flatMap((mark): StudentEdit[] => {
-    const uid = findIdOfMark(mark, timetable)
-    const copy = uid === null ? null : copyPresentClass(timetable, uid)
+  const pending = hasUnansweredCalendar(timetable, received)
+  const supplied = sourcesByUid(timetable)
+  const former = sourcesByUid(before)
+  const survivors = loneAliases(timetable)
+  const edits = waiting.flatMap((mark): StudentEdit[] => {
+    const uid =
+      findIdOfMark(mark, timetable) ?? (before && findIdOfMark(mark, before))
+    if (!uid) return []
+    const previousSources = former.get(uid)
+    const lost =
+      previousSources &&
+      !before?.classes.has(uid) &&
+      [...previousSources].some((id) => !supplied.get(uid)?.has(id))
+    if (lost || survivors.has(uid))
+      return [
+        {
+          do: "change",
+          kind: "classMark",
+          record: mark.key,
+          fields: {},
+          details: { classUid: "" },
+          isRepair: true,
+        },
+      ]
+    if (
+      (waitForAccount && mark.classUid === null) ||
+      (supplied.has(uid) && !timetable.classes.has(uid))
+    )
+      return []
+    // A deferred copy still belongs to the class before the school changed it.
+    const previous =
+      mark.classUid && before ? copyPresentClass(before, uid) : null
+    if (pending && !previous) return []
+    const copy = previous ?? copyPresentClass(timetable, uid)
     return copy
       ? [
           {
@@ -50,22 +87,27 @@ function saveMarkCopies(tx: Transaction): void {
       : []
   })
   writeStudentEdits(edits, { tx })
+  return timetable
 }
 
 /** Turns the old texts into rows, and gives a copy to the marks that lack one. */
-export function saveMarks(tx: Transaction): void {
+export function saveMarks(tx: Transaction): StudentTimetable | undefined {
   placeLearned(tx)
   importOldMarks(tx)
-  saveMarkCopies(tx)
+  return saveMarkCopies(tx)
 }
 
 /**
  * Every replacement of the timetable goes through here: the marks take a copy of the
  * old classes before they go, then of those that just arrived.
  */
-export function replaceMarkedClasses<T>(tx: Transaction, replace: () => T): T {
-  saveMarks(tx)
+export function replaceMarkedClasses<T>(
+  tx: Transaction,
+  replace: () => T,
+  received?: ReadonlySet<string>,
+): T {
+  const before = saveMarks(tx)
   const result = replace()
-  saveMarkCopies(tx)
+  saveMarkCopies(tx, received, before)
   return result
 }

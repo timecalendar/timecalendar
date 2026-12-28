@@ -25,7 +25,9 @@ jest.mock("@/db", () => ({
   personalEvents: { name: "personal_events" },
   dateMarks: { name: "date_marks" },
   db: {
-    select: () => ({ from: (table: unknown) => ({ table }) }),
+    select: () => ({
+      from: (table: unknown) => ({ table, where: () => ({ table }) }),
+    }),
   },
   useLiveQuery: (query: { table: unknown }) => {
     const read = mockReads.get(query.table)

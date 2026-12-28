@@ -177,8 +177,9 @@ export const userCalendars = sqliteTable("user_calendars", {
 // CalendarEventForPublic DTO verbatim so the Phase-09 one-shot importer can write
 // recovered `calendar_events` rows with no data loss — the same importer-fidelity
 // posture ADR 011 set for `personal_events` and ADR 018 for `user_calendars`:
-//  - `uid` is the sembast record key and the replace identity — the explicit
-//    primary key, not a surrogate (the uid IS the identity, like personal_events).
+//  - Each supplying calendar keeps its own row for a school uid. Only when
+//    different meetings share that uid do they need a separate display id.
+//    Source order breaks ties between visible copies, as in the sync reply.
 //  - `color` / `groupColor` hold `#RRGGBB` hex strings verbatim (zero
 //    transformation — ADR 011/D3).
 //  - `startsAt` / `endsAt` / `exportedAt` hold UTC ISO-8601 strings (ADR 011/D4
@@ -213,7 +214,9 @@ export const userCalendars = sqliteTable("user_calendars", {
 export const calendarEvents = sqliteTable(
   "calendar_events",
   {
-    uid: text("uid").primaryKey(),
+    uid: text("uid").notNull(),
+    displayUid: text("display_uid"),
+    sourceOrder: integer("source_order").notNull().default(0),
     title: text("title").notNull(),
     color: text("color").notNull(),
     groupColor: text("group_color").notNull(),
@@ -230,6 +233,7 @@ export const calendarEvents = sqliteTable(
     userCalendarId: text("user_calendar_id").notNull(),
   },
   (t) => [
+    primaryKey({ columns: [t.uid, t.userCalendarId] }),
     index("calendar_events_range_idx").on(t.allDay, t.startsAt, t.endsAt),
   ],
 )
@@ -437,7 +441,8 @@ export const subjectOverrides = sqliteTable("subject_overrides", {
 //    from its id alone when the class was no longer known.
 //  - `class` is the copy of that class, as JSON. Written once.
 //  - `classUid` is the plain id behind a key made from an id alone: the key is a
-//    hash. Never sent to a server.
+//    hash. Empty when a candidate was lost and the id is no longer safe to use.
+//    Never sent to a server.
 export const classMarks = sqliteTable("class_marks", {
   key: text("key").primaryKey(),
   class: text("class"),

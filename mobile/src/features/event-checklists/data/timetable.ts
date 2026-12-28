@@ -7,6 +7,9 @@ import {
 
 import {
   calendarEvents,
+  classSourceColumns,
+  desc,
+  preferredClass,
   db,
   notInArray,
   type SavedClass,
@@ -20,14 +23,28 @@ import { readReplacedCalendars } from "./replaced-calendars"
 
 export type Reader = Pick<Transaction, "select" | "selectDistinct">
 
-export type StudentClass = TimetableClass & { end: string }
+export type StudentClass = TimetableClass & {
+  calendarId: string
+  end: string
+  displayUid?: string | null
+}
+
+/** Only for local display. Copies and matching always use the school uid. */
+export const displayIdOf = (event: StudentClass): string =>
+  event.displayUid ?? event.uid.trim()
 
 export interface StudentTimetable {
-  /** By id: this database keeps one row for each. */
+  /** One representative per meeting, by its local id. */
   classes: ReadonlyMap<string, StudentClass & PickedClass>
+  /** All sources, including the ones switched off. */
+  sources: readonly StudentClass[]
   index: Timetable<StudentClass>
   /** The list the student manages, whole. */
-  calendars: readonly { id: string }[]
+  calendars: readonly {
+    id: string
+    token: string
+    unavailableSince: string | null
+  }[]
 }
 
 /** Finds the classes of these calendars, and those of the ones they replaced. */
@@ -56,37 +73,42 @@ export function indexStudentClasses(
  */
 export function loadTimetable(reader: Reader = db): StudentTimetable {
   const events: (StudentClass & PickedClass)[] = reader
-    .select({
-      uid: calendarEvents.uid,
-      title: calendarEvents.title,
-      start: calendarEvents.startsAt,
-      end: calendarEvents.endsAt,
-      location: calendarEvents.location,
-      calendarId: calendarEvents.userCalendarId,
-      allDay: calendarEvents.allDay,
-    })
+    .select(classSourceColumns)
     .from(calendarEvents)
+    .orderBy(desc(preferredClass))
     .all()
   const calendars = reader
-    .select({ id: userCalendars.id })
+    .select({
+      id: userCalendars.id,
+      token: userCalendars.token,
+      unavailableSince: userCalendars.unavailableSince,
+    })
     .from(userCalendars)
     .all()
+  const classes = new Map<string, StudentClass & PickedClass>()
+  for (const event of events) {
+    const id = displayIdOf(event)
+    if (!classes.has(id)) classes.set(id, event)
+  }
   return {
-    classes: new Map(events.map((event) => [event.uid.trim(), event])),
+    classes,
+    sources: events,
     index: indexStudentClasses(events, calendars),
     calendars,
   }
 }
 
-/** The calendars that show at least one class. */
-export const readShownCalendars = (reader: Reader): ReadonlySet<string> =>
-  new Set(
-    reader
-      .selectDistinct({ id: calendarEvents.userCalendarId })
-      .from(calendarEvents)
-      .all()
-      .map(({ id }) => id),
+/** A first partial answer is insufficient evidence for a permanent uid-only copy. */
+export function hasUnansweredCalendar(
+  timetable: StudentTimetable,
+  received: ReadonlySet<string> = new Set(),
+): boolean {
+  const cached = new Set(timetable.sources.map(({ calendarId }) => calendarId))
+  return timetable.calendars.some(
+    ({ id, token, unavailableSince }) =>
+      token !== "" && !unavailableSince && !received.has(id) && !cached.has(id),
   )
+}
 
 /** Is there a calendar that shows no class: empty, or not loaded yet? */
 export const hasEmptyCalendar = (reader: Reader): boolean =>
@@ -123,4 +145,25 @@ export function readTimetable(): StudentTimetable {
   if (known?.revision !== now)
     known = { revision: now, timetable: loadTimetable() }
   return known.timetable
+}
+
+export function sourcesByUid(timetable?: StudentTimetable) {
+  const sources = new Map<string, Set<string>>()
+  for (const { uid, calendarId } of timetable?.sources ?? []) {
+    const id = uid.trim()
+    let calendars = sources.get(id)
+    if (!calendars) sources.set(id, (calendars = new Set()))
+    calendars.add(calendarId)
+  }
+  return sources
+}
+
+// A merge of two subscriptions can leave just one of several meetings
+// using the same id. The survivor cannot claim an edit made by id alone.
+export function loneAliases(timetable: StudentTimetable): Set<string> {
+  const aliases = new Map<string, number>()
+  for (const { uid, displayUid } of timetable.classes.values()) {
+    if (displayUid) aliases.set(uid, (aliases.get(uid) ?? 0) + 1)
+  }
+  return new Set([...aliases].flatMap(([uid, n]) => (n === 1 ? [uid] : [])))
 }

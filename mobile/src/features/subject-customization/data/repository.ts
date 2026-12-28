@@ -1,5 +1,6 @@
 import {
   calendarEvents,
+  preferredClass,
   db,
   placeLearned,
   readRecord,
@@ -102,6 +103,7 @@ export const subjectOccurrencesQuery = () =>
       occurrences: sql<number>`count(*)`,
     })
     .from(calendarEvents)
+    .where(preferredClass)
     .groupBy(calendarEvents.title, calendarEvents.color)
 
 export async function listSubjectOccurrences(): Promise<

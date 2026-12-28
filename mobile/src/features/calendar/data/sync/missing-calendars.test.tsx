@@ -1,6 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, renderHook, waitFor } from "@testing-library/react-native"
+import { getIdOnlyMarkKey } from "@timecalendar/client-core/classes"
 
 import { customFetch } from "@/api/mutator"
 import {
@@ -29,9 +30,19 @@ import {
   type UserCalendar,
 } from "@/features/calendar-sources/data/user-calendars"
 import { useCalendarImportResult } from "@/features/calendar-sources/ui/use-calendar-import-result"
+import { useEventDetails } from "@/features/calendar/data/event-details"
+import { readCalendarEvents } from "@/features/calendar/data/events"
+import { eventRoute, eventUidFromParam } from "@/features/calendar/data/routes"
+import {
+  toClassShown,
+  toPickedClass,
+} from "@/features/calendar/data/shown-class"
 import { hideClass, startClassMarks } from "@/features/class-marks/data"
 import { addTask } from "@/features/event-checklists/data/repository"
-import { loadTasks } from "@/features/event-checklists/data/tasks"
+import {
+  countTasksOnlyOn,
+  loadTasks,
+} from "@/features/event-checklists/data/tasks"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -40,7 +51,7 @@ import { marksOfToday } from "@/test-support/class-marks-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { createTestQueryClient } from "@/test-support/query-client"
 import { refreshAnswer } from "@/test-support/refresh-answer"
-import { applyToPhone, signIn } from "@/test-support/sync-memory"
+import { applyToPhone, readQueue, signIn } from "@/test-support/sync-memory"
 import {
   insertOldTask,
   insertPersonalEvent,
@@ -176,6 +187,353 @@ const joinAccount = (status: "on" | "kept" = "on") =>
     .insert(syncState)
     .values({ id: 1, memory: JSON.stringify({ status }) })
     .run()
+
+const visibleClasses = () =>
+  readCalendarEvents(
+    { from: new Date("2027-01-12"), to: new Date("2027-01-13") },
+    marksOfToday(),
+  )
+
+describe("two subscriptions supplying the same classes", () => {
+  const older = ["one", "two", "three", "four"]
+  it.each([
+    ["identical", older, false],
+    ["one shared", ["one", "five", "six", "seven"], false],
+    ["disjoint", ["five", "six", "seven", "eight"], false],
+    ["reverse", older, true],
+  ] as const)(
+    "shows all four visible classes (%s)",
+    async (_, newer, reverse) => {
+      await upsert(calendar("old"))
+      await upsert(calendar("new"))
+      await setVisible(reverse ? "old" : "new", false)
+      const answer = refreshAnswer([
+        sent("new", [...newer]),
+        sent("old", older),
+      ])
+      await expect(refresh(answer)).resolves.toMatchObject(READY)
+      expect(
+        visibleClasses()
+          .map(({ id }) => id)
+          .sort(),
+      ).toEqual([...older].sort())
+    },
+  )
+  async function pair() {
+    await upsert(calendar("old"))
+    await upsert(calendar("new"))
+    const first = sent("new", ["one"])
+    first.events[0]!.location = "B2"
+    return [first, sent("old", ["one"])] as const
+  }
+
+  it("changes rooms, details and the task's class offline, including while details stay open", async () => {
+    const feeds = await pair()
+    insertOldTask("t", "one")
+    await refresh(refreshAnswer(feeds))
+    const { result, unmount } = await renderHook(() => useEventDetails("one"))
+    await waitFor(() => expect(result.current.event?.location).toBe("B2"))
+    expect(result.current.subjectOccurrenceCount).toBe(1)
+    for (const [newer, older, room] of [
+      [false, true, "A1"],
+      [true, false, "B2"],
+      [false, false, null],
+      [true, true, "B2"],
+    ] as const) {
+      await act(async () => {
+        await setVisible("new", newer)
+        await setVisible("old", older)
+      })
+      expect(visibleClasses().map(({ location }) => location)).toEqual(
+        room ? [room] : [],
+      )
+      expect(loadTasks().byEvent.get("one")).toHaveLength(1)
+      expect(loadTasks().classRows.map(({ location }) => location)).toEqual([
+        room ?? "B2",
+      ])
+      await waitFor(() =>
+        expect(result.current.event?.location).toBe(room ?? "B2"),
+      )
+    }
+    await unmount()
+    hideClass("one")
+    await setVisible("new", false)
+    expect(visibleClasses()).toHaveLength(0)
+    expect(marksOfToday().uidHiddenEvents).toEqual(["one"])
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps separate meetings and routes tasks and marks by the original identity", async () => {
+    const [first, second] = await pair()
+    first.events[0]!.startsAt = "2027-01-12T10:00:00.000Z"
+    first.events[0]!.title = "Biology"
+    await refresh(refreshAnswer([first, second]))
+    const events = visibleClasses()
+    expect(new Set(events.map(({ id }) => id)).size).toBe(2)
+    const earlier = events.find(({ location }) => location === "A1")!
+    const later = events.find(({ location }) => location === "B2")!
+    const task = addTask(toPickedClass(later), "Prepare")
+    const other = addTask(earlier.id, "Read")
+    expect(ownerOf(task)).toMatchObject({
+      class: { uid: "one", calendarId: "new" },
+    })
+    hideClass(toClassShown(later))
+    await refresh(refreshAnswer([second, first]))
+    expect(visibleClasses().map(({ id }) => id)).toEqual([earlier.id])
+    const book = loadTasks()
+    expect(book.byEvent.get(earlier.id)?.map(({ item }) => item.uuid)).toEqual([
+      other,
+    ])
+    const taskDate = book.byEvent.get(later.id)![0]!.item
+    expect(taskDate.uuid).toBe(task)
+    const path = String(eventRoute({ uid: taskDate.eventUid }))
+    const uid = eventUidFromParam(path.split("/").at(-1))
+    const { result, unmount } = await renderHook(() => useEventDetails(uid))
+    await waitFor(() => expect(result.current.event?.location).toBe("B2"))
+    expect(result.current.event?.startsAt).toEqual(later.startsAt)
+    await unmount()
+    await setVisible("new", false)
+    expect(visibleClasses().map(({ id }) => id)).toEqual([earlier.id])
+    await remove("new")
+    expect(
+      loadTasks()
+        .byEvent.get(earlier.id)
+        ?.map(({ item }) => item.uuid),
+    ).toEqual([other])
+  })
+
+  it("waits while two times disagree, then takes a copy when they agree", async () => {
+    const [first, second] = await pair()
+    insertOldTask("t", "one")
+    const moved = sent("old", ["one"])
+    moved.events[0]!.startsAt = "2027-01-12T10:00:00.000Z"
+    await refresh(refreshAnswer([first, moved]))
+    expect(visibleClasses()).toHaveLength(2)
+    expect(ownerOf("t")).toBeNull()
+    await refresh(refreshAnswer([second, first]))
+    expect(visibleClasses().map(({ id }) => id)).toEqual(["one"])
+    expect(ownerOf("t")).toMatchObject({
+      class: { uid: "one", calendarId: "old" },
+    })
+  })
+
+  it.each(["moveCalendar", "remove"] as const)(
+    "never hands an ambiguous legacy task to the survivor of an account %s",
+    async (operation) => {
+      const [first, second] = await pair()
+      second.events[0]!.title = "Something else"
+      insertOldTask("t", "one")
+      await refresh(refreshAnswer([first, second]))
+      await signIn()
+      const from = subscriptionOf("new")
+      await applyToPhone(
+        operation === "remove"
+          ? { do: "remove", kind: "calendar", record: from }
+          : { do: "moveCalendar", from, to: subscriptionOf("old") },
+      )
+      await refresh(refreshAnswer([second]))
+      expect(ownerOf("t")).toEqual({ classId: "one" })
+      expect(loadTasks().byEvent.size).toBe(0)
+    },
+  )
+
+  it("keeps a waiting mark on its original class when the school reuses the id", async () => {
+    const [first, second] = await pair()
+    hideClass("one")
+    await refresh(refreshAnswer([first], { unsaved: ["token-old"] }))
+    const changed = sent("new", ["one", "renamed"])
+    changed.events[0]!.title = "Other class"
+    changed.events[0]!.startsAt = "2027-01-12T10:00:00.000Z"
+    changed.events[1]!.title = "Class one"
+    second.events = []
+    await refresh(refreshAnswer([changed, second]))
+    expect(marksOfToday().uidHiddenEvents).toEqual(["renamed"])
+    expect(visibleClasses().map(({ id }) => id)).toEqual(["one"])
+  })
+
+  it.each(["on phone", "from account", "on refresh"] as const)(
+    "never hides a different class after losing a candidate %s",
+    async (how) => {
+      const [first, second] = await pair()
+      second.events[0]!.title = "Something else"
+      hideClass("one")
+      await refresh(refreshAnswer([first, second]))
+      expect(visibleClasses()).toHaveLength(2)
+      if (how === "from account") {
+        await signIn()
+        await applyToPhone({
+          do: "remove",
+          kind: "calendar",
+          record: subscriptionOf("new"),
+        })
+      } else if (how === "on phone") await remove("new")
+      first.events = []
+      const reply = refreshAnswer(
+        how === "on refresh" ? [first, second] : [second],
+      )
+      await refresh(reply)
+      await refresh(reply)
+      expect(visibleClasses().map(({ id }) => id)).toEqual(["one"])
+      expect(db.select().from(classMarks).get()).toMatchObject({
+        hidden: true,
+        class: null,
+      })
+    },
+  )
+
+  it.each(["remove", "moveCalendar"] as const)(
+    "leaves an ambiguous id-only exam mark unassigned after account %s",
+    async (how) => {
+      const [first, second] = await pair()
+      second.events[0]!.title = "Something else"
+      await signIn()
+      await applyToPhone({
+        do: "put",
+        kind: "classMark",
+        record: getIdOnlyMarkKey("one")!,
+        fields: { exam: "yes" },
+      })
+      await refresh(refreshAnswer([first, second]))
+      const from = subscriptionOf("new")
+      await applyToPhone(
+        how === "remove"
+          ? { do: "remove", kind: "calendar", record: from }
+          : { do: "moveCalendar", from, to: subscriptionOf("old") },
+      )
+      await refresh(refreshAnswer([second]))
+      expect(marksOfToday().forcedUids).toEqual([])
+      expect(db.select().from(classMarks).get()).toMatchObject({
+        class: null,
+        exam: "forced",
+      })
+    },
+  )
+
+  it.each(["on phone", "from account"] as const)(
+    "remembers a pending class before its calendar goes away %s",
+    async (how) => {
+      const [first, second] = await pair()
+      second.events[0]!.title = "Something else"
+      // Same id and start would match a saved class by rule 4 after removal.
+      second.events[0]!.startsAt = "2027-01-12T10:00:00.000Z"
+      hideClass("one")
+      insertOldTask("t", "one")
+      await refresh(refreshAnswer([first], { unsaved: ["token-old"] }))
+      if (how === "on phone") await remove("new")
+      else {
+        await signIn()
+        await applyToPhone({
+          do: "remove",
+          kind: "calendar",
+          record: subscriptionOf("new"),
+        })
+      }
+      await refresh(refreshAnswer([second]))
+      expect(ownerOf("t")).toMatchObject({ class: { title: "Class one" } })
+      expect(db.select().from(classMarks).get()?.class).toContain("Class one")
+      expect(visibleClasses().map(({ id }) => id)).toEqual(["one"])
+    },
+  )
+
+  it.each(["on", "kept", "deleted", null] as const)(
+    "repairs a pending copy when removing its calendar with account status %s",
+    async (status) => {
+      const [first, second] = await pair()
+      insertOldTask("t", "one")
+      hideClass("one")
+      await refresh(refreshAnswer([first], { unsaved: ["token-old"] }))
+      expect(ownerOf("t")).toBeNull()
+      if (status) await signIn({ status })
+      await applyToPhone({
+        do: "remove",
+        kind: "calendar",
+        record: subscriptionOf("new"),
+      })
+      await refresh(refreshAnswer([second]))
+      expect(ownerOf("t")).toMatchObject({ class: { title: "Class one" } })
+      expect((await readQueue()).toSorted()).toEqual(
+        !status || status === "deleted"
+          ? []
+          : [
+              "set classMark " + getIdOnlyMarkKey("one") + " class",
+              "set task t owner",
+            ],
+      )
+    },
+  )
+
+  it("retains a pending task's copy when the same account reply only knows its id", async () => {
+    const [first, second] = await pair()
+    insertOldTask("t", "one")
+    await refresh(refreshAnswer([first], { unsaved: ["token-old"] }))
+    await signIn()
+    await applyToPhone(
+      { do: "remove", kind: "calendar", record: subscriptionOf("new") },
+      {
+        do: "put",
+        kind: "task",
+        record: "t",
+        fields: { owner: { classId: "one" }, done: true },
+      },
+    )
+    await refresh(refreshAnswer([second]))
+    expect(ownerOf("t")).toMatchObject({ class: { title: "Class one" } })
+    expect(loadTasks().byEvent.get("one")).toHaveLength(1)
+    expect(db.select().from(checklistItems).get()?.isChecked).toBe(true)
+    await applyToPhone({
+      do: "put",
+      kind: "task",
+      record: "t",
+      fields: { owner: { classId: "other" } },
+    })
+    expect(ownerOf("t")).toEqual({ classId: "other" })
+  })
+
+  it("keeps the target room when the account merges two imports", async () => {
+    const feeds = await pair()
+    await refresh(refreshAnswer(feeds))
+    await signIn()
+    await applyToPhone({
+      do: "moveCalendar",
+      from: subscriptionOf("new"),
+      to: subscriptionOf("old"),
+    })
+    expect(classes()).toEqual({ old: ["one"] })
+    expect(visibleClasses().map(({ location }) => location)).toEqual(["A1"])
+  })
+
+  it.each(["same", "different", "empty", "unsaved"] as const)(
+    "waits for the other source before making a permanent legacy copy (%s)",
+    async (kind) => {
+      const [first, second] = await pair()
+      insertOldTask("t", "one")
+      hideClass("one")
+      const mark = () => db.select().from(classMarks).get()!
+      const partial = refreshAnswer([first], { unsaved: ["token-old"] })
+      await refresh(partial)
+      expect(ownerOf("t")).toBeNull()
+      expect(mark().class).toBeNull()
+      if (kind === "different") second.events[0]!.title = "Something else"
+      if (kind === "empty") second.events = []
+      await refresh(
+        kind === "unsaved" ? partial : refreshAnswer([first, second]),
+      )
+      if (kind === "different") {
+        expect(mark().class).toBeNull()
+        expect(visibleClasses()).toHaveLength(2)
+        expect(loadTasks().byEvent.size).toBe(0)
+        await remove("old")
+        expect(ownerOf("t")).toEqual({ classId: "one" })
+        expect(loadTasks().byEvent.size).toBe(0)
+      } else {
+        expect(mark().class).not.toBeNull()
+        expect(visibleClasses()).toHaveLength(0)
+        expect(ownerOf("t")).toMatchObject({ class: { uid: "one" } })
+        expect(loadTasks().byEvent.get("one")).toHaveLength(1)
+      }
+    },
+  )
+})
 
 describe("a refresh that lacks a calendar", () => {
   it("1 of 1 is missing: it is marked, keeps its classes, and the refresh succeeds", async () => {
@@ -346,26 +704,25 @@ describe("a refresh that lacks a calendar", () => {
   }
 
   const roomOf = (uid: string) =>
-    db.select().from(calendarEvents).where(eq(calendarEvents.uid, uid)).get()
-      ?.location
+    visibleClasses().find((event) => event.id === uid)?.location
 
-  // [is "a" shown, is "b" shown, who has the shared class].
+  const both = { a: ["a-old", "shared"], b: ["b-new", "shared"] }
   it.each([
-    [true, true, { a: ["a-old", "shared"], b: ["b-new"] }],
-    [true, false, { a: ["a-old", "shared"], b: ["b-new"] }],
-    [false, true, { a: ["a-old"], b: ["b-new", "shared"] }],
-    [false, false, { a: ["a-old"], b: ["b-new", "shared"] }],
-  ])(
-    "a class shared with one that came is stored once, where the student sees it (%s, %s)",
-    async (isAShown, isBShown, expected) => {
+    [true, true, "New"],
+    [true, false, "A1"],
+    [false, true, "New"],
+    [false, false, undefined],
+  ] as const)(
+    "stores both copies and shows a visible room (a %s, b %s)",
+    async (isAShown, isBShown, room) => {
       await holdSharedClass()
       await setVisible("a", isAShown)
       await setVisible("b", isBShown)
       await expect(refreshShared("New", "missing")).resolves.toMatchObject(
         READY,
       )
-      expect(classes()).toEqual(expected)
-      expect(roomOf("shared")).toBe("New")
+      expect(classes()).toEqual(both)
+      expect(roomOf("shared")).toBe(room)
     },
   )
 
@@ -380,8 +737,8 @@ describe("a refresh that lacks a calendar", () => {
       ] as const) {
         await setVisible("b", isBShown)
         await refreshShared(room, lacks)
-        expect(classes()).toEqual({ a: ["a-old", "shared"], b: ["b-new"] })
-        expect(roomOf("shared")).toBe(room)
+        expect(classes()).toEqual(both)
+        expect(roomOf("shared")).toBe(isBShown ? room : "A1")
       }
 
       // "b" no longer has the class.
@@ -389,7 +746,7 @@ describe("a refresh that lacks a calendar", () => {
         refreshAnswer([sent("b", ["b-new"])], { [lacks]: ["token-a"] }),
       )
       expect(classes()).toEqual({ a: ["a-old", "shared"], b: ["b-new"] })
-      expect(roomOf("shared")).toBe("B3")
+      expect(roomOf("shared")).toBe("A1")
       expect(ownerOf("task-1")).toMatchObject({
         class: { title: "Class shared" },
       })
@@ -403,14 +760,36 @@ describe("a refresh that lacks a calendar", () => {
     await holdSharedClass()
     await refreshShared("B1", "missing")
     await addAgain(subscriptionOf("a"), calendar("new"))
-    expect(classes()).toEqual({ new: ["a-old", "shared"], b: ["b-new"] })
+    expect(classes()).toEqual({
+      new: ["a-old", "shared"],
+      b: ["b-new", "shared"],
+    })
     await refresh(
       refreshAnswer([
         sent("new", ["shared", "a-new"]),
         sent("b", ["shared", "b-new"]),
       ]),
     )
-    expect(classes()).toEqual({ new: ["a-new", "shared"], b: ["b-new"] })
+    expect(classes()).toEqual({
+      new: ["a-new", "shared"],
+      b: ["b-new", "shared"],
+    })
+    expect(
+      visibleClasses()
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual(["a-new", "b-new", "shared"])
+    expect(loadTasks().byEvent.get("shared")).toHaveLength(1)
+  })
+
+  it("keeps the task after the other source is removed", async () => {
+    await holdSharedClass()
+    await refreshShared("B1", "missing")
+    expect(countTasksOnlyOn("a")).toBe(0)
+    await remove("a")
+    expect(roomOf("shared")).toBe("B1")
+    expect(loadTasks().byEvent.get("shared")).toHaveLength(1)
+    expect(classes()).toEqual({ b: ["b-new", "shared"] })
   })
 
   it("says which calendars came with their classes", async () => {

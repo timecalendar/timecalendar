@@ -1,14 +1,9 @@
 import {
-  and,
-  calendarEvents,
   checklistItems,
   db,
   eq,
   ID_PADDING,
-  inArray,
   isNull,
-  notInArray,
-  or,
   personalEvents,
   placeLearned,
   sql,
@@ -24,7 +19,10 @@ import {
   copyPresentClass,
   hasEmptyCalendar,
   loadTimetable,
-  readShownCalendars,
+  loneAliases,
+  sourcesByUid,
+  hasUnansweredCalendar,
+  type StudentTimetable,
 } from "./timetable"
 
 // A task saved by an older version, or imported from the old app, only knows the id
@@ -47,33 +45,13 @@ const repair = ({ uuid }: Task, owner: TaskOwner): StudentEdit => ({
   isRepair: true,
 })
 
-/**
- * The tasks of an older version, without those of an event of the student. On the same
- * id, a page shows the class: the task is its own.
- */
+// Keep personal events in the snapshot too. If a school later reuses a
+// personal id we need to know whether the class was there before.
 const findTasksWithoutOwner = (tx: Transaction): Task[] =>
   tx
     .select(taskColumns())
     .from(checklistItems)
-    .where(
-      and(
-        isNull(checklistItems.owner),
-        or(
-          notInArray(
-            trimmedChecklistEventUid(),
-            tx
-              .select({
-                uid: sql<string>`trim(${personalEvents.uid}, ${ID_PADDING})`,
-              })
-              .from(personalEvents),
-          ),
-          inArray(
-            trimmedChecklistEventUid(),
-            tx.select({ uid: calendarEvents.uid }).from(calendarEvents),
-          ),
-        ),
-      ),
-    )
+    .where(isNull(checklistItems.owner))
     .all()
     .filter(({ eventUid }) => eventUid !== "")
 
@@ -85,26 +63,47 @@ const isEvent = (tx: Transaction, uid: string): boolean =>
     .limit(1)
     .all().length > 0
 
+interface Coverage {
+  before?: StudentTimetable | undefined
+  received?: ReadonlySet<string> | undefined
+}
+
 /**
- * Gives an owner to the tasks of an older version. One whose class is gone keeps the
- * id, unless a calendar shows nothing yet: the class may come with it.
- *
- * `alreadyShown`: the calendars that had classes before this refresh. The class was not
- * there, so one that comes now with the id is another one, and this is settled at once:
- * at the next refresh nothing would tell it from the right one.
+ * A uid alone is not enough to pick between different meetings. If their
+ * sources converge we can take a copy. If a candidate disappears, leave the
+ * task for manual assignment instead of giving it to the survivor.
  */
-export function saveTaskOwners(
+function saveTaskOwners(
   tx: Transaction,
-  alreadyShown: ReadonlySet<string> = new Set(),
-): void {
+  { before, received }: Coverage = {},
+): StudentTimetable | undefined {
   const tasks = findTasksWithoutOwner(tx)
   if (tasks.length === 0) return
   const timetable = loadTimetable(tx)
   const isLoaded = timetable.calendars.length > 0 && !hasEmptyCalendar(tx)
+  const waiting = hasUnansweredCalendar(timetable, received)
+  const alreadyShown = new Set(
+    before?.sources.map(({ calendarId }) => calendarId),
+  )
+  const former = sourcesByUid(before)
+  const now = sourcesByUid(timetable)
+  const survivors = loneAliases(timetable)
   const edits = tasks.flatMap((task) => {
     const { eventUid } = task
-    const calendarId = timetable.classes.get(eventUid)?.calendarId
-    if (calendarId && alreadyShown.has(calendarId))
+    const present = timetable.classes.get(eventUid)
+    const previous = former.get(eventUid)
+    const current = now.get(eventUid)
+    const isNew =
+      present &&
+      alreadyShown.has(present.calendarId) &&
+      !previous?.has(present.calendarId)
+    const lostCandidate =
+      previous && [...previous].some((id) => !current?.has(id))
+    // A copy delayed by a still-loading calendar belongs to the old class.
+    // The school may have changed its id or reused it in this answer.
+    const old = before && copyPresentClass(before, eventUid)
+    if (old && (lostCandidate || present)) return [repair(task, { class: old })]
+    if (isNew || lostCandidate || survivors.has(eventUid))
       return [
         repair(
           task,
@@ -113,26 +112,27 @@ export function saveTaskOwners(
             : { classId: eventUid },
         ),
       ]
+    if (waiting && !previous) return []
     const copy = copyPresentClass(timetable, eventUid)
     if (copy) return [repair(task, { class: copy })]
-    return isLoaded && !timetable.classes.has(eventUid)
+    return isLoaded && !current && !isEvent(tx, eventUid)
       ? [repair(task, { classId: eventUid })]
       : []
   })
   writeStudentEdits(edits, { tx })
+  return timetable
 }
 
-/**
- * Every replacement of the timetable goes through here: `replace` writes the new
- * classes, and the tasks took a copy of the old ones first. All in one transaction,
- * so a refresh that fails half way changes nothing.
- */
-export function replaceTimetable<T>(tx: Transaction, replace: () => T): T {
+/** Take copies before replacing the timetable, then resolve waiting tasks. */
+export function replaceTimetable<T>(
+  tx: Transaction,
+  replace: () => T,
+  received?: ReadonlySet<string>,
+): T {
   placeLearned(tx)
-  saveTaskOwners(tx)
-  const alreadyShown = readShownCalendars(tx)
+  const before = saveTaskOwners(tx)
   const result = replace()
-  saveTaskOwners(tx, alreadyShown)
+  saveTaskOwners(tx, { before, received })
   return result
 }
 

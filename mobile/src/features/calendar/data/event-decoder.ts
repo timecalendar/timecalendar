@@ -1,4 +1,4 @@
-import { calendarEvents } from "@/db"
+import type { CalendarClassRow } from "@/db"
 import type { PersonalEventRow } from "@/features/personal-events/data"
 import { parseJsonArray } from "@/storage"
 import { EventFallbackColor } from "@/theme"
@@ -6,7 +6,7 @@ import { EventFallbackColor } from "@/theme"
 import { utcDayKey } from "./day-key"
 import type { CalendarEvent } from "./types"
 
-type SyncedRow = typeof calendarEvents.$inferSelect
+type SyncedRow = CalendarClassRow
 
 export const CALENDAR_EVENT_REJECTION_REASONS = [
   "invalid-identity",

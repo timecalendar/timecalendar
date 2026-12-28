@@ -15,7 +15,9 @@ const mockFake = createFakeDb({
   },
 })
 
-jest.mock("@/db", () => mockFake.module)
+// These boundary fixtures have one row per uid. Real source selection is
+// exercised by missing-calendars.test.tsx against SQLite.
+jest.mock("@/db", () => ({ ...mockFake.module, preferredClass: null }))
 jest.mock("@/features/hidden-events/data", () => ({
   useHiddenEvents: () => ({ uidHiddenEvents: [], namedHiddenEvents: [] }),
 }))

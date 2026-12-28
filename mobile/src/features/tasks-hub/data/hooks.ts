@@ -1,7 +1,16 @@
 import { toExamOverridesLookup } from "@timecalendar/client-core/exams"
 import { cleanTaskText } from "@timecalendar/client-core/tasks"
 
-import { and, calendarEvents, db, eq, gt, useLiveQuery } from "@/db"
+import {
+  and,
+  calendarEvents,
+  classEventId,
+  preferredClass,
+  db,
+  eq,
+  gt,
+  useLiveQuery,
+} from "@/db"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   addDaysInZone,
@@ -153,10 +162,11 @@ export function useTasksHub({
   // The server's own `exam` type lives on the row, not the rendering domain.
   const examRows = useLiveQuery(
     db
-      .select({ uid: calendarEvents.uid })
+      .select({ uid: classEventId })
       .from(calendarEvents)
       .where(
         and(
+          preferredClass,
           eq(calendarEvents.type, "exam"),
           gt(calendarEvents.endsAt, fromIso),
         ),

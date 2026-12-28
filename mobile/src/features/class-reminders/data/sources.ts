@@ -1,6 +1,8 @@
 import {
   and,
   calendarEvents,
+  classEventId,
+  preferredClass,
   db,
   eq,
   gt,
@@ -68,10 +70,11 @@ export function selectExamEventUids({
   const fromDayIso = `${fromDay}T00:00:00.000Z`
   const toDayIso = `${toDay}T00:00:00.000Z`
   return db
-    .select({ uid: calendarEvents.uid })
+    .select({ uid: classEventId })
     .from(calendarEvents)
     .where(
       and(
+        preferredClass,
         eq(calendarEvents.type, "exam"),
         or(
           and(

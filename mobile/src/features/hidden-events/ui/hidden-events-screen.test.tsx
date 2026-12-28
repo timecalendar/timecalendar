@@ -91,7 +91,7 @@ function hide({
       start: "",
       end: "",
       location: null,
-      userCalendarId: "cal-1",
+      calendarId: "cal-1",
     })),
     lostHides: lost,
     lostExams: [],

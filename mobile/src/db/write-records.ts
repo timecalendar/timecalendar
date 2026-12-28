@@ -8,6 +8,7 @@ import {
 import { and, eq, inArray, ne, sql } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 
+import { copiesBeforeRemoval } from "./class-removal"
 import {
   type CalendarOnServer,
   canonicalJson,
@@ -489,6 +490,22 @@ function diff(
         )
           Object.assign(patch, stored)
         continue
+      }
+      // A reply (even the one that removed a calendar) can still have
+      // just the old id. It cannot improve a usable copy of that class.
+      if (
+        name === "owner" &&
+        !context.byStudent &&
+        known.owner &&
+        "classId" in (value as Row)
+      ) {
+        const saved = known.owner as RecordFields["task"]["owner"]
+        if (
+          "class" in saved &&
+          isUsableCopy(saved.class) &&
+          saved.class.uid?.trim() === (value as Row).classId
+        )
+          continue
       }
       // Written once, except over a damaged one: marking the class again repairs it.
       if (
@@ -1008,6 +1025,13 @@ function remove(
   const found = findRows(context, kind, id)
   if (found.length === 0) return { record: id, outcome: "missing" }
   const rows = sameItem(kind, found)
+
+  if (kind === "calendar")
+    for (const row of rows)
+      for (const edit of copiesBeforeRemoval(tx, row.id as string))
+        // The account sent the deletion. The phone supplies these
+        // repairs, so they go back to the account without an edit time.
+        save({ ...context, byStudent: true }, edit)
 
   let tasks: ReturnType<typeof tasksOf> = []
   // A class can have the same id: its tasks stay. And another event with this id

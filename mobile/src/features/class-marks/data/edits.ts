@@ -72,7 +72,7 @@ function markClass(
       kind: "classMark",
       record: key,
       fields: { ...(copy && { class: copy }), ...marks },
-      details: { classUid: uid },
+      details: { classUid: present?.uid ?? uid },
     },
   ]
 }

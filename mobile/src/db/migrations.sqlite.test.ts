@@ -168,6 +168,29 @@ describe("upgrade from an existing installed database", () => {
     for (const seed of seeds) db.exec(seed.sql)
   })
 
+  it("upgrades the v4 class cache without changing the existing payload or task", () => {
+    const shared = entries.find(({ tag }) => tag.endsWith("_shared_classes"))!
+    for (const entry of entries.slice(activityEntry!.idx, shared.idx))
+      applyEntry(db, entry)
+    const event = db.prepare("SELECT * FROM calendar_events").get()
+    const task = db.prepare("SELECT * FROM checklist_items").get()
+    applyEntry(db, shared)
+    expect(db.prepare("SELECT * FROM calendar_events").get()).toEqual({
+      ...event,
+      display_uid: null,
+      source_order: 0,
+    })
+    expect(db.prepare("SELECT * FROM checklist_items").get()).toEqual(task)
+    expect(indexNames(db)).toContain("calendar_events_range_idx")
+    // Also accepts writes by an older bundle, with no display metadata.
+    const insert = seeds.find(({ table }) => table === "calendar_events")!.sql
+    db.exec(insert.replace("cal-1", "cal-2"))
+    expect(() => db.exec(insert)).toThrow(/UNIQUE/)
+    expect(db.prepare("PRAGMA integrity_check").get()).toEqual({
+      integrity_check: "ok",
+    })
+  })
+
   it("applies without throwing on a database that already holds rows", () => {
     expect(() => applyEntry(db, activityEntry!)).not.toThrow()
   })

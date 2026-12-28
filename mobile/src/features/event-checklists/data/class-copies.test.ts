@@ -72,6 +72,21 @@ describe("the first refresh after the update", () => {
     })
   })
 
+  it.each([
+    ["gets a new id", classRow({ uid: "NEW", location: "C3" }), 3],
+    ["has its id reused for another class", chemistry("C-1"), "notFound"],
+  ] as const)(
+    "keeps the previous copy while a second calendar loads and the class %s",
+    async (_, next, place) => {
+      insertCalendars("cal-2")
+      await commitSync([next])
+      expect(ownerOf("t1")).toMatchObject({
+        class: { uid: "C-1", title: "Algèbre TD", start: START },
+      })
+      expect(placeOf("t1")).toBe(place)
+    },
+  )
+
   it("copies it before replacing the whole table too", async () => {
     await replaceAll([])
     expect(ownerOf("t1")).toMatchObject({ class: { uid: "C-1" } })

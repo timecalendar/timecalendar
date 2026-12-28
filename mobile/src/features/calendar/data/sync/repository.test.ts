@@ -47,8 +47,8 @@ describe("replaceAll", () => {
     await replaceAll([row("old")])
     await replaceAll([row("ev-1"), row("ev-2")])
     expect(db.select().from(calendarEvents).all()).toEqual([
-      row("ev-1"),
-      row("ev-2"),
+      { ...row("ev-1"), displayUid: null, sourceOrder: 0 },
+      { ...row("ev-2"), displayUid: null, sourceOrder: 1 },
     ])
   })
 
@@ -78,7 +78,7 @@ describe("replaceAll", () => {
     expect(stored()).toEqual([["old", "old"]])
   })
 
-  it("keeps the first row of each trimmed uid and drops a blank one", async () => {
+  it("keeps the first row of each trimmed uid per calendar and drops a blank one", async () => {
     // Two groups that share a lecture or a public holiday have the same uid.
     await replaceAll([
       row("holiday", "first"),
@@ -89,6 +89,7 @@ describe("replaceAll", () => {
     ])
     expect(stored()).toEqual([
       ["holiday", "first"],
+      ["holiday", "second"],
       ["ev-2", "trimmed"],
     ])
   })
@@ -100,7 +101,7 @@ describe("replaceAll", () => {
 })
 
 describe("commitSync", () => {
-  it("writes only the rows of the calendars still there, counted without copies", async () => {
+  it("writes only the rows of the calendars still there, counted by source", async () => {
     insertCalendars("cal-1", "cal-2")
     await expect(
       commitSync([
@@ -109,10 +110,13 @@ describe("commitSync", () => {
         row("orphan", "orphan", "cal-removed"),
       ]),
     ).resolves.toEqual({
-      written: 1,
+      written: 2,
       received: new Set(["cal-1", "cal-2"]),
     })
-    expect(stored()).toEqual([["kept", "kept"]])
+    expect(stored()).toEqual([
+      ["kept", "kept"],
+      ["kept", "copy"],
+    ])
   })
 
   it("empties the table when the last calendar went away during the request", async () => {
