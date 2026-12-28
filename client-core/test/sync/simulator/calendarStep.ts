@@ -377,6 +377,11 @@ class Step {
    * series, they still show there, until another date is the first one.
    */
   takesTasks(date: ShownDate) {
+    // A form that is saved as it was opened writes nothing.
+    const isWritten = [...this.after.records].some(
+      ([key, one]) => toText(one) !== toText(this.before.records.get(key)),
+    )
+    if (!isWritten) return
     const now = this.find(date)
     if (!now || now.isRepeated) return
     for (const task of date.tasks) {

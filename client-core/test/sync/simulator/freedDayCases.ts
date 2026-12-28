@@ -261,6 +261,53 @@ const TASK_ON_NEXT = devices(
 /** The first date that shows then moves alone, and the task goes with it. */
 const TASK_MOVES_ALONG: readonly Case[] = [
   devices(
+    "a changed date holds a task of its series, and its form is saved as it was: nothing moves",
+    [
+      task(laptop, 0, "Racket"),
+      save(phone, first, 0, weekly),
+      save(phone, first, "this", { title: "Match" }),
+      ...syncBoth,
+      ...syncBoth,
+      save(laptop, first, "this", {}),
+      ...syncAll,
+    ],
+    shows(
+      "10-08 18:00 Match, [Racket]",
+      "10-15 18:00 Club",
+      "10-22 18:00 Club",
+      "10-29 18:00 Club",
+      "11-05 18:00 Club",
+    ),
+    { start: plain },
+  ),
+  ...[
+    { name: "laptop", syncs: syncAll },
+    { name: "phone", syncs: syncBoth },
+  ].map(({ name, syncs }) =>
+    devices(
+      `two dates move before the first one, each on its device, and become an exam with its task, and the ${name} syncs first: the later one has the task`,
+      [
+        task(laptop, 0, "Racket"),
+        save(phone, first, 0, weekly),
+        ...syncAll,
+        ...syncAll,
+        save(laptop, second, "this", { days: -8 }),
+        save(phone, third, "this", { days: -16 }),
+        exam(laptop, "2026-10-07"),
+        exam(phone, "2026-10-06"),
+        ...syncs,
+      ],
+      shows(
+        "10-06 18:00 Club, [Racket]",
+        "10-07 18:00 Club",
+        "10-08 18:00 Club",
+        "10-29 18:00 Club",
+        "11-05 18:00 Club",
+      ),
+      { start: plain },
+    ),
+  ),
+  devices(
     "the first date is deleted, Jamais and a task come on the next one here, and an end there, then the first one moves alone: the task goes along",
     [
       remove(laptop, first, "this"),

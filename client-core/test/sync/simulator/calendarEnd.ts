@@ -505,11 +505,15 @@ class End {
       [start, ...movers].some(
         ({ after }) => ownerOf(after, task) === ownerOf(this.#now, task),
       ) &&
-      movers.every(({ before, after }) =>
-        [before, after].every((screen) => this.#dateOf(screen, task) === key),
+      movers.every(
+        ({ before, after }) =>
+          this.#dateOf(before, task) === this.#dateOf(after, task),
       )
     // It was the first one until it changed alone, and can be anywhere since.
-    const dates = movers[0]?.was ?? this.#dates
+    const mover = movers.findLast(
+      ({ after }) => this.#dateOf(after, task) === key,
+    )
+    const dates = mover?.was ?? this.#dates
     const isBefore = (dates.get(from) ?? NONE).some(({ series, startsAt }) =>
       (dates.get(key) ?? NONE).some(
         (one) =>
