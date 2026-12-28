@@ -1,4 +1,4 @@
-import type { SyncMemory } from "@timecalendar/client-core/sync"
+import type { SyncClient, SyncMemory } from "@timecalendar/client-core/sync"
 
 import { quiesceQueryRuntime } from "@/api/query-client"
 import { getDataRemoval, setDataRemoval } from "@/config/data-removal"
@@ -29,6 +29,12 @@ const readJournal = (): string | undefined =>
 const writeJournal = (value: Journal): void =>
   setString(STORAGE_KEYS.accountLeaving, value)
 const clearJournal = (): void => remove(STORAGE_KEYS.accountLeaving)
+/** On a full phone the word can stay, without an error. */
+function clearJournalOrThrow(): void {
+  clearJournal()
+  if (readJournal() !== undefined)
+    throw new Error("The word of the leaving was not removed")
+}
 
 /** What this phone remembers of the account whose data is here, null without one. */
 export function getAccountHere(): Partial<SyncMemory> | null {
@@ -56,9 +62,7 @@ export async function eraseEverything(): Promise<void> {
     rememberRegistrationToEnd()
     await erasePhone()
     // Before the restart, or it would begin again without end.
-    clearJournal()
-    if (readJournal() !== undefined)
-      throw new Error("The end of the removal was not written")
+    clearJournalOrThrow()
     await restartApp("data-removal")
   } catch (error) {
     recordUnknownError(error, "account/remove-data")
@@ -112,6 +116,18 @@ export async function leaveData<Answer extends Step>(
   }
   clearJournal()
   return answer
+}
+
+/**
+ * "This account was deleted" was read: the phone forgets the account, and keeps the data.
+ * A "removing" left by a removal that did not happen goes first: without an account, the
+ * next start would take it for a removal to finish, and erase everything.
+ */
+export async function closeAccountDeleted(
+  client: Pick<SyncClient, "closeAccountDeleted">,
+): Promise<void> {
+  if (readJournal() === "removing") clearJournalOrThrow()
+  await client.closeAccountDeleted()
 }
 
 /** Whether something waits for `mustEraseAtStart`. It does not read the database. */

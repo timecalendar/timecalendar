@@ -77,21 +77,13 @@ export const PHONE_STORES = [...DATA, ...COPIES, ...ENDED_BY_START].map(
 )
 
 /**
- * What was erased is still readable in these two files until they are written again. A
- * failure keeps nobody here.
+ * What was erased is still readable in the database file until it is written again. A
+ * failure keeps nobody here: a next start can do it, even with the data of the next
+ * student, as SQLite keeps the old file until the new one is complete.
  */
 const DATABASE_WIPE: PhoneStore = {
   name: "text removed from the database",
   erase: rebuildDatabaseFile,
-}
-/**
- * Never tried again at a next start: the next student may have values in this file by
- * then, and could lose them all if the app is killed while it is written. SQLite can do
- * it at any time: it keeps the old file until the new one is complete.
- */
-const KEY_VALUE_WIPE: PhoneStore = {
-  name: "text removed from the key-value storage",
-  erase: overwriteRemovedValues,
 }
 
 /** What the next starts try again, when it fails. */
@@ -172,7 +164,7 @@ async function eraseEach(
   return left
 }
 
-/** Rejects when the data is still here, or when nobody would know what is left. */
+/** Rejects when something is still here that no next start would erase. */
 export async function erasePhone(): Promise<void> {
   await Promise.all(DATA.map(async ({ erase }) => erase()))
   const left = await eraseEach(
@@ -181,10 +173,14 @@ export async function erasePhone(): Promise<void> {
   )
   // After all the others: what they erase or write goes through the same files.
   const allLeft = await eraseEach([DATABASE_WIPE], COPIES_TIMEOUT_MS, left)
-  await eraseEach([KEY_VALUE_WIPE], COPIES_TIMEOUT_MS)
+  // Before the last step: the list outlives an app that is killed there.
   writeCopiesLeft(
     TRIED_AGAIN.flatMap(({ name }) => (allLeft.has(name) ? [name] : [])),
   )
+  // The same for the key-value storage, but now or never. A death in the middle can make
+  // MMKV lose the whole file, so no next start does it: the next student has values in it.
+  // A failure is shown, and the student tries again.
+  overwriteRemovedValues()
 }
 
 export const hasCopiesLeft = (): boolean => readCopiesLeft().length > 0

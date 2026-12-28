@@ -47,6 +47,8 @@ jest.mock("expo-router", () => ({
     .mockUseNavigation,
 }))
 jest.mock("@/features/account/data/leaving/leaving", () => ({
+  closeAccountDeleted: (client: { closeAccountDeleted: () => Promise<void> }) =>
+    client.closeAccountDeleted(),
   eraseEverything: jest.fn(() => Promise.resolve()),
   getAccountHere: jest.fn(() => ({ status: "on", account: "of léa" })),
   mustEraseAtStart: jest.fn(() => false),

@@ -15,6 +15,8 @@ import { setSignInHere } from "@/test-support/sign-in-here"
 import { AccountDeletedNotice, SignOutRows } from "./rows"
 
 jest.mock("@/features/account/data/leaving/leaving", () => ({
+  closeAccountDeleted: (client: { closeAccountDeleted: () => Promise<void> }) =>
+    client.closeAccountDeleted(),
   eraseEverything: jest.fn(() => Promise.resolve()),
 }))
 

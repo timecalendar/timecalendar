@@ -4,6 +4,7 @@ import type { StoredPart, SyncOperation } from "@timecalendar/client-core/sync"
 
 import { getDataRemoval, setDataRemoval } from "@/config/data-removal"
 import { classMarks, db, syncState, writeSyncOperations } from "@/db"
+import * as Storage from "@/storage"
 import { getString, remove, setString, STORAGE_KEYS } from "@/storage"
 import {
   clearAppDatabase,
@@ -13,7 +14,12 @@ import {
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
 import { erasePhone } from "./erase-phone"
-import { leaveData, mustEraseAtStart, removeData } from "./leaving"
+import {
+  closeAccountDeleted,
+  leaveData,
+  mustEraseAtStart,
+  removeData,
+} from "./leaving"
 import { endPhoneSession, getSignIn, isOtherSignIn } from "./phone-session"
 
 jest.mock("expo-sqlite", () =>
@@ -40,8 +46,9 @@ const journal = () => getString(STORAGE_KEYS.accountLeaving)
 
 let database: NodeExpoDatabase
 
-const remember = (status: "on" | "kept") => {
+const remember = (status: "on" | "kept" | "deleted" | null) => {
   clearAppDatabase(database)
+  if (status === null) return
   db.insert(syncState)
     .values({ id: 1, memory: JSON.stringify({ status }) })
     .run()
@@ -129,6 +136,28 @@ describe("removing the data", () => {
     if (status === null) writeSyncOperations([ERASE_ALL])
     expect(mustEraseAtStart()).toBe(erases)
     expect(journal() === undefined).toBe(!erases)
+  })
+
+  it("left by a removal that did not happen, erases nothing once the account is forgotten", async () => {
+    remember("deleted")
+    setString(STORAGE_KEYS.accountLeaving, "removing")
+    const client = {
+      closeAccountDeleted: jest.fn(() => Promise.resolve(remember(null))),
+    }
+    // A full phone refuses to remove the word, without an error.
+    const full = jest
+      .spyOn(Storage, "remove")
+      .mockImplementationOnce(() => undefined)
+    await expect(closeAccountDeleted(client)).rejects.toThrow()
+    expect(client.closeAccountDeleted).not.toHaveBeenCalled()
+    expect(mustEraseAtStart()).toBe(false)
+
+    setString(STORAGE_KEYS.accountLeaving, "removing")
+    await closeAccountDeleted(client)
+    expect(client.closeAccountDeleted).toHaveBeenCalledTimes(1)
+    expect(journal()).toBeUndefined()
+    expect(mustEraseAtStart()).toBe(false)
+    full.mockRestore()
   })
 
   it("cut while it erased, is finished at the next start", () => {

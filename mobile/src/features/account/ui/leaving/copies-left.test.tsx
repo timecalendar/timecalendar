@@ -85,7 +85,6 @@ jest.mock("@/firebase", () => ({
   ...jest.requireActual<object>("@/firebase"),
   recordUnknownError: jest.fn(),
 }))
-// `erase-phone.ts` keeps the function itself in its list: a spy would come too late.
 const mockWipe = { keyValues: (): void => undefined }
 jest.mock("@/storage", () => ({
   ...jest.requireActual<object>("@/storage"),
@@ -261,8 +260,7 @@ it("counts a copy that does not answer in time, or says no, as refused", async (
   expect(leftKey()).toBe('["shown notifications","downloaded pictures"]')
 })
 
-it("lets the student leave when the files cannot be written again, and does it at a next start for the database only, with the data of the next student in place", async () => {
-  mockWipe.keyValues = refuse
+it("lets the student leave when the database cannot be written again, and does it at a next start, with the data of the next student in place", async () => {
   // SQLite refuses to write its file again while a statement is read.
   database.openReads.add(refuse)
   await eraseEverything()
@@ -284,6 +282,31 @@ it("lets the student leave when the files cannot be written again, and does it a
   expect(leftKey()).toBeUndefined()
   expect(dump(database).sync_state).toHaveLength(1)
   expect(keyValues).not.toHaveBeenCalled()
+})
+
+it("shows the failure when the key-value storage cannot be written again, and the next try does everything", async () => {
+  mockWipe.keyValues = refuse
+  await eraseEverything()
+  expect(getDataRemoval()).toBe("failed")
+  expect(restartApp).not.toHaveBeenCalled()
+  expect(getString(STORAGE_KEYS.accountLeaving)).toBe("erasing")
+
+  const rebuild = jest.spyOn(database, "execSync")
+  mockWipe.keyValues = () => undefined
+  await eraseEverything()
+  expect(rebuild).toHaveBeenCalledWith("VACUUM;")
+  expect(getString(STORAGE_KEYS.accountLeaving)).toBeUndefined()
+  expect(restartApp).toHaveBeenCalledTimes(1)
+})
+
+it("knows what is left to erase before the last step, where the app can be killed", async () => {
+  database.openReads.add(refuse)
+  let known: string | undefined
+  mockWipe.keyValues = () => {
+    known = leftKey()
+  }
+  await eraseEverything()
+  expect(known).toBe('["text removed from the database"]')
 })
 
 it("writes the files again after every other store was erased", async () => {
