@@ -32,6 +32,9 @@ Each change of the timetable on the iPhone, from a screen or from a message, lea
 - Tests of the content with 25 classes a week, two calendars with one hidden, renamed subjects, personal and repeating events, whole days, exams, and 1,500 events.
 - Tests of the age: a calendar with no class in the document does not make it old, a school that is down does, and a school that publishes an empty calendar during the holidays does what the design says, with the result written in the pull request.
 - Tests with a false sender: no watch, no app on it, not reachable, budget used, another watch, a failure then a new try.
+- The next revision is the largest of the clock, the last revision plus one, and the revision that the watch reports (`keptRevision`) plus one. When the watch reports a higher one than the last sent, the document leaves again.
+- When the watch reports an older one than the last sent, or none, the last document leaves again at the next occasion: a watch with a full disk could not store it. An empty document after an erase is sent again too, and no timer is made for it.
+- An event with broken hours is sent, not hidden, until both of its days are over. Only the ones that the database of the phone holds: the sync drops a school class with reversed hours on the phone too, and the watch does not contradict the phone.
 - Erasing the data sends an empty document with a higher revision, and an older one that arrives later changes nothing.
 - `stores.test.ts` knows the new module.
 

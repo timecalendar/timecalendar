@@ -2,7 +2,7 @@
 kind: project
 id: apple-watch
 profile: full
-status: implementable
+status: shipped
 decision: go
 autonomy: end
 ---
@@ -19,18 +19,20 @@ timetable as on their iPhone, without taking it out.
 - Product: `approved`, decision `go` ([product.md](product.md))
 - Technical design: `approved`, with [D01](decisions/D01-the-iphone-prepares.md), [D02](decisions/D02-the-push-wakes-the-app.md) and [D03](decisions/D03-our-own-plugin.md) ([design.md](design.md))
 - Roadmap: `approved` ([roadmap.md](roadmap.md))
-- Readiness: `implementable`
+- Readiness: `shipped`. The nine tickets are on `main` and verified on simulators. **No student has it yet:** the watch app is off in both channels, and the trial on real devices has not happened
 
 The facts behind the plan are in [R01](research/R01-starting-point.md). What the start without a window does in the
 simulator, and what the trial must measure, is in [R02](research/R02-start-without-a-window.md).
 
 ## Delivery
 
-- Run: `watch-e01`, generation 1, on T3 Code (chosen because no backend was named), mandate `end`
-- Phase: delivery. The plan is approved. Nothing is built yet
-- First: T01, T02 and T09, with the first pull request of T03. Then T04 and T05
-- Before each merge of T01, T03, T06 and T09: no production candidate of 4.0.0 is waiting for its rollout
-- Next: merge the plan, then start the first tickets
+- Run: `watch-e01`, generation 1, on T3 Code (chosen because no backend was named), mandate `end`. **Finished on 2026-12-28**
+- The nine tickets are merged ([receipt](delivery/receipt.md)): T01 (#1049), T02 (#1024), T03 (#1023, #1054), T04 (#1029), T05 (#1030, #1051), T06 (#1070, #1076), T07 (#1053, #1080, #1083), T08 (#1058), T09 (#1028)
+- Integrated QA passed on 2026-12-28 on `4df993899` ([result](epics/E01-next-class-on-the-wrist/README.md#result))
+- Last verified commit of `main`: `1a03882b3`
+- In production: the server part, with its setting off
+- Before each merge that changes the native version: no production candidate of 4.0.0 is waiting for its rollout
+- Next: [After delivery](roadmap.md#after-delivery). It starts with the two identifiers, which only the owner can register
 
 ## Approval log
 
