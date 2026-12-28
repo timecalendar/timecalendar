@@ -22,8 +22,8 @@ Google Calendar on Android opens a list in a dialog, then a full screen for a cu
 | Repeat | Line of the grouped list with a SwiftUI `Menu`: a check mark on the current choice, a line between the groups | Line of the form, Material `AlertDialog` with radio rows. "Personnaliser…" is a row with an arrow that opens a page | Menu under the field on a computer, page of the same sheet on a phone |
 | End | Second line, visible once it repeats, same `Menu` | Same line, one dialog where the picked answer opens its field and shows the last date, closed with "Appliquer" | Three segments under the field |
 | Date of the end | Date button that opens the graphical calendar in place | Button that opens the Material `DatePickerDialog` | The date field of the form, with its calendar |
-| Number of times | SwiftUI `Stepper`, or two SwiftUI buttons of its size where the `Stepper` does not stay in its row | `OutlinedTextField` between two `IconButton` | Number field between two buttons |
-| Custom | Page pushed in the same sheet, SwiftUI `Form`: `Picker` for the unit, `Stepper` for the number, seven rows with a check mark | Full screen page with the header of the app and "Appliquer" in it: the same number field, unit in an `ExposedDropdownMenuBox`, round `FilledIconToggleButton` for the days | Page of the same sheet, "Annuler" and the verb |
+| Number of times | Two buttons drawn by the app, with the size and the look of the `Stepper` of the system: one step for a tap, fast while held | `OutlinedTextField` between two `IconButton` | Number field between two buttons |
+| Custom | Page pushed in the same sheet, SwiftUI `Form`: `Picker` for the unit, the same two buttons for the number, seven rows with a check mark | Full screen page with the header of the app and "Appliquer" in it: the same number field, unit in an `ExposedDropdownMenuBox`, round `FilledIconToggleButton` for the days | Page of the same sheet, "Annuler" and the verb |
 | This, following, all | Action sheet of the system, one button per answer | Dialog with radio rows, "Annuler" and the verb | Page of the same sheet, one card per answer, "Annuler" and the verb |
 | Repeat symbol | SF Symbol `repeat` | Material icon | Icon of the design system |
 
@@ -35,7 +35,9 @@ Reasons for the choices that a reader could question:
 - **"Appliquer" on Android, nothing on iPhone.** A page of the settings of iOS takes each choice at once. On Android, Back leaves a page without its changes, so what keeps them needs a button.
 - **The end on one Android dialog.** The student sees the last date before closing it, where Google Calendar shows none.
 - **"OK" in the Android date picker** is the button of the system. Everywhere else a button says what it does.
-- **Drawn by the app on iPhone**, at the sizes of the system: the cards of the form, the colour row, the red row that deletes.
+- **Drawn by the app on iPhone**, at the sizes of the system: the cards of the form, the colour row, the red row that deletes, the two buttons of a number.
+  SwiftUI draws its own `Stepper` out of its row while a page of React Native scrolls, and its buttons do not tell the app that the finger left, so a held one would not know when to stop.
+  VoiceOver reads the two buttons as one adjustable element, like the `Stepper`.
 
 An event that does not repeat gains one line, "Répéter", with "Jamais".
 
