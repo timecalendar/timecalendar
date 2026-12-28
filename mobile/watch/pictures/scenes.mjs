@@ -37,6 +37,7 @@ const TEXTS = {
     vacation: "Vacances de Noël",
     welcome: "Journée d’intégration",
     openDay: "Journée portes ouvertes",
+    openDayPlace: "Cour d’honneur",
     teachers: ["Mme Exemple", "M. Modèle"],
   },
   en: {
@@ -55,6 +56,7 @@ const TEXTS = {
     vacation: "Winter break",
     welcome: "Welcome day",
     openDay: "University open day",
+    openDayPlace: "Main courtyard",
     teachers: ["Ms Example", "Mr Model"],
   },
 }
@@ -110,7 +112,16 @@ function makeDocument(locale, changes = {}) {
       event("monday", "statistics", 21, "08:00", "10:00", "slate"),
     ],
     allDay: [
-      allDay("open-day", texts.openDay, "2026-12-15", "2026-12-16", "orange"),
+      {
+        ...allDay(
+          "open-day",
+          texts.openDay,
+          "2026-12-15",
+          "2026-12-16",
+          "orange",
+        ),
+        location: texts.openDayPlace,
+      },
     ],
     ...changes,
   }
@@ -125,10 +136,11 @@ function scenesOf(locale) {
     return file
   }
   const usual = write("usual", base)
-  const allDay = (uid, title, firstDay, dayAfterLast) => ({
+  const allDay = (uid, title, firstDay, dayAfterLast, location = null) => ({
     ...base.allDay[0],
     uid,
     title,
+    location,
     firstDay,
     dayAfterLast,
   })
@@ -137,7 +149,13 @@ function scenesOf(locale) {
     refreshedAt: at(19, "06:30"),
     allDay: [
       allDay("welcome", texts.welcome, "2026-12-19", "2026-12-20"),
-      allDay("open-day", texts.openDay, "2026-12-20", "2026-12-21"),
+      allDay(
+        "open-day",
+        texts.openDay,
+        "2026-12-20",
+        "2026-12-21",
+        texts.openDayPlace,
+      ),
     ],
   })
   const [title, location] = texts.january
