@@ -77,15 +77,15 @@ Three agents at most: one on what is shared, then one on the phone and one on th
   server, done by Cloud sync (#975): a change of a series moves tasks by itself, so this becomes ordinary.
 - [x] Before the value of either app opens, a task moved to an event already deleted is offered back too, and the server in production has this rule (#979, in production since 2026-12-26).
 - [x] Before the value of either app opens, a mark of a hidden date whose series exists neither on the device nor in the account no longer enters the account when a device joins it (#1021).
-- [ ] Before the value of either app opens, every part of the same day leaves the family when one of them is edited ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
+- [ ] Before the value of the phone opens, every part of the same day leaves the family when one of them is edited ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
   (on `main`, #1013).
-- [ ] Before the value of either app opens, the day of a changed date that is deleted beside the one kept by "Jamais" stays in the series, in the build of the phone too
+- [ ] Before the value of the phone opens, the day of a changed date that is deleted beside the one kept by "Jamais" stays in the series, in the build of the phone too
   (on `main`, #1021).
-- [ ] Before the value of either app opens, what the student did not touch in the form is read again when it is saved ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
+- [ ] Before the value of the phone opens, what the student did not touch in the form is read again when it is saved ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
   (on `main`, #1037).
-- [ ] Before the value of either app opens, a day that the student typed is the one that is saved when another device
+- [ ] Before the value of the phone opens, a day that the student typed is the one that is saved when another device
   moved the event meanwhile, also when the calendar shows another time zone than the one of the series, in the build of the phone too (on `main`, #1055).
-- [ ] Before the value of either app opens, a date changed alone and a part made by a cut keep a place, a note and an exam mark that nobody ever set as never set, in the build of
+- [ ] Before the value of the phone opens, a date changed alone and a part made by a cut keep a place, a note and an exam mark that nobody ever set as never set, in the build of
   the phone too: an empty one would win over a note typed elsewhere after the server goes back to a backup (on `main`, #1050).
 - [ ] Before the value of the phone opens, the lines of the form on iPhone stay in their place when the form scrolls with the keyboard open, and the symbol of the repetition cuts no title of the week, in the
   build of the phone too (on `main`, #1061 and #1065).
@@ -97,7 +97,8 @@ Three agents at most: one on what is shared, then one on the phone and one on th
   form and the end on iPhone, are behind their reference.
 - [ ] Before the value of the phone opens, on a real iPhone and a real Android phone: a weekly event is created, the number of times is changed, one date is changed and one is deleted with VoiceOver and with TalkBack, and the event shows in the
   widget and in a reminder.
-- [ ] The owner opens the value of the website, once a phone version with T05 and T10 is available to everyone in both stores.
-- [ ] After the first of the two, the simulator of the sync has passed 14 nights in a row with series.
+- [x] The value of the website is open in production, by decision of the owner of 2026-12-28, while accounts are closed there ([D04](decisions/D04-merged-hidden.md)).
+- [ ] Before accounts open in production, the server and the website there have #1091 and #1093, and a phone version with T05 and T10 is in both stores.
+- [ ] After the opening of the website, the simulator of the sync has passed 14 nights in a row with series.
 - [ ] At the end of the first October after the release, read the messages of September and October
   ([product.md](product.md#risks-and-kill-criteria)).
