@@ -1,4 +1,4 @@
-import { all, type Case, sync } from "./cases"
+import { all, bringBack, type Case, sync } from "./cases"
 import type { Action } from "./script"
 import {
   devices,
@@ -183,6 +183,228 @@ const DELETED_IN_PART: readonly Case[] = [
     ),
   ),
 ]
+
+/** Seed 1850002793: to delete another date alone says nothing of this one. */
+const OTHER_DELETED: readonly Case[] = [
+  { name: "laptop", syncs: syncAll },
+  { name: "phone", syncs: syncBoth },
+].map(({ name, syncs }) =>
+  devices(
+    `a changed date is deleted here in a new part, then another date and all go there, and the ${name} syncs first: the part shows it again`,
+    [
+      exam(laptop, second),
+      judoSince,
+      remove(laptop, second, "this"),
+      remove(phone, fourth, "this"),
+      task(phone, second, "Racket"),
+      deleteAll,
+      ...syncs,
+    ],
+    all(
+      shows("10-15 18:00 Judo", "10-22 18:00 Judo", "11-05 18:00 Judo"),
+      meets("partOfDeletedSeries", "deletedDateInPart"),
+    ),
+  ),
+)
+
+/**
+ * Seed 1850004105: "Jamais" shows the first date again, which was deleted, and the end typed
+ * there gives the event its rule back. The task is on the series still: on its first date.
+ */
+const TASK_ON_FIRST: readonly Case[] = [
+  { name: "laptop", syncs: syncAll },
+  { name: "phone", syncs: syncBoth },
+].map(({ name, syncs }) =>
+  devices(
+    `the first date is deleted, Jamais and a task come on the next one here, and an end there, and the ${name} syncs first: the task is on the first date`,
+    [
+      remove(laptop, first, "this"),
+      ...syncAll,
+      save(laptop, second, "following", never),
+      task(laptop, 0, "Racket"),
+      save(phone, third, "following", never),
+      ...syncs,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club, [Racket]",
+        "10-15 18:00 Club",
+        "10-22 18:00 Club",
+      ),
+      meets("ruleReplaced", "dateKept"),
+    ),
+  ),
+)
+
+/**
+ * Seed 471010123: the phone keeps the first date with "Jamais", hears that it was deleted, and
+ * shows it still. The end typed on the laptop gives the rule back, and the date goes. The task
+ * is on the series still: on the first date that is left.
+ */
+const TASK_ON_NEXT = devices(
+  "the first date is deleted here, and Jamais there keeps it with a task, then an end is typed here: the task is on the next date",
+  [
+    remove(laptop, first, "this"),
+    sync(laptop),
+    save(phone, first, "following", never),
+    sync(phone),
+    save(laptop, third, "following", never),
+    task(phone, 0, "Racket"),
+    ...syncAll,
+  ],
+  all(
+    shows("10-15 18:00 Club, [Racket]", "10-22 18:00 Club"),
+    meets("startHidden", "jamaisKept", "dateKept"),
+  ),
+)
+
+/** The first date that shows then moves alone, and the task goes with it. */
+const TASK_MOVES_ALONG: readonly Case[] = [
+  devices(
+    "a changed date holds a task of its series, and its form is saved as it was: nothing moves",
+    [
+      task(laptop, 0, "Racket"),
+      save(phone, first, 0, weekly),
+      save(phone, first, "this", { title: "Match" }),
+      ...syncBoth,
+      ...syncBoth,
+      save(laptop, first, "this", {}),
+      ...syncAll,
+    ],
+    shows(
+      "10-08 18:00 Match, [Racket]",
+      "10-15 18:00 Club",
+      "10-22 18:00 Club",
+      "10-29 18:00 Club",
+      "11-05 18:00 Club",
+    ),
+    { start: plain },
+  ),
+  ...[
+    { name: "laptop", syncs: syncAll },
+    { name: "phone", syncs: syncBoth },
+  ].map(({ name, syncs }) =>
+    devices(
+      `two dates move before the first one, each on its device, and become an exam with its task, and the ${name} syncs first: the later one has the task`,
+      [
+        task(laptop, 0, "Racket"),
+        save(phone, first, 0, weekly),
+        ...syncAll,
+        ...syncAll,
+        save(laptop, second, "this", { days: -8 }),
+        save(phone, third, "this", { days: -16 }),
+        exam(laptop, "2026-10-07"),
+        exam(phone, "2026-10-06"),
+        ...syncs,
+      ],
+      shows(
+        "10-06 18:00 Club, [Racket]",
+        "10-07 18:00 Club",
+        "10-08 18:00 Club",
+        "10-29 18:00 Club",
+        "11-05 18:00 Club",
+      ),
+      { start: plain },
+    ),
+  ),
+  devices(
+    "the first date is deleted, Jamais and a task come on the next one here, and an end there, then the first one moves alone: the task goes along",
+    [
+      remove(laptop, first, "this"),
+      ...syncAll,
+      save(laptop, second, "following", never),
+      task(laptop, 0, "Racket"),
+      save(phone, third, "following", never),
+      ...syncAll,
+      save(laptop, first, "this", { days: 9 }),
+      ...syncAll,
+    ],
+    shows("10-15 18:00 Club", "10-17 18:00 Club, [Racket]", "10-22 18:00 Club"),
+  ),
+  devices(
+    "a date that holds the task of its series becomes an exam, and an earlier one shows again: the task stays on the exam",
+    [
+      remove(laptop, first, "this"),
+      ...syncAll,
+      save(laptop, second, "following", never),
+      sync(laptop),
+      task(laptop, 0, "Racket"),
+      save(phone, fourth, "following", never),
+      sync(phone),
+      remove(phone, first, "this"),
+      sync(phone),
+      sync(laptop),
+      exam(laptop, second),
+      undo(phone),
+      ...syncBoth,
+    ],
+    shows(
+      "10-08 18:00 Club",
+      "10-15 18:00 Club, [Racket]",
+      "10-22 18:00 Club",
+      "10-29 18:00 Club",
+    ),
+  ),
+  devices(
+    "two deleted dates show again after Jamais on both, and the first one moves alone: the task goes along",
+    [
+      remove(laptop, first, "this"),
+      remove(laptop, second, "this"),
+      ...syncAll,
+      save(laptop, third, "following", never),
+      task(laptop, 0, "Racket"),
+      save(phone, fourth, "following", never),
+      ...syncAll,
+      save(laptop, first, "this", { days: 9 }),
+      ...syncAll,
+    ],
+    shows(
+      "10-15 18:00 Club",
+      "10-17 18:00 Club, [Racket]",
+      "10-22 18:00 Club",
+      "10-29 18:00 Club",
+    ),
+  ),
+  devices(
+    "the first date is deleted here, and Jamais there keeps it with a task, then the next date moves alone: the task goes along",
+    [
+      remove(laptop, first, "this"),
+      sync(laptop),
+      save(phone, first, "following", never),
+      sync(phone),
+      save(laptop, fourth, "following", never),
+      task(phone, 0, "Racket"),
+      ...syncBoth,
+      save(phone, second, "this", { days: 9 }),
+      ...syncBoth,
+    ],
+    shows("10-22 18:00 Club", "10-24 18:00 Club, [Racket]", "10-29 18:00 Club"),
+  ),
+]
+
+/** The phone cleared the family of the event. What the account deleted still had it. */
+const LEFT_FAMILY = devices(
+  "a changed date repeats and leaves its series here, is deleted there, and comes back from its line: it keeps its first date",
+  [
+    save(laptop, third, "this", { title: "Tennis" }),
+    save(laptop, first, "following", never),
+    ...syncAll,
+    save(phone, third, 0, { place: "Court 2" }),
+    sync(phone),
+    save(phone, third, 0, weekly),
+    remove(laptop, third, 0),
+    sync(laptop),
+    sync(phone),
+    bringBack(phone),
+    ...syncBoth,
+  ],
+  shows(
+    "10-08 18:00 Club",
+    "10-22 18:00 Tennis, Court 2",
+    "10-29 18:00 Tennis, Court 2",
+    "11-05 18:00 Tennis, Court 2",
+  ),
+)
 
 /** Nothing is lost here, but no name of the judge tells these stories: it refuses them. */
 const WITHOUT_NAME: readonly Case[] = [
@@ -654,6 +876,11 @@ export const FREED_DAY_CASES: readonly Case[] = [
   ),
   ...DELETED_DAY,
   ...DELETED_IN_PART,
+  ...OTHER_DELETED,
+  ...TASK_ON_FIRST,
+  TASK_ON_NEXT,
+  ...TASK_MOVES_ALONG,
+  LEFT_FAMILY,
   ...WITHOUT_NAME,
   ...HELD_DAY,
   ...DELETED_LAST,

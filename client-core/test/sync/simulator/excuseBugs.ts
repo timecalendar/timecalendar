@@ -3,6 +3,8 @@ import type { Bug } from "./bugs"
 // What the judge let pass because something else in the same script was accepted. Each one
 // is found by a script of `excuseCases.ts`.
 
+const CLIENT = "src/sync/engine/client.ts"
+const COMPARE = "src/sync/comparison/compare.ts"
 const SERVER = "test/sync/simulator/server.ts"
 const APP = "test/sync/simulator/plannedEdits.ts"
 const DATES = "src/events/dates.ts"
@@ -333,7 +335,7 @@ export const EXCUSE_BUGS: readonly Bug[] = [
   bug(
     "lostMarkGoes",
     "a hidden date goes to an account that knows nothing of its series",
-    ["src/sync/comparison/compare.ts", "  dropLostMarks(plan, account)\n", ""],
+    [COMPARE, "  dropLostMarks(plan, account)\n", ""],
   ),
   bug(
     "markOfDeviceLost",
@@ -380,5 +382,30 @@ export const EXCUSE_BUGS: readonly Bug[] = [
     "undoneInPart",
     "an undo brings a series back when one of its hidden dates is gone",
     [APP, "  if (isAboutDates && !isInPlace) return null\n", ""],
+  ),
+  bug("linkUnsaid", "a sign-out says nothing of a calendar that waits", [
+    CLIENT,
+    "  const { waiting, refused } = getUnsent(snapshot)\n",
+    `  const { waiting: all, refused } = getUnsent(snapshot)
+  const waiting = all.filter(({ kind }) => kind !== "calendar")
+`,
+  ]),
+  bug(
+    "lostCounted",
+    "a joining says that it adds a calendar that the server lost",
+    [
+      COMPARE,
+      "...lacked.filter(({ isSent }) => isSent).map(",
+      "...lacked.map(",
+    ],
+  ),
+  bug(
+    "completedUnsaid",
+    "a joining does not say which calendars get a value from the device",
+    [
+      COMPARE,
+      "    ...completed,\n  ]",
+      '    ...completed.filter(({ kind }) => kind !== "calendar"),\n  ]',
+    ],
   ),
 ]

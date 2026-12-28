@@ -1991,9 +1991,14 @@ export class Judge {
         (heard?.position ?? 0) >= (course?.position ?? Infinity)
       )
         heardBy.add(device)
-    for (const deletion of unheard)
-      if (side.deaths.get(deletion.key)?.heardBy.has(device))
+    // A restore brought the item back since that one, and the student deleted it again.
+    const isOfBefore = (death: Death, deletion: Deletion) =>
+      side.restores.some(({ at }) => at > death.at && at <= deletion.at)
+    for (const deletion of unheard) {
+      const death = side.deaths.get(deletion.key)
+      if (death?.heardBy.has(device) && !isOfBefore(death, deletion))
         unheard.delete(deletion)
+    }
     this.#seeMerges(side, device, before, after)
     if ([...side.live.keys()].every((key) => after.has(key)))
       this.#damaged.delete(device)
@@ -2999,6 +3004,8 @@ export class Judge {
           !isDead(one) &&
           // Another calendar at this address, removed before anybody had it.
           !this.#isRemoved(account, one.key) &&
+          // The server lost that calendar, so its link opens nothing any more.
+          !(isLink(one) && this.#isLost(one)) &&
           !(this.#writes.get(one.what) ?? []).some(
             // What only follows a series loses to what a student typed before it too.
             (other) =>
@@ -4005,13 +4012,16 @@ export class Judge {
         )
       }
       const isOfCopy = (write: Write) => this.#isOfRemovedCopy(account, write)
+      const isUnderRefused = (write: Write) =>
+        this.#isUnderRefused(account, write)
       if (
         final === NOTHING &&
         !writes.some(
           (write) =>
             (counts(write) || isBrought(write)) &&
             !isOfDeleted(write) &&
-            !isOfCopy(write),
+            !isOfCopy(write) &&
+            !isUnderRefused(write),
         )
       ) {
         const last = writes.findLast(
@@ -4059,6 +4069,27 @@ export class Judge {
     const explained = found.find((one) => !(one instanceof Violation))
     if (!explained) throw found[0] as Violation
     for (const reason of explained as Exception[]) this.#use(reason)
+  }
+
+  /**
+   * The account refuses this item since a restore, so it stays on its device (edge case
+   * 72), which shows what its student typed over this value.
+   */
+  #isUnderRefused(account: number, write: Write): boolean {
+    const { key, device } = write
+    return (
+      this.#restored.has(account) &&
+      !this.#side(account).live.has(key) &&
+      this.#witnesses.some(
+        ({ id, dump, refusedItems }) =>
+          id === device &&
+          refusedItems.has(key) &&
+          this.#sinceThen(write).some(
+            (one) =>
+              one !== write && one.device === device && this.#holds(dump, one),
+          ),
+      )
+    )
   }
 
   /**
@@ -4801,6 +4832,7 @@ export class Judge {
     const { restores: all, copies } = this.#side(account)
     const restores = all.filter(({ at }) => at < (death?.at ?? Infinity))
     if (source.value === lost.value) return false
+    const field = fieldOf({ what })
     const holds = ({ dump }: { dump: Dump }) => this.#holds(dump, lost)
     return restores.some((second, index) => {
       const spans = getSpans(restores, second.backUp.at)
@@ -4841,8 +4873,11 @@ export class Judge {
           .filter((one) => one.at > second.at && holds(one))
           .map(({ id, heard: first }) => ({ id, first })),
       ].filter(({ id, first }) => canKnow(id, first))
+      // One that keeps a calendar of its own at that address shows both (D05).
       const stays = (dump: Dump | undefined) =>
-        dump !== undefined && this.#valueIn(dump, what) === source.value
+        dump !== undefined &&
+        (this.#valueIn(dump, what) === source.value ||
+          source.value === encode(dump.get(source.key)?.fields[field]))
       const stillHolds = (id: number) => {
         const dump = death?.screens.get(id)
         return dump !== undefined && holds({ dump })
@@ -4851,11 +4886,16 @@ export class Judge {
         this.#deletions.some((one) => one.device === id && one.key === lost.key)
       return (
         heard.length > 0 &&
-        // The value that stays is the one of this backup, and of all those after.
+        // The value that stays is the one of this backup, and of all those after. Or it was
+        // everywhere before the next one, so the devices give it back.
         restores
           .slice(index)
           .every(
-            ({ backUp }) => this.#valueIn(backUp.live, what) === source.value,
+            ({ backUp, before, holders }, after) =>
+              this.#valueIn(backUp.live, what) === source.value ||
+              (after > 0 &&
+                this.#valueIn(before, what) === source.value &&
+                !holders.some(holds)),
           ) &&
         lost.acceptedAt.some((at) => !isIn(spans, at)) &&
         heard.every(({ first }) => first !== undefined && isNewer(first)) &&
@@ -4905,7 +4945,8 @@ export class Judge {
         one.value === value &&
         one.account === last.account &&
         one.at < last.at &&
-        (since === 0 || one.acceptedAt.some((at) => at > since)),
+        // Two devices can send at the same moment: the account has the one that came last.
+        (since === 0 || one.acceptedAt.some((at) => at >= since)),
     )
     // The date of one of the two devices was changed before it sent its value, by enough
     // to turn the two around.

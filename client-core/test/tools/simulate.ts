@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { parseArgs } from "node:util"
 import { findBug, NEW_BUGS, RESEARCH_BUGS } from "../sync/simulator/bugs"
 import { EXCEPTIONS, type Exception, Violation } from "../sync/simulator/judge"
@@ -20,6 +20,7 @@ import { getServerOptions } from "../sync/simulator/realServer"
 import { drawPlanned } from "../sync/simulator/plannedScript"
 import { drawHeld, drawSeries } from "../sync/simulator/seriesScript"
 import { runScript, type WorldOptions } from "../sync/simulator/world"
+import { addFailure, type Failure } from "./failureText"
 
 // Random scripts of the account sync, or one of them again:
 //
@@ -124,14 +125,8 @@ const ruleOf = (error: Error) =>
     ? (error.message.split(":")[0] ?? "")
     : "an error that is no rule"
 
-/** An issue has room for 65536 characters. */
-const MOST_CHARACTERS = 50_000
-
-/**
- * The first script that breaks a rule is enough to look for the reason. The file
- * is named after the rule, and the title of an issue after the file.
- */
-function keepFailure(rule: string, text: string, again: string) {
+/** The file is named after the rule, and the title of an issue after the file. */
+function keepFailure(rule: string, failure: Failure) {
   const { failures: folder } = values
   if (!folder) return
   mkdirSync(folder, { recursive: true })
@@ -141,22 +136,34 @@ function keepFailure(rule: string, text: string, again: string) {
     .slice(0, 60)
     .trim()
   const file = `${folder}/${name || "no name"}.md`
-  if (existsSync(file)) return
-  const shown =
-    text.length > MOST_CHARACTERS
-      ? `${text.slice(0, MOST_CHARACTERS)}\n(cut here)`
-      : text
-  writeFileSync(
-    file,
-    `A script of the account sync fails.\n\n\`\`\`text\n${shown}\n\`\`\`\n\nAgain: \`${again}\`\n`,
-  )
+  // Another mode of the same night may have met this rule too.
+  const written = existsSync(file) ? readFileSync(file, "utf8") : null
+  writeFileSync(file, addFailure(written, failure))
 }
+
+/** Shortening takes hundreds of scripts: with many failures, no time is left to play. */
+const MOST_SHORTENED = 3
 
 async function getShortest(seed: number, rule: string) {
   return shorten(drawSeed(seed), async (candidate) => {
     const { failure } = await runScript(candidate, server)
     return failure !== null && ruleOf(failure) === rule
   })
+}
+
+async function describeShortest(seed: number, failure: Error) {
+  const shortest = await getShortest(seed, ruleOf(failure))
+  const { failure: last } = await runScript(shortest, server)
+  // A failure of the server or of the machine may not come a second time.
+  return last
+    ? {
+        text: `Seed ${seed}: ${last.message}\n${describeScript(shortest)}`,
+        message: last.message,
+      }
+    : {
+        text: `Seed ${seed}, and it passes when it is played again: ${failure.stack}\n${describeScript(drawSeed(seed))}`,
+        message: `it passes when it is played again: ${failure.message}`,
+      }
 }
 
 async function replay(seed: number) {
@@ -234,11 +241,11 @@ async function runCases() {
     failures += 1
     const text = `${one.name}\n  ${failure.message}`
     print(text)
-    keepFailure(
-      "a script written by hand",
-      `${text}\n${describeScript(one.script)}`,
-      replayWith(`--case '${one.name.replaceAll("'", "")}'`),
-    )
+    keepFailure("a script written by hand", {
+      text: `${text}\n${describeScript(one.script)}`,
+      message: failure.message,
+      again: replayWith(`--case '${one.name.replaceAll("'", "")}'`),
+    })
   }
   print(`${cases.length} scripts written by hand: ${failures} failed`)
   if (failures > 0 || cases.length === 0) process.exitCode = 1
@@ -289,6 +296,7 @@ async function runMany() {
   const used = new Map<Exception, number>()
   const met = { kept: 0, ended: 0 }
   const left = new Map<string, number>()
+  const failed = new Map<string, number>()
   let failures = 0
   let done = 0
   while (done < most && failures < Number(values.most)) {
@@ -309,18 +317,16 @@ async function runMany() {
     done += 1
     if (!failure) continue
     failures += 1
-    const shortest = await getShortest(seed, ruleOf(failure))
-    const { failure: last } = await runScript(shortest, server)
-    const text = [
-      // A failure of the server or of the machine may not come a second time.
-      last
-        ? `Seed ${seed}: ${last.message}`
-        : `Seed ${seed}, and it passes when it is played again: ${failure.stack}`,
-      describeScript(last ? shortest : drawSeed(seed)),
-    ].join("\n")
+    const rule = ruleOf(failure)
+    const before = failed.get(rule) ?? 0
+    failed.set(rule, before + 1)
+    const { text, message } =
+      before < MOST_SHORTENED
+        ? await describeShortest(seed, failure)
+        : { text: `Seed ${seed}: ${failure.message}`, message: failure.message }
     const again = replayWith(`--seed ${seed}${DRAWN_WITH}`)
     print(`${text}\nAgain: ${again}\n`)
-    keepFailure(ruleOf(failure), text, again)
+    keepFailure(rule, { text, message, again })
   }
   const seconds = Math.round((performance.now() - start) / 1000)
   print(

@@ -18,7 +18,7 @@ The iPhone app has a small module that gives bytes to the watch. It knows nothin
 ## Scope
 
 - `mobile/modules/watch-link`, an Expo module around `WCSession`: the three ways to send of the [design](../../design.md#data-and-contracts), the compression, and what is left of the budget of the day.
-- What the JavaScript can ask: is a watch paired, has it the app, is our widget on the face, is it reachable. An event when one of them changes.
+- What the JavaScript can ask: is a watch paired, has it the app, is our widget on the face, is it reachable, and which revision it holds (in every build). An event when one of them changes.
 - In test builds only, it also receives the steps that the watch recorded, by the application context of the watch, because the simulator does not support `transferUserInfo`. It gives them to the JavaScript.
 - The session starts with the app, also when a message starts it without a window.
 - Android and the tests get an empty version.

@@ -17,7 +17,7 @@ status: approved
   1. the server's message has an alert and no `content-available` (`server/src/modules/firebase/services/firebase.service.ts`), so iOS shows it and starts nothing;
   2. the handler for background messages is empty, and it is registered inside the root screen (`mobile/src/firebase/index.ts`, imported by `mobile/src/app/_layout.tsx`);
   3. since Expo SDK 58, React Native starts when a window connects (`ExpoAppSceneDelegate`), not when the app launches. An app that iOS starts in the background may
-     have no window, so the handler may never exist.
+     have no window, so the handler may never exist, or get one while it stays in the background, and then the whole root screen runs.
 - **A merge that changes the native side starts a store build for the test channel by itself** (`mobile-ota.yaml`). A watch target without its
   signing profiles would make every one of these builds fail.
 - No agent has an iPhone or a watch. Simulators run on the hosted Mac machines of the CI.
@@ -43,7 +43,7 @@ server: a class moved ── alert + content-available ──▶ iPhone app, sus
 | Watch app | `mobile/watch/app` | Receives, stores, draws the list and the details |
 | Watch face | `mobile/watch/widget` | One widget in the four shapes, and the Smart Stack |
 | Plugin | `mobile/watch/app.plugin.js` | Adds both targets to the generated project ([D03](decisions/D03-our-own-plugin.md)) |
-| Background refresh | `mobile/src/features/background-refresh` and a small native part | Refreshes the timetable without a window ([D02](decisions/D02-the-push-wakes-the-app.md)) |
+| Background refresh | `mobile/src/features/background-refresh` and a small native part | Refreshes the timetable while the screens wait for the student ([D02](decisions/D02-the-push-wakes-the-app.md)) |
 
 `mobile/watch` is outside `mobile/modules` on purpose: a change of the watch app then leaves the builds without a watch as they are.
 The iPhone widget and its summary keep their format. The two share the choice of events in TypeScript, not a file.
@@ -59,6 +59,7 @@ The iPhone widget and its summary keep their format. The two share the choice of
   It changes only the sign of old data, never the order of two documents.
 - `events`: every event with hours, shorter than 24 hours, that is not over and starts within 14 days, sorted by start: `uid`, `title`, `location`, `startsAt`,
   `endsAt`, `color`, `isExam`, `teachers`, `tasksLeft`.
+- An event with broken hours (it ends before it starts) is sent as it is. The watch does not show it, and never says that this day is free.
 - `allDay`: the other events, with their first day and the day after their last, as dates without an hour.
 
 **One document, always whole.** There is no partial message, so nothing has to be merged, and a class that moved from Tuesday to Friday cannot stay in both. A usual
@@ -66,6 +67,7 @@ timetable of 14 days is 10 to 30 KB. The sender compresses it. Above 60 KB once 
 
 **Order.** `revision` is the clock of the iPhone in milliseconds, or the last revision plus one if that is larger, and it is saved. The watch keeps a document only if its revision is higher than
 the one it has. "Delete my data" and a change of server send an `empty` document with a new revision, so an older one that arrives late cannot bring classes back.
+The watch tells the iPhone which revision it holds, and the next revision of the iPhone is higher than that too. So an iPhone whose clock was once far ahead, and whose app was installed again, is heard at once.
 A reader that meets a version it does not know keeps the document it has, and the app says to update it.
 
 **When it is sent.** When its content changed, or `refreshedAt` moved by an hour or more; also when a watch is paired, changed, or gets the app. Always the same bytes, by:
@@ -135,6 +137,7 @@ revision. The hidden developer page of the iPhone shows them and exports them. T
 
 Each change of a timetable starts the phones of a group in the same minutes. They ask with `background: true` ([D02](decisions/D02-the-push-wakes-the-app.md)), so the server reads its own stored answer, asks no school, and does not
 count the student as active. The setting that adds `content-available` is the way to stop it at once.
+The gate that holds the screens closes only after such a message, so the same setting stops it.
 
 ## Rollout and rollback
 
@@ -172,7 +175,7 @@ count the student as active. The setting that adds `content-available` is the wa
 ## Open risks
 
 - **iOS may wake the app too rarely.** Only the owner's devices can tell. If P03 fails, the watch app stays off in the stores, as the product says.
-- **The start without a window** is not documented by Expo, and must keep the updates over the air. It is the first ticket, so a surprise costs one ticket. If it cannot work, only a suspended app refreshes, and the trial measures how often that is enough.
+- **The start without a window** is not documented by Expo, and must keep the updates over the air. It is the first ticket, so a surprise costs one ticket. If it cannot work, only a suspended app refreshes, and the trial measures how often that is enough. iOS may also connect a window by itself. Both cases are played on a hosted Mac, and the trial decides if the native start stays.
 - **Two parts in Swift with little experience in this repository.** The package of rules is kept apart so that most of it is tested without a Mac.
 
 ## Approval

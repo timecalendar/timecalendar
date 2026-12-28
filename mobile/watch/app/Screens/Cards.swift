@@ -120,11 +120,12 @@ struct InProgressCard: View {
   }
 }
 
-/// An event of a whole day.
+/// An event of a whole day: its name, its days, then its place.
 struct AllDayCard: View {
   let event: AllDayEvent
   var others = 0
-  /// Above the next class it has one line for its name, and no other with the largest text.
+  /// Above the next class it has one line for its name, no place, and no other line with the
+  /// largest text.
   var isShort = false
   let days: String
   let words: WatchWords
@@ -147,6 +148,9 @@ struct AllDayCard: View {
             .foregroundStyle(Color(.secondary))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
+        }
+        if !isShort, let room = words.room(event.location) {
+          Text(verbatim: room).lineLimit(2).privacySensitive()
         }
       }
       .font(.caption2)

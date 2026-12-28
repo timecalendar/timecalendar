@@ -206,7 +206,17 @@ export function offerOver(
     ...held.filter(isOf(newer)),
   ].find((one) => !isOtherText(newer, one.fields))
   const texts = Object.fromEntries(fuller ? getTexts(fuller) : [])
-  const next = { ...newer, fields: { ...newer.fields, ...texts } }
+  // An app from before gives an event back without its family, which no text says. Null says
+  // that it left it.
+  const { partOf = fuller?.fields["partOf"] } = newer.fields
+  const next = {
+    ...newer,
+    fields: {
+      ...newer.fields,
+      ...texts,
+      ...(partOf !== undefined && { partOf }),
+    },
+  }
 
   const olds = [...(present ? [present] : []), ...joined]
   const offered = olds.flatMap(getItems)

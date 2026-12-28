@@ -145,7 +145,10 @@ type Lost = {
   readonly held: LocalRecord | null
 }
 
-/** The fields typed on this device that the account does not have, and what it cleared. */
+/**
+ * The fields typed on this device that the account does not have, and what it cleared: a text,
+ * or the family of an event that left it.
+ */
 function getOwnTexts(
   kind: string,
   rows: readonly QueueRow[],
@@ -155,7 +158,8 @@ function getOwnTexts(
   return Object.fromEntries(
     Object.entries(fields).filter(
       ([name, value]) =>
-        names.includes(name) && (value !== null || isOfferedField(kind, name)),
+        names.includes(name) &&
+        (value !== null || isOfferedField(kind, name) || name === "partOf"),
     ),
   )
 }
