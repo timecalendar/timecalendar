@@ -1,4 +1,4 @@
-import { all, type Case, sync } from "./cases"
+import { all, bringBack, type Case, sync } from "./cases"
 import type { Action } from "./script"
 import {
   devices,
@@ -255,6 +255,69 @@ const TASK_ON_NEXT = devices(
   all(
     shows("10-15 18:00 Club, [Racket]", "10-22 18:00 Club"),
     meets("startHidden", "jamaisKept", "dateKept"),
+  ),
+)
+
+/** The first date that shows then moves alone, and the task goes with it. */
+const TASK_MOVES_ALONG: readonly Case[] = [
+  devices(
+    "two deleted dates show again after Jamais on both, and the first one moves alone: the task goes along",
+    [
+      remove(laptop, first, "this"),
+      remove(laptop, second, "this"),
+      ...syncAll,
+      save(laptop, third, "following", never),
+      task(laptop, 0, "Racket"),
+      save(phone, fourth, "following", never),
+      ...syncAll,
+      save(laptop, first, "this", { days: 9 }),
+      ...syncAll,
+    ],
+    shows(
+      "10-15 18:00 Club",
+      "10-17 18:00 Club, [Racket]",
+      "10-22 18:00 Club",
+      "10-29 18:00 Club",
+    ),
+  ),
+  devices(
+    "the first date is deleted here, and Jamais there keeps it with a task, then the next date moves alone: the task goes along",
+    [
+      remove(laptop, first, "this"),
+      sync(laptop),
+      save(phone, first, "following", never),
+      sync(phone),
+      save(laptop, fourth, "following", never),
+      task(phone, 0, "Racket"),
+      ...syncBoth,
+      save(phone, second, "this", { days: 9 }),
+      ...syncBoth,
+    ],
+    shows("10-22 18:00 Club", "10-24 18:00 Club, [Racket]", "10-29 18:00 Club"),
+  ),
+]
+
+/** The phone cleared the family of the event. What the account deleted still had it. */
+const LEFT_FAMILY = devices(
+  "a changed date repeats and leaves its series here, is deleted there, and comes back from its line: it keeps its first date",
+  [
+    save(laptop, third, "this", { title: "Tennis" }),
+    save(laptop, first, "following", never),
+    ...syncAll,
+    save(phone, third, 0, { place: "Court 2" }),
+    sync(phone),
+    save(phone, third, 0, weekly),
+    remove(laptop, third, 0),
+    sync(laptop),
+    sync(phone),
+    bringBack(phone),
+    ...syncBoth,
+  ],
+  shows(
+    "10-08 18:00 Club",
+    "10-22 18:00 Tennis, Court 2",
+    "10-29 18:00 Tennis, Court 2",
+    "11-05 18:00 Tennis, Court 2",
   ),
 )
 
@@ -731,6 +794,8 @@ export const FREED_DAY_CASES: readonly Case[] = [
   ...OTHER_DELETED,
   ...TASK_ON_FIRST,
   TASK_ON_NEXT,
+  ...TASK_MOVES_ALONG,
+  LEFT_FAMILY,
   ...WITHOUT_NAME,
   ...HELD_DAY,
   ...DELETED_LAST,

@@ -137,6 +137,8 @@ function read(
   end: Records,
   contested: readonly number[] = [],
   nameOf = keyOf,
+  /** How many steps came before the last restore. */
+  forgotten = contested.length,
 ) {
   const logs = steps.map(({ did, before, after, seen = [], on }, id): Log => {
     const was = screenOf(before)
@@ -157,7 +159,7 @@ function read(
   })
   const story = {
     logs,
-    forgotten: contested.length,
+    forgotten,
     contested: new Map(contested.map((id) => [id, [RULE]])),
     wasFull: false,
   }
@@ -688,6 +690,8 @@ describe("an event that Jamais kept moves, and has its rule back", () => {
   })
   it("refuses it when no server came back from a backup", () =>
     expect(read(steps, end).faults.join()).toContain(wrong))
+  it("refuses it when every device had Jamais already at the restore", () =>
+    expect(read(steps, end, [], keyOf, 1).faults.join()).toContain(wrong))
   it("refuses another hour than the one that the student gave", () => {
     const late = recordsOf({
       ...club(LAST),
