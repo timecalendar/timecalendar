@@ -58,13 +58,15 @@ describe("signing out the other devices", () => {
       answer: { currentSessionKept: true },
     })
     expect(alert.mock.lastCall![1]).toBe(
-      "Your other devices will receive nothing more. What they already hold stays on them.",
+      "Your other devices will stop syncing. What they already hold stays on them.",
     )
     expect(signOutOthers).not.toHaveBeenCalled()
     await confirm()
     expect(signOutOthers).toHaveBeenCalledTimes(1)
     expect(
-      screen.getByText("Your other devices are signed out."),
+      screen.getByText(
+        "Your other devices will be signed out within 5 minutes.",
+      ),
     ).toBeOnTheScreen()
   })
 
@@ -136,10 +138,10 @@ describe("an account deleted on another device", () => {
   })
 
   it.each([
-    [null, /this data back\.$/],
+    [null, /this data back for you\.$/],
     [
       { savedAt: new Date(2026, 2, 12, 12).toISOString() },
-      /this data back\. The data from before 12 March will be erased\.$/,
+      /this data back for you\. The data from before 12 March will be erased\.$/,
     ],
   ])("says that the copy set aside goes too: %j", async (setAside, text) => {
     const client = createStandInClient({

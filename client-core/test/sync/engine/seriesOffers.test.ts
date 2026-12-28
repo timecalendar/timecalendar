@@ -144,9 +144,10 @@ describe("a line made from the text of an older app", () => {
     expect(bringBack(one?.fields ?? {}).fields).toEqual({ ...SERIES, partOf })
   })
 
-  it("takes the name of a changed date, which comes back in its place", () => {
+  // An app from before brings the line back as it is: without the null, `partOf` alone.
+  it("takes the family of a changed date, and that it does not repeat", () => {
     const [one] = offerFrom({ ...DENTIST, repeat: null, partOf })
-    expect(one?.fields["partOf"]).toEqual(partOf)
+    expect(one?.fields).toEqual({ ...DENTIST, repeat: null, partOf })
   })
 
   it("keeps the family that the newer text says, also when it left it", () => {

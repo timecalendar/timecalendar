@@ -2123,7 +2123,31 @@ export class Judge {
       const isFill = write.isFill || fills.has(what)
       // A changed date is a copy of its series, where each text of the copy still is.
       const isLost = isFill && !write.isRepair && is === NOTHING
-      if (isLost && !this.#isCleared(what, write.value) && !write.excuse)
+      // Another device brought the same deleted event back first, and never had its rule. This
+      // one offers its own again, in a line beside that event. A text gets no such excuse.
+      const kind = kindOf(write.key)
+      const isBeside =
+        fieldOf(write) === "repeat" &&
+        [...side.dead].some((dead) => {
+          const [, record = ""] = dead.split("/")
+          return (
+            kindOf(dead) === kind &&
+            write.key === `${kind}/${getRestoredId({ kind, record })}` &&
+            offers.some(
+              (one) =>
+                !one.closed &&
+                one.kind === kind &&
+                one.record === getEarlierId({ ...one, record }) &&
+                encode(one.fields[fieldOf(write)]) === write.value,
+            )
+          )
+        })
+      if (
+        isLost &&
+        !isBeside &&
+        !this.#isCleared(what, write.value) &&
+        !write.excuse
+      )
         throw new Violation(
           "VALUE",
           `device ${device} gave ${write.value} for ${what}, and it comes back empty: nobody cleared it`,
@@ -4969,6 +4993,7 @@ export class Judge {
     const value = encode(fields[fieldOf(last)])
     const why = this.#whyLost(last, value)
     if (why) return why
+    if (this.#isAfterCopy(account, last, death)) return "restore"
     // "For the rest, the value of the newer backup stays" (D02, 3), and only that one
     // was there when the item was deleted.
     const isOfNewerBackup = (this.#writes.get(last.what) ?? []).some(
@@ -4978,6 +5003,29 @@ export class Judge {
         this.#isWrongOrder(account, last.what, one, last, death),
     )
     return isOfNewerBackup ? "wrongOrder" : null
+  }
+
+  /**
+   * After the restore that took this value, a change of the whole series wrote its own in
+   * this changed date, as a copy without a time. This one came later, given back without a
+   * time too, while the date was still there: the first one to arrive decides (D02, 3).
+   */
+  #isAfterCopy(account: number, last: Write, death: Death): boolean {
+    const restoredAt = this.#side(account).restores.at(-1)?.at ?? Infinity
+    const since = last.carriers.filter(({ at }) => at > restoredAt)
+    return (
+      last.isTakenAway &&
+      !this.#isBack(account, last) &&
+      since.some((one) => one.at < death.at && !one.isRefused && !one.isGone) &&
+      since.every(({ isRepair }) => isRepair) &&
+      (this.#writes.get(last.what) ?? []).some(
+        (one) =>
+          one.isRepair &&
+          one.account === account &&
+          one.at > restoredAt &&
+          one.enteredAt.some((at) => since.every((later) => at < later.at)),
+      )
+    )
   }
 
   /** The case of D02, 2 that let an earlier value win over this one. */

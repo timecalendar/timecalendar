@@ -9,7 +9,7 @@ import { ListGeometry } from "@/theme"
 
 const GLASS_IOS_MAJOR = 26
 
-const isGlass = () =>
+export const isGlass = () =>
   Number.parseInt(String(Platform.Version), 10) >= GLASS_IOS_MAJOR
 
 // One inset-grouped card drawn from its rows: the first row rounds the top

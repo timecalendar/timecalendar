@@ -49,7 +49,8 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       tcPasswordRule: "At least {0} characters.",
       tcSave: "Save",
       tcSignOutOthers: "Sign out my other devices",
-      tcResetBody: "You will get a link by email.",
+      tcResetBody:
+        "If this address has an account, you will get a link by email.",
       tcBackToSignIn: "Back to sign-in",
       tcLinkBody: "Add {0} as one more way to open it.",
       tcAddProvider: "Add {0} to this account",
@@ -294,7 +295,7 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       errorTitle: "Sign-in did not finish.",
       errorTitleHtml: "Sign-in did not finish.",
       internalServerError:
-        "Sign-in is unavailable right now. The app works as usual.",
+        "Sign-in is unavailable right now. TimeCalendar works without an account.",
       "access-denied": "Sign-in did not finish. Try again.",
       consentDenied: "Sign-in did not finish. Try again.",
       noAccessMessage: "Sign-in did not finish. Try again.",
@@ -396,7 +397,8 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       tcPasswordRule: "Au moins {0} caractères.",
       tcSave: "Enregistrer",
       tcSignOutOthers: "Déconnecter mes autres appareils",
-      tcResetBody: "Vous recevrez un lien par mail.",
+      tcResetBody:
+        "Si cette adresse a un compte, vous recevrez un lien par mail.",
       tcBackToSignIn: "Revenir à la connexion",
       tcLinkBody: "Ajoutez {0} pour l’ouvrir aussi de cette façon.",
       tcAddProvider: "Ajouter {0} à ce compte",
@@ -647,7 +649,7 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       errorTitle: "La connexion n’a pas abouti.",
       errorTitleHtml: "La connexion n’a pas abouti.",
       internalServerError:
-        "La connexion est indisponible pour le moment. L’application fonctionne normalement.",
+        "La connexion est indisponible pour le moment. TimeCalendar fonctionne sans compte.",
       "access-denied": "La connexion n’a pas abouti. Réessayez.",
       consentDenied: "La connexion n’a pas abouti. Réessayez.",
       noAccessMessage: "La connexion n’a pas abouti. Réessayez.",

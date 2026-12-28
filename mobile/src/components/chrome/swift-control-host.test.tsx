@@ -5,7 +5,6 @@ import { usePlatform } from "@/test-support/platform"
 
 import { DateTimePicker } from "./date-time-picker"
 import { IosMenuRow } from "./ios-menu-row"
-import { IosStepper } from "./ios-stepper"
 import { SegmentedControl } from "./segmented-control"
 
 const controls: [string, ReactElement][] = [
@@ -19,19 +18,6 @@ const controls: [string, ReactElement][] = [
       groups={[[{ value: "never", label: "Never" }]]}
       onPick={jest.fn()}
       testID="menu"
-    />,
-  ],
-  [
-    "the buttons of a number",
-    <IosStepper
-      key="stepper"
-      label="Number of times"
-      valueLabel="10 times"
-      value={10}
-      onChange={jest.fn()}
-      min={2}
-      max={99}
-      testID="stepper"
     />,
   ],
   [

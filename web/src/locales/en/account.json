@@ -19,7 +19,7 @@
     "deletable": "Once signed in, delete your account from this screen.",
     "privacy": "Privacy policy",
     "failed": "Sign-in did not finish. Try again, or continue without an account.",
-    "unavailable": "Sign-in is unavailable right now. The app works as usual.",
+    "unavailable": "Sign-in is unavailable right now. TimeCalendar works without an account.",
     "retry": "Try again",
     "title": "Your calendar on all your devices",
     "optional": "Optional. Not your school account.",
@@ -147,7 +147,7 @@
     "reload": "Reload",
     "itemsRefused": "{count, plural, one {# item is too long to sync} other {# items are too long to sync}}",
     "itemsNotSynced": "{count, plural, one {# item is not synced} other {# items are not synced}}",
-    "unsentLimit": "Anything not sent within 12 hours will be lost.",
+    "unsentLimit": "Anything not sent within 12 hours of signing in will be lost.",
     "view": "View",
     "pausedSince": "Sync paused since {date}",
     "sessionEnded": "Your changes stay in this browser. Sign in again to send them.",
@@ -232,7 +232,7 @@
   },
   "otherDevices": {
     "open": "Sign out my other devices",
-    "body": "Your other devices will receive nothing more. What they already hold stays on them.",
+    "body": "Your other devices will stop syncing. What they already hold stays on them.",
     "done": "Your other devices will be signed out within 5 minutes.",
     "failed": "Your other devices may still be signed in. Try again.",
     "title": "Sign out your other devices?"

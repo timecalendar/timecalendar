@@ -63,6 +63,7 @@ export {
   Radii,
   Spacing,
   StateOpacity,
+  StepperStyle,
   ThumbnailSize,
   WordmarkMaxFontScale,
 } from "@/theme/tokens"

@@ -43,7 +43,7 @@ const CARET_ROOM = 20
 /**
  * Android only: a small whole number, typed, or changed one by one with the buttons on
  * its sides. Material has no such control: this is its outlined text field, with an
- * icon button in each of its two icon slots. An iPhone has the Stepper of the system.
+ * icon button in each of its two icon slots. An iPhone has `IosStepper`.
  *
  * It follows the number field of the website. Over `max`, the number becomes `max`. A
  * field that is empty or under `min` waits, and shows the last number again when the

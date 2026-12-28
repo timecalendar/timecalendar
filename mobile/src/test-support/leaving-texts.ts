@@ -37,7 +37,7 @@ export const SCREEN_TEXTS = {
       "Mises de côté sur ce téléphone pendant 30 jours, puis effacées.",
     ],
     "keep-warning": [
-      "3 modifications ne sont pas encore dans votre compte. Elles restent sur ce téléphone et partiront si vous vous reconnectez.",
+      "3 modifications ne sont pas dans votre compte. Elles restent sur ce téléphone.",
     ],
     "remove-warning": [FR.lose, "Réessayer", "Retirer quand même"],
     "remove-refused": [
@@ -96,7 +96,7 @@ export const SCREEN_TEXTS = {
       "Set aside on this phone for 30 days, then erased.",
     ],
     "keep-warning": [
-      "3 changes are not in your account yet. They stay on this phone and will be sent if you sign in again.",
+      "3 changes are not in your account. They stay on this phone.",
     ],
     "remove-warning": [EN.lose, "Try again", "Remove anyway"],
     "remove-refused": [
@@ -136,7 +136,7 @@ export const SCREEN_TEXTS = {
     rows: [
       "This account was deleted. Your data stays on this device.",
       "Sign out on this phone",
-      "Sign out on my other devices",
+      "Sign out my other devices",
     ],
   },
 } as const

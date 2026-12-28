@@ -89,13 +89,13 @@ Three agents at most: one on what is shared, then one on the phone and one on th
   the phone too: an empty one would win over a note typed elsewhere after the server goes back to a backup (on `main`, #1050).
 - [ ] Before the value of the phone opens, the lines of the form on iPhone stay in their place when the form scrolls with the keyboard open, and the symbol of the repetition cuts no title of the week, in the
   build of the phone too (on `main`, #1061 and #1065).
-- [ ] Before the value of the phone opens, the − / + control of the form on iPhone stays in its row while the form scrolls with the keyboard open, at the normal and at the largest text ([#1073](https://github.com/timecalendar/timecalendar/issues/1073)).
+- [x] Before the value of the phone opens, the − / + control of the form on iPhone stays in its row while the form scrolls with the keyboard open, at the normal and at the largest text (on `main`, #1082).
 - [ ] Before the value of the phone opens, the first tap in a form that has just opened has been tried on a real iPhone, on the title and on "Répéter". On the test machine it sometimes does nothing.
-  Also there: a slow scroll that starts on "Fin de la répétition" changes nothing. On the test machine it once chose "À une date".
+  Also there: a scroll at an ordinary speed that starts on "Fin de la répétition" changes nothing. A finger that almost does not move opens the menu, and the choice under it is taken when it lifts.
 - [x] Before the value of the website opens, opening a personal event asks the account for news, on both apps (on `main`, #1035).
 - [ ] Before the value of the phone opens, the owner has seen the [scores of the built apps](epics/E01-repeating-events/README.md#comparison-on-the-built-apps) and has decided: the details on Android, and the
   form and the end on iPhone, are behind their reference.
-- [ ] Before the value of the phone opens, on a real iPhone and a real Android phone: a weekly event is created, one date is changed and one is deleted with VoiceOver and with TalkBack, and the event shows in the
+- [ ] Before the value of the phone opens, on a real iPhone and a real Android phone: a weekly event is created, the number of times is changed, one date is changed and one is deleted with VoiceOver and with TalkBack, and the event shows in the
   widget and in a reminder.
 - [ ] The owner opens the value of the website, once a phone version with T05 and T10 is available to everyone in both stores.
 - [ ] After the first of the two, the simulator of the sync has passed 14 nights in a row with series.

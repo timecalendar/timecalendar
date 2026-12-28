@@ -324,10 +324,11 @@ describe("on an iPhone", () => {
           min: 1,
           max: 365,
         })
+        expect(view.getByTestId(endId("count"))).toHaveAccessibleName(kind)
         await typeTimes(view, 11)
         // The buttons have the name and the number: beside them, both are only seen.
         const cell = view.getByTestId("personal-event-repeat-end-value-cell")
-        expect(cell).toHaveTextContent(`${after}${count}${kind}`)
+        expect(cell).toHaveTextContent(`${after}${count}`)
         expect(view.queryByText(after)).toBeNull()
         expect(view.queryByText(count)).toBeNull()
         expect(view.getByTestId(NOTE)).toHaveTextContent(note)
