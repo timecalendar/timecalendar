@@ -13,6 +13,22 @@ import { noStore } from "modules/account/body/no-store"
 import { readBody } from "modules/account/body/read-body"
 import { reportSync } from "modules/sync/report/report-sync"
 
+/**
+ * Their answers are about one student. Without `no-store`, iOS writes them to the web
+ * cache of the app, where they outlive "Remove from this phone".
+ */
+const PERSONAL_ROUTES = [
+  "/v1/account",
+  "/v1/closed-accounts",
+  "/v1/sync",
+  "/calendars",
+  "/v1/calendars",
+  "/calendar-logs",
+  "/v1/calendar-logs",
+  "/notification-subscription",
+  "/schools/:schoolId/school-group/ical",
+]
+
 const configureMainApp = (
   module: INestApplicationContext,
   app: NestExpressApplication,
@@ -48,7 +64,7 @@ const configureMainApp = (
   app.use("/calendars", timeImports())
   // `/v1/sync` has metrics of its own.
   app.use(["/v1/account", "/v1/closed-accounts"], measureAccountRequests())
-  app.use(["/v1/account", "/v1/closed-accounts", "/v1/sync"], noStore())
+  app.use(PERSONAL_ROUTES, noStore())
   app.use("/v1/account", readBody("100kb"))
   app.use("/v1/sync", reportSync(), readBody("1mb"))
   // Maps TypeORM EntityNotFoundError → 404 (e.g. findOneOrFail on a missing
