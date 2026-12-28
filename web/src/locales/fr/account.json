@@ -19,7 +19,7 @@
     "deletable": "Une fois connecté, supprimez votre compte depuis cet écran.",
     "privacy": "Politique de confidentialité",
     "failed": "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-    "unavailable": "La connexion est indisponible pour le moment. L’application fonctionne normalement.",
+    "unavailable": "La connexion est indisponible pour le moment. TimeCalendar fonctionne sans compte.",
     "retry": "Réessayer",
     "title": "Votre calendrier sur tous vos appareils",
     "optional": "Facultatif. Ce n’est pas le compte de votre établissement.",
@@ -147,7 +147,7 @@
     "reload": "Recharger",
     "itemsRefused": "{count, plural, one {# élément est trop long pour être synchronisé} other {# éléments sont trop longs pour être synchronisés}}",
     "itemsNotSynced": "{count, plural, one {# élément n’est pas synchronisé} other {# éléments ne sont pas synchronisés}}",
-    "unsentLimit": "Ce qui n’est pas envoyé dans les 12 heures sera perdu.",
+    "unsentLimit": "Ce qui n’est pas envoyé dans les 12 heures après votre connexion sera perdu.",
     "view": "Voir",
     "pausedSince": "Synchronisation en pause depuis le {date}",
     "sessionEnded": "Vos modifications restent dans ce navigateur. Reconnectez-vous pour les envoyer.",
@@ -232,7 +232,7 @@
   },
   "otherDevices": {
     "open": "Déconnecter mes autres appareils",
-    "body": "Vos autres appareils ne recevront plus rien. Ce qu’ils contiennent déjà y reste.",
+    "body": "Vos autres appareils ne seront plus synchronisés. Ce qu’ils contiennent déjà y reste.",
     "done": "Vos autres appareils seront déconnectés dans 5 minutes au plus.",
     "failed": "Vos autres appareils sont peut-être encore connectés. Réessayez.",
     "title": "Déconnecter vos autres appareils ?"

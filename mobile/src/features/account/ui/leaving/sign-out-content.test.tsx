@@ -107,7 +107,7 @@ it("says what stays behind before it keeps, and does nothing without an answer",
   const { client } = await open({ notInAccount: NOT_IN_ACCOUNT })
   await press(KEEP)
   expect(
-    screen.getByText(/^3 changes are not in your account yet/),
+    screen.getByText(/^3 changes are not in your account\. They stay/),
   ).toBeOnTheScreen()
   expect(left(client)).toEqual([])
   await press("sign-out-go-on")
@@ -174,7 +174,7 @@ describe("the texts that a deletion threw away", () => {
     await open({ notInAccount: NOT_IN_ACCOUNT, offers: OFFERS })
     await press(KEEP)
     expect(
-      screen.getByText(/^3 changes are not in your account yet/),
+      screen.getByText(/^3 changes are not in your account\. They stay/),
     ).toBeOnTheScreen()
   })
 
@@ -290,7 +290,7 @@ describe("something was written after the question, and nothing new is lost", ()
     [
       "asks about one more edit that waits",
       { waiting: [...NOT_IN_ACCOUNT.waiting, NEW_EDIT] },
-      /^4 changes are not in your account yet/,
+      /^4 changes are not in your account\. They stay/,
     ],
   ] satisfies [string, Partial<SignOutList>, RegExp | null][])(
     "[Keep] %s",

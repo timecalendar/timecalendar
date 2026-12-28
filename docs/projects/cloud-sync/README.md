@@ -215,6 +215,9 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
 - `screens.md`, D04 and D08, amendment (what the account screens of the website say and offer, after the integrated test): approved by
   advisor (Claude Opus 5.6 xhigh, one round), 2026-12-25, verdict `approve_with_edits`, the edits for "before opening" applied;
   mandate: "auto until the end"; evidence #908 and #932, and the integrated test in the [receipt](delivery-receipt.md)
+- `screens.md`, amendment (twelve account texts say what the code does): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-adv-texts-r1, round 1), 2026-12-28, verdict `approve_with_edits`, all edits applied; mandate:
+  "auto until the end"; evidence `main` at `6d530be68`
 
 ## Owner constraints
 

@@ -8,7 +8,8 @@ import { menuItem, open, openSheet } from "../testing/accountTests"
 
 const PAUSED =
   "Synchronisation en pause. Vos modifications restent dans ce navigateur."
-const LIMIT = "Ce qui n’est pas envoyé dans les 12 heures sera perdu."
+const LIMIT =
+  "Ce qui n’est pas envoyé dans les 12 heures après votre connexion sera perdu."
 const { sessionEnded, notStarted, updateRequired, upToDate } = STATES
 
 describe("the line of the sidebar", () => {

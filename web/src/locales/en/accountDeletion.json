@@ -24,7 +24,7 @@
     "title": "Delete my account",
     "signIn": "Sign in to confirm that this is your account. Signing in here does not create an account.",
     "signInButton": "Sign in and delete",
-    "session": "On a shared computer, sign out before you leave. Otherwise you stay signed in for up to 12 hours.",
+    "session": "On a shared computer, sign out before you leave. Otherwise you stay signed in.",
     "signedIn": "You are signed in.",
     "signedInWithApple": "You are signed in with Apple (hidden address).",
     "delete": "Delete my account",
@@ -64,7 +64,7 @@
     "notOffered": "Deleting from this page is not possible yet. Your account still exists. Write to us, as explained below.",
     "changed": "Your session is over, or somebody else signed in. Nothing was deleted.",
     "signedOut": "You are signed out.",
-    "signedOutProvider": "Google may still be signed in on this computer: remember to sign out of it too.",
+    "signedOutProvider": "If you used Google or Apple, remember to sign out of it on this computer too.",
     "signOutChanged": "This session was already over, or somebody else signed in. Nothing changed for them.",
     "signOutUnavailable": "Signing out did not go through. Try again."
   },
