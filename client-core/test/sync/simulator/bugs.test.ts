@@ -11,6 +11,7 @@ import { MOVED_LINE_SPOTS } from "./movedTaskCases"
 import { runCase } from "./runCase"
 import { ACCEPTED_LOSS_SPOTS } from "./acceptedLossCases"
 import { SEED_SPOTS } from "./seedCases"
+import { LATE_SEED_SPOTS } from "./lateSeedCases"
 import { LATER_SEED_SPOTS } from "./laterSeedCases"
 import { RESTORED_SEED_SPOTS } from "./restoredSeedCases"
 import { COPIED_PHONE_SPOTS } from "./copiedPhoneCases"
@@ -49,6 +50,7 @@ describe("the bugs planted in the engine and in the model", () => {
     ...DELETED_TEXT_SPOTS,
     ...SEED_SPOTS,
     ...LATER_SEED_SPOTS,
+    ...LATE_SEED_SPOTS,
     ...RESTORED_SEED_SPOTS,
     ...EXCUSE_SPOTS,
     ...FREED_DAY_SPOTS,
