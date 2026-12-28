@@ -816,6 +816,8 @@ describe("two devices bring a deleted event back, and only one has its rule", ()
     fields: item.fields,
     tasks: [],
     offeredAt: `${FIRST}T10:00:00.000Z`,
+    deletedHere: false,
+    restored: false,
     closed,
   })
   const tell = (offers: OfferedText[], seen: number[] = []) => {
