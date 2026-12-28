@@ -1,5 +1,6 @@
 import {
   all,
+  backUpServer,
   bringBack,
   type Case,
   remove as removeTask,
@@ -10,6 +11,7 @@ import type { Action } from "./script"
 import {
   club,
   devices,
+  exam,
   first,
   fourth,
   inBothOrders,
@@ -33,6 +35,7 @@ import {
 // server that came back from a backup, two parts of one day, and one change alone.
 
 const tablet = 2
+const syncAll = [sync(laptop), sync(phone), sync(laptop)]
 const judo = save(laptop, first, 0, { title: "Judo" })
 
 const RESTORED: readonly Case[] = [
@@ -188,6 +191,65 @@ const RESTORED: readonly Case[] = [
         "11-05 19:00 Club",
       ),
       meets("serverRestored"),
+    ),
+    { accepts: ["restore"] },
+  ),
+  // Seed 7119191: the tablet cut the series there, and the changed date is given back first.
+  devices(
+    "the server comes back from a backup of before a changed date, and two devices had typed a title there",
+    [
+      sync(laptop),
+      sync(tablet),
+      save(tablet, third, "following", { title: "Yoga" }),
+      exam(laptop, third),
+      sync(laptop),
+      sync(phone),
+      save(phone, second, "all", { days: 1, title: "Judo" }),
+      restoreServer,
+      sync(laptop),
+      sync(phone),
+      sync(tablet),
+      sync(laptop),
+    ],
+    all(
+      shows(
+        "10-09 18:00 Judo",
+        "10-16 18:00 Judo",
+        "10-22 18:00 Club",
+        "10-29 18:00 Yoga",
+        "11-05 18:00 Yoga",
+      ),
+      meets("dateMadeMeanwhile", "partMadeMeanwhile", "serverRestored"),
+    ),
+    { devices: 3 },
+  ),
+  // Seed 1840045615: the student deletes a date that already shows the place of the series.
+  devices(
+    "the server comes back from a backup, the series writes in a changed date before its own place is given back, and it is deleted",
+    [
+      save(laptop, third, "this", { title: "Match" }),
+      sync(laptop),
+      sync(phone),
+      backUpServer,
+      save(phone, third, "this", { place: "Stadium" }),
+      sync(phone),
+      restoreServer,
+      sync(laptop),
+      save(laptop, first, "all", { place: "Gym" }),
+      sync(laptop),
+      sync(phone),
+      remove(phone, third, "this"),
+      save(laptop, first, "all", { place: "Pool" }),
+      ...syncAll,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club, Pool",
+        "10-15 18:00 Club, Pool",
+        "10-29 18:00 Club, Pool",
+        "11-05 18:00 Club, Pool",
+      ),
+      meets("dateDeleted", "serverRestored"),
     ),
     { accepts: ["restore"] },
   ),
@@ -805,6 +867,37 @@ const REFUSED: readonly Case[] = [
   ),
 ]
 
+// Seed 471988427. The phone moved the series unseen, so no date shows the first part any more.
+const LOST_RULE: readonly Case[] = [
+  devices(
+    "a place typed with a new rule, which loses to the rule of the other device, and is typed over since",
+    [
+      save(phone, first, "this", { place: "Pool" }),
+      save(laptop, third, "all", {
+        place: "Gym",
+        repeat: { unit: "day", every: 2 },
+      }),
+      save(phone, first, "all", { days: 1 }),
+      save(laptop, "2026-10-12", "following", {
+        title: "Judo",
+        repeat: { until: "2026-10-15" },
+      }),
+      ...syncAll,
+      save(laptop, 0, "following", never),
+      save(phone, 1, "all", { place: "Stadium" }),
+      ...syncAll,
+    ],
+    all(
+      shows(
+        "10-09 18:00 Club, Pool",
+        "10-12 18:00 Judo, Stadium",
+        "10-14 18:00 Judo, Stadium",
+      ),
+      meets("coveredPart", "hiddenMeanwhile", "seriesDeleted"),
+    ),
+  ),
+]
+
 export const SERIES_SEED_CASES: readonly Case[] = [
   ...REFUSED,
   ...RESTORED,
@@ -814,4 +907,5 @@ export const SERIES_SEED_CASES: readonly Case[] = [
   ...UNDONE,
   ...COPIED,
   ...BACK_ON_SERIES,
+  ...LOST_RULE,
 ]

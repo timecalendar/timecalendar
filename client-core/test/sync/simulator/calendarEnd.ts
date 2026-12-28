@@ -67,6 +67,8 @@ export const ACCEPTED = {
     "D02 of the sync, 3: the server came back from a backup, and the first device to sync decides",
   accountFull:
     "design: a full account refused a new item, and only the device where it was made has it",
+  broughtBackTwice:
+    "design: two devices brought one deleted event back, and only one of them had its rule: the first one to sync decides, and the other one offers its own again",
   // Dates to correct by hand, where all that was typed is still there. `design.md` does not
   // name them yet.
   restoredMeanwhile:
@@ -754,6 +756,10 @@ class End {
     if (last.length === 0 && name === "time") return []
     if (last.length === 0)
       return [`${key} has ${name} ${value}, which nobody typed`]
+    const isTextContested = (edit: Entry) =>
+      (edit.is.get(key) ?? NONE).some(({ event }) =>
+        this.#isContested(edit, event, name),
+      )
     const isAccepted = last.every((edit) => {
       if (edit.shown.has(value)) return true
       const others = edits.filter((one) => isConcurrent(one, edit))
@@ -804,12 +810,10 @@ class End {
           this.#movesDates(edit, event) &&
           others.some((one) => this.#movesDates(one, event)),
       )
-      return name === "time" && isMovedTwice && this.#accept("ruleReplaced")
+      if (name === "time" && isMovedTwice) return this.#accept("ruleReplaced")
+      // The others of `last` can have lost this date in another way.
+      return last.length > 1 && this.#isForgotten([edit], isTextContested)
     })
-    const isTextContested = (edit: Entry) =>
-      (edit.is.get(key) ?? NONE).some(({ event }) =>
-        this.#isContested(edit, event, name),
-      )
     if (isAccepted || this.#isForgotten(last, isTextContested)) return []
     if (this.#isBack(date)) {
       this.#accept("serverRestored")
@@ -1803,6 +1807,8 @@ class End {
         if (!isInRule && this.#isKeptElsewhere(edit, event, others))
           return this.#accept("keptThenMoved")
         if (!isRepeated || !date) return false
+        if (this.#isOfferedAgain(edit, event))
+          return this.#accept("broughtBackTwice")
         const part = this.#now.parts.find(({ record }) => record === event)
         const next = this.#now.parts.find(
           ({ family, start }) => family === part?.family && start === part.end,
@@ -1826,6 +1832,35 @@ class End {
           this.#accept("coveredPart")
         )
       }),
+    )
+  }
+
+  /**
+   * This device brought a deleted event back with its rule, and another one had brought it
+   * back unseen, once: the line of the first one is open again, with all its fields.
+   */
+  #isOfferedAgain(edit: Entry, event: string): boolean {
+    const isMade = ({ did, before, after }: Entry) =>
+      did.do === "other" && !has(before, event) && has(after, event)
+    // The exam mark is not in it.
+    const fields = Object.entries(fieldsIn(edit.after, event) ?? {}).filter(
+      ([name]) => name !== "exam",
+    )
+    const { offers = [] } =
+      this.#devices.find(({ id }) => id === edit.device) ?? {}
+    return (
+      isMade(edit) &&
+      has(this.#now, event) &&
+      !fieldsIn(this.#now, event)?.repeat &&
+      this.#logs.some((one) => isConcurrent(one, edit) && isMade(one)) &&
+      offers.some(
+        (line) =>
+          !line.closed &&
+          fields.every(
+            ([name, value]) =>
+              toText(line.fields[name] ?? null) === toText(value),
+          ),
+      )
     )
   }
 

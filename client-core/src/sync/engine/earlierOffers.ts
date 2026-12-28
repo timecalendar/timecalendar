@@ -206,13 +206,17 @@ export function offerOver(
     ...held.filter(isOf(newer)),
   ].find((one) => !isOtherText(newer, one.fields))
   const texts = Object.fromEntries(fuller ? getTexts(fuller) : [])
-  // An app from before gives an event back without its family, which no text says. Null says
-  // that it left it.
-  const { partOf = fuller?.fields["partOf"] } = newer.fields
+  // An app from before gives an event back without its family, which no text says, nor the null
+  // of a changed date, which has no rule. A family that is null in the newer one was left.
+  const {
+    partOf = fuller?.fields["partOf"],
+    repeat = fuller?.fields["repeat"],
+  } = newer.fields
   const next = {
     ...newer,
     fields: {
       ...newer.fields,
+      ...(repeat !== undefined && { repeat }),
       ...texts,
       ...(partOf !== undefined && { partOf }),
     },

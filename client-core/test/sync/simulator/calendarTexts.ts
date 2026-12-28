@@ -174,6 +174,35 @@ class Texts {
   }
 
   /**
+   * It was typed with a new rule, which alone gave this date. Another device changed the rule
+   * unseen, and its own won: no screen that has both shows the date.
+   */
+  #isOfLostRule(typed: Typed, key: string): boolean {
+    const { id, before, after } = typed.log
+    const isOn = ({ calendar }: Screen) =>
+      calendar.dates.some((date) => this.keyOf(date) === key)
+    const date = datesWith(after, typed).find((one) => this.keyOf(one) === key)
+    if (!date || isOn(before)) return false
+    const ruleIn = ({ records }: Screen) =>
+      toText(records.get(`personalEvent/${date.event}`)?.fields.repeat ?? null)
+    return this.logs.some((one) => {
+      const isRuler =
+        one.did.do === "edit" &&
+        areApart(one, typed.log) &&
+        ruleIn(one.before) !== ruleIn(one.after) &&
+        !isOn(one.before) &&
+        !isOn(one.after)
+      const later = this.logs.filter(
+        ({ seen }) => seen.has(id) && seen.has(one.id),
+      )
+      return (
+        isRuler &&
+        ![...later.map((log) => log.before), ...this.#screens].some(isOn)
+      )
+    })
+  }
+
+  /**
    * Students who read it took it away, or typed another text, on some of its dates. Another
    * device had changed or deleted each of the others, unseen, alone or with the next ones:
    * those stay as they were.
@@ -211,7 +240,12 @@ class Texts {
       typed.field !== "text" &&
       this.#isOnDates(typed) &&
       gone.length > 0 &&
-      read.every(({ key }) => gone.includes(key) || others.includes(key))
+      read.every(
+        ({ key }) =>
+          gone.includes(key) ||
+          others.includes(key) ||
+          this.#isOfLostRule(typed, key),
+      )
     )
   }
 

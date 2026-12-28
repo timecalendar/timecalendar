@@ -552,6 +552,70 @@ it("refuses a title that left a date by itself, beside an earlier part", () => {
   expect(faults).toEqual(['"Judo", typed by 0 in title, shows nowhere'])
 })
 
+// "Judo" comes with a new end, which gives the second Thursday. The other device gave the
+// series an end of its own, which won, and types "Yoga" on the first Thursday.
+describe("a title typed with a rule that lost, on a date of that rule alone", () => {
+  const SECOND = "2026-10-15"
+  const rest = part("Judo")
+  const restHidden: Item = {
+    kind: "dateMark",
+    record: "rest",
+    fields: { date: { event: "club", day: SECOND }, hidden: true },
+  }
+  const { fields } = part("Club")
+  const shown: Item = {
+    ...part("Club"),
+    record: "own",
+    fields: { ...fields, repeat: null },
+  }
+  const was = recordsOf(club(DAY_BEFORE_SECOND))
+  const ruled = recordsOf(club("2026-10-13"))
+  const tell = ({
+    ruling = [{ seen: [] as number[], after: ruled }],
+    shows = [] as Item[],
+  }) => {
+    const both = recordsOf(
+      club("2026-10-13", "Judo"),
+      rest,
+      restHidden,
+      ...shows,
+    )
+    const end = recordsOf(club("2026-10-13", "Yoga"), rest, restHidden)
+    const all = ruling.map((_, n) => n + 1)
+    return read(
+      [
+        {
+          ...typing(was, recordsOf(club(LAST, "Judo")), ["Club", "Judo"]),
+          seen: [],
+        },
+        ...ruling.map((one) => ({
+          ...typing(was, one.after, ["Club", "Club"]),
+          device: 1,
+          seen: one.seen,
+        })),
+        {
+          ...typing(both, end, ["Judo", "Yoga"]),
+          device: 1,
+          seen: [0, ...all],
+        },
+      ],
+      end,
+    ).faults
+  }
+  const lost = '"Judo", typed by 0 in title, shows nowhere'
+
+  it("accepts it when another device changed the rule unseen", () =>
+    expect(tell({})).toEqual([]))
+  it("refuses it when no other device changed the rule", () =>
+    expect(tell({ ruling: [] })).toContain(lost))
+  it("refuses it when that device had seen the title", () =>
+    expect(tell({ ruling: [{ seen: [0], after: ruled }] })).toContain(lost))
+  it("refuses it when that device kept the rule", () =>
+    expect(tell({ ruling: [{ seen: [], after: was }] })).toContain(lost))
+  it("refuses it when a device that has both showed the date", () =>
+    expect(tell({ shows: [shown] })).toContain(lost))
+})
+
 describe("a title that an undo elsewhere wrote over", () => {
   const [was, typed] = [
     recordsOf(club(null, "Judo")),
