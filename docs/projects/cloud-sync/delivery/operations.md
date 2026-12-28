@@ -61,9 +61,15 @@ The sign-in page of production already answers, so its alert is on, even while a
 ## The five other rehearsals
 
 On 2026-12-28, on a local environment started on CI, with a real server, a real database and the local login server.
-[The run](https://github.com/timecalendar/timecalendar/actions/runs/52329790210) lasted from 15:52 to 15:56 UTC and found no
-difference. It played the server only, the phones were played by a script. The three restores with devices were played again in the
-same run: no difference either.
+[The server job](https://github.com/timecalendar/timecalendar/actions/runs/52329790210/job/161845689385) played them from 15:52 to
+15:56 UTC and found no difference. It played the server only, the phones were played by a script. The three restores with devices were
+played again in the same job: no difference either.
+
+The phone jobs of that run are red. Most steps failed on their own script, and one on a real fault: after "Sign out and remove", the
+removed text could still be read in the database file of the phone. They passed in run 52337396754, with the same app, once the script
+was repaired and set to report that fault without failing. #1094 repairs the fault itself. Where the red run said that the events of
+two phones differ, the lines it kept differ only in `exported_at` and in the order of the JSON fields. It kept 3 of the 200 events of
+the full account, two of them cut short. The green run compared all the other values and found them equal.
 
 - **Account deletion, 2026-12-28.** The texts of the student were in a copy of the database before, and nowhere in a copy after. The
   login was erased at once. Its identifier stayed one day in `closed_account`, as [D10](../decisions/D10-privacy-deletion-retention.md)

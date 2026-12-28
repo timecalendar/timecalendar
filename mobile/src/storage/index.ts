@@ -205,6 +205,8 @@ export function clearBackendBoundStorage(): void {
       classification !== "reset-control"
     ) {
       storage.remove(key)
+      // On a full phone MMKV refuses without an error, and keeps the value.
+      if (storage.contains(key)) throw new Error("A value was not removed")
     }
   }
 }
@@ -218,8 +220,14 @@ const FILLER_MIN_LENGTH = 64 * 1024
  * and neither `trim` nor `clearAll` writes over it. After `trim` the file is one memory
  * page, or at most twice what it holds. A filler longer than that makes MMKV write the
  * values that stay at the start of the file, and the filler over all the rest.
+ *
+ * Only for a phone that was just emptied. MMKV moves the values that stay inside the
+ * file: when the app is killed at that moment, the next start can find a file that is
+ * not valid, and drops all of it.
  */
 export function overwriteRemovedValues(): void {
+  // Left when the app was killed below: it must not count in the length of the next one.
+  storage.remove(FILLER_KEY)
   storage.trim()
   try {
     storage.set(

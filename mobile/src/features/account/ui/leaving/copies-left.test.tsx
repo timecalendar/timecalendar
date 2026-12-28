@@ -1,6 +1,11 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { act, render, type RenderResult } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  type RenderResult,
+} from "@testing-library/react-native"
 import { Text } from "react-native"
 
 import { getDataRemoval, setDataRemoval } from "@/config/data-removal"
@@ -51,6 +56,7 @@ function mockFakes() {
 }
 
 const OLD_DATABASE = "file:///simple_database.db"
+const COPY_OF_OLD_DATABASE = "file:///~simple_database.db"
 const mockDiscover = jest.fn()
 
 jest.mock("expo-sqlite", () =>
@@ -255,28 +261,29 @@ it("counts a copy that does not answer in time, or says no, as refused", async (
   expect(leftKey()).toBe('["shown notifications","downloaded pictures"]')
 })
 
-it("lets the student leave when the files cannot be written again, and does it at a next start, with the data of the next student in place", async () => {
+it("lets the student leave when the files cannot be written again, and does it at a next start for the database only, with the data of the next student in place", async () => {
   mockWipe.keyValues = refuse
   // SQLite refuses to write its file again while a statement is read.
   database.openReads.add(refuse)
   await eraseEverything()
   expect(restartApp).toHaveBeenCalledTimes(1)
   expect(getString(STORAGE_KEYS.accountLeaving)).toBeUndefined()
-  expect(leftKey()).toBe(
-    '["text removed from the database","text removed from the key-value storage"]',
-  )
+  expect(leftKey()).toBe('["text removed from the database"]')
 
   await (await startApp()).unmount()
   expect(leftKey()).toBeDefined()
 
   database.sqlite.exec("INSERT INTO sync_state (id) VALUES (1)")
   database.openReads.clear()
-  mockWipe.keyValues = () => undefined
+  // MMKV can lose all its values when it is killed while it writes them again.
+  const keyValues = jest.fn()
+  mockWipe.keyValues = keyValues
   const rebuild = jest.spyOn(database, "execSync")
   expect((await startApp()).getByText("The app")).toBeOnTheScreen()
   expect(rebuild).toHaveBeenCalledWith("VACUUM;")
   expect(leftKey()).toBeUndefined()
   expect(dump(database).sync_state).toHaveLength(1)
+  expect(keyValues).not.toHaveBeenCalled()
 })
 
 it("writes the files again after every other store was erased", async () => {
@@ -287,9 +294,93 @@ it("writes the files again after every other store was erased", async () => {
       await new Promise((resolve) => setImmediate(resolve))
       steps.push("shown notifications")
     })
+  const execute = database.execSync.bind(database)
+  jest.spyOn(database, "execSync").mockImplementation((source) => {
+    if (source === "VACUUM;") steps.push("database")
+    execute(source)
+  })
   mockWipe.keyValues = () => void steps.push("key-value storage")
   await eraseEverything()
-  expect(steps).toEqual(["shown notifications", "key-value storage"])
+  expect(steps).toEqual([
+    "shown notifications",
+    "database",
+    "key-value storage",
+  ])
+})
+
+describe("on a full phone", () => {
+  const RETRY = "data-removal-retry"
+  const refuseWrites = () =>
+    jest.spyOn(Storage, "setString").mockImplementation(() => {
+      throw new Error("No space left")
+    })
+
+  it("shows the failure when the word of the removal cannot be written, and erases at the next try", async () => {
+    const view = await startApp()
+    const full = refuseWrites()
+    await act(eraseEverything)
+    expect(view.getByTestId(RETRY)).toBeOnTheScreen()
+    expect(files.size).toBe(1)
+
+    full.mockRestore()
+    await act(eraseEverything)
+    expect(files.size).toBe(0)
+    expect(restartApp).toHaveBeenCalledTimes(1)
+  })
+
+  it("ends at the start a removal that was cut, without writing its word again", async () => {
+    Storage.setString(STORAGE_KEYS.accountLeaving, "erasing")
+    refuseWrites()
+    await startApp()
+    expect(files.size).toBe(0)
+    expect(getString(STORAGE_KEYS.accountLeaving)).toBeUndefined()
+    expect(restartApp).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not wait without end at the start, when the word cannot be written", async () => {
+    Storage.setString(STORAGE_KEYS.accountLeaving, "removing")
+    const full = refuseWrites()
+    const view = await startApp()
+    const retry = view.getByTestId(RETRY)
+
+    full.mockRestore()
+    await fireEvent.press(retry)
+    await settle()
+    expect(files.size).toBe(0)
+    expect(restartApp).toHaveBeenCalledTimes(1)
+  })
+
+  it("is not done while nobody would know what is left to erase", async () => {
+    Storage.setString(STORAGE_KEYS.accountLeaving, "erasing")
+    const refusal = jest
+      .spyOn(fileSystem.File.prototype, "delete")
+      .mockImplementation(refuse)
+    const full = refuseWrites()
+    const view = await startApp()
+    expect(view.getByTestId(RETRY)).toBeOnTheScreen()
+    expect(getString(STORAGE_KEYS.accountLeaving)).toBe("erasing")
+    expect(restartApp).not.toHaveBeenCalled()
+
+    full.mockRestore()
+    refusal.mockRestore()
+    await act(eraseEverything)
+    expect(files.size).toBe(0)
+    expect(restartApp).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not start again without end when the word cannot be removed", async () => {
+    const removal = jest
+      .spyOn(Storage, "remove")
+      .mockImplementation(() => undefined)
+    const view = await startApp()
+    await act(eraseEverything)
+    expect(view.getByTestId(RETRY)).toBeOnTheScreen()
+    expect(restartApp).not.toHaveBeenCalled()
+
+    removal.mockRestore()
+    await act(eraseEverything)
+    expect(restartApp).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("the database of the old app", () => {
@@ -301,6 +392,24 @@ describe("the database of the old app", () => {
     expect([...emptied]).toEqual([OLD_DATABASE])
     await startApp()
     expect(files.size).toBe(0)
+  })
+
+  it("goes with the copy that stays when the old app was killed", async () => {
+    files.add(COPY_OF_OLD_DATABASE)
+    await eraseEverything()
+    expect([...files]).toEqual([])
+  })
+
+  it("stays, empty, until that copy is gone: it tells where the copy is", async () => {
+    files.add(COPY_OF_OLD_DATABASE)
+    jest
+      .spyOn(fileSystem.File.prototype, "delete")
+      .mockImplementationOnce(refuse)
+    await eraseEverything()
+    expect(files.size).toBe(2)
+    expect([...emptied]).toEqual([OLD_DATABASE])
+    await startApp()
+    expect([...files]).toEqual([])
   })
 
   it("is tried again when it could not be read", async () => {

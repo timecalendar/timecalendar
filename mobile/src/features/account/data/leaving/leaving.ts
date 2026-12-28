@@ -47,15 +47,18 @@ export function getAccountHere(): Partial<SyncMemory> | null {
  */
 export async function eraseEverything(): Promise<void> {
   if (getDataRemoval() === "running") return
-  writeJournal("erasing")
   setDataRemoval("running")
   try {
+    // At the next try it is there, and a full phone could refuse to write it again.
+    if (readJournal() !== "erasing") writeJournal("erasing")
     // At once: a sign-in that is being kept now is undone, and none begins any more.
     await Promise.all([quiesceQueryRuntime(), endPhoneSession()])
     rememberRegistrationToEnd()
     await erasePhone()
     // Before the restart, or it would begin again without end.
     clearJournal()
+    if (readJournal() !== undefined)
+      throw new Error("The end of the removal was not written")
     await restartApp("data-removal")
   } catch (error) {
     recordUnknownError(error, "account/remove-data")

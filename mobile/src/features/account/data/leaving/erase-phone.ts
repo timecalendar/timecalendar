@@ -77,19 +77,25 @@ export const PHONE_STORES = [...DATA, ...COPIES, ...ENDED_BY_START].map(
 )
 
 /**
- * What was erased is still readable in the files of these two until they are written
- * again. A failure keeps nobody here: the next starts try again.
+ * What was erased is still readable in these two files until they are written again. A
+ * failure keeps nobody here.
  */
-const WIPES: readonly PhoneCopy[] = [
-  { name: "text removed from the database", erase: rebuildDatabaseFile },
-  {
-    name: "text removed from the key-value storage",
-    erase: overwriteRemovedValues,
-  },
-]
+const DATABASE_WIPE: PhoneStore = {
+  name: "text removed from the database",
+  erase: rebuildDatabaseFile,
+}
+/**
+ * Never tried again at a next start: the next student may have values in this file by
+ * then, and could lose them all if the app is killed while it is written. SQLite can do
+ * it at any time: it keeps the old file until the new one is complete.
+ */
+const KEY_VALUE_WIPE: PhoneStore = {
+  name: "text removed from the key-value storage",
+  erase: overwriteRemovedValues,
+}
 
 /** What the next starts try again, when it fails. */
-const TRIED_AGAIN: readonly PhoneCopy[] = [...COPIES, ...WIPES]
+const TRIED_AGAIN: readonly PhoneCopy[] = [...COPIES, DATABASE_WIPE]
 
 const COPIES_TIMEOUT_MS = 10_000
 /** The student looks at the splash screen, at each start until it succeeds. */
@@ -103,7 +109,10 @@ async function clearPictures(): Promise<void> {
   if (cleared.includes(false)) throw new Error("The pictures were not cleared")
 }
 
-/** The file that the Flutter app left, whose content was imported once. */
+/**
+ * The file that the Flutter app left, whose content was imported once, and the copy
+ * beside it that stays when that app was killed while it wrote the file again.
+ */
 async function deleteOldDatabase(): Promise<void> {
   const source = await getLegacyMigrationSource().catch((error: unknown) => {
     // Only the store app can hold one.
@@ -114,6 +123,9 @@ async function deleteOldDatabase(): Promise<void> {
   if (!source?.database) return
   const file = new File(source.database.uri)
   try {
+    // First: the next try finds the folder by the other file.
+    const copy = new File(file.parentDirectory, `~${file.name}`)
+    if (copy.exists) copy.delete()
     file.delete()
   } catch (error) {
     // The backup of the phone takes the file as it is: empty, it says nothing.
@@ -125,14 +137,9 @@ async function deleteOldDatabase(): Promise<void> {
 const readCopiesLeft = (): string[] =>
   parseJsonArray(getString(STORAGE_KEYS.copiesLeft), isStringArray)
 
-/** Never throws: on a full phone, the student can still use the app. */
 function writeCopiesLeft(names: readonly string[]): void {
-  try {
-    if (names.length === 0) remove(STORAGE_KEYS.copiesLeft)
-    else setString(STORAGE_KEYS.copiesLeft, JSON.stringify(names))
-  } catch (error) {
-    recordUnknownError(error, "account/erase: copies left")
-  }
+  if (names.length === 0) remove(STORAGE_KEYS.copiesLeft)
+  else setString(STORAGE_KEYS.copiesLeft, JSON.stringify(names))
 }
 
 /**
@@ -165,6 +172,7 @@ async function eraseEach(
   return left
 }
 
+/** Rejects when the data is still here, or when nobody would know what is left. */
 export async function erasePhone(): Promise<void> {
   await Promise.all(DATA.map(async ({ erase }) => erase()))
   const left = await eraseEach(
@@ -172,7 +180,8 @@ export async function erasePhone(): Promise<void> {
     COPIES_TIMEOUT_MS,
   )
   // After all the others: what they erase or write goes through the same files.
-  const allLeft = await eraseEach(WIPES, COPIES_TIMEOUT_MS, left)
+  const allLeft = await eraseEach([DATABASE_WIPE], COPIES_TIMEOUT_MS, left)
+  await eraseEach([KEY_VALUE_WIPE], COPIES_TIMEOUT_MS)
   writeCopiesLeft(
     TRIED_AGAIN.flatMap(({ name }) => (allLeft.has(name) ? [name] : [])),
   )
@@ -185,9 +194,14 @@ export async function eraseCopiesLeft(): Promise<void> {
   const names = new Set(readCopiesLeft())
   const copies = TRIED_AGAIN.filter(({ name }) => names.has(name))
   const left = await eraseEach(copies, COPIES_LEFT_TIMEOUT_MS)
-  writeCopiesLeft(
-    copies.flatMap(({ name, isTriedOnce }) =>
-      left.has(name) && !isTriedOnce ? [name] : [],
-    ),
-  )
+  try {
+    writeCopiesLeft(
+      copies.flatMap(({ name, isTriedOnce }) =>
+        left.has(name) && !isTriedOnce ? [name] : [],
+      ),
+    )
+  } catch (error) {
+    // On a full phone, the student can still use the app.
+    recordUnknownError(error, "account/erase: copies left")
+  }
 }

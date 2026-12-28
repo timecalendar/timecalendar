@@ -107,7 +107,19 @@ export const emptied = new Set<string>()
 export const fileSystem = {
   FileMode: { ReadOnly: "r" },
   File: class {
-    constructor(private readonly uri: string) {}
+    private readonly uri: string
+    constructor(...parts: string[]) {
+      this.uri = parts.join("/")
+    }
+    get name() {
+      return this.uri.slice(this.uri.lastIndexOf("/") + 1)
+    }
+    get parentDirectory() {
+      return this.uri.slice(0, this.uri.lastIndexOf("/"))
+    }
+    get exists() {
+      return files.has(this.uri)
+    }
     delete() {
       if (!files.delete(this.uri)) throw new Error("No such file")
       emptied.delete(this.uri)
