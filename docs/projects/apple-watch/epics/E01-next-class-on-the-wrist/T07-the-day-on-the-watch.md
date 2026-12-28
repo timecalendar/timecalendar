@@ -18,8 +18,10 @@ The student opens the app: the next class with its time, name and room is on the
 ## Scope
 
 - The receiver: the session on the watch, one writer, the file in the App Group, the background task ended only after the file is stored, the face asked to redraw only when the file changed. In test builds, its steps and the redraws of the face go back to the iPhone, by the way that T09 receives, and join the recorder.
+- The watch reports the revision it holds (`kept`) to the iPhone after each document, kept or refused, in every build.
 - The list: the class in progress as a small card, the next class, the rest of the day, free periods of an hour or more, the days after, and the events of a whole day where they never push the first class away.
 - The details of one class: full name, room, hours, teacher, tasks left, exam.
+- A day with an event that could not be read (`AgendaRow.notCertain`) says to open the iPhone, and never that it is free.
 - The messages: nothing received yet, no class, old data, end of the data, locked, an update is needed.
 - French and English, the largest text, VoiceOver, the dimmed screen.
 
