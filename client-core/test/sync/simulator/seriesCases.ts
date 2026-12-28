@@ -776,7 +776,7 @@ const PART_BACK = define(
       restoreServer,
       sync(1),
       toFirst,
-      { ...remove(0, 0), n: 1 },
+      remove(0, 0, 1),
       sync(0),
       sync(1),
       { a: "restoreOffer", d: 1, n: 0 },
