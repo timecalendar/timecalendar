@@ -310,7 +310,8 @@ export function loadTasksOfNow(): TaskBook {
  */
 export function countTasksOnlyOn(calendarId: string): number {
   try {
-    const { classes, calendars, sources } = readTimetable()
+    const timetable = readTimetable()
+    const { classes, calendars, sources } = timetable
     const onIt = readTasks().tasks.filter(
       ({ place, item }) =>
         (place === "id" || typeof place === "number") &&
@@ -321,8 +322,13 @@ export function countTasksOnlyOn(calendarId: string): number {
       sources.filter((one) => one.calendarId !== calendarId),
       calendars.filter(({ id }) => id !== calendarId),
     )
-    return onIt.filter(({ savedClass }) => !findClass(savedClass, others))
-      .length
+    return onIt.filter(
+      ({ savedClass, item }) =>
+        !findClass(
+          savedClass ?? copyPresentClass(timetable, item.eventUid),
+          others,
+        ),
+    ).length
   } catch (error) {
     recordUnknownError(error, "event-checklists/count-on-calendar")
     return 0

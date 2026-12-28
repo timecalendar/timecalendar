@@ -6,7 +6,13 @@ import type {
 } from "@timecalendar/client-core/classes"
 import examples from "@timecalendar/client-core/examples/classes.json"
 
-import { calendarEvents, classMarks, db, userCalendars } from "@/db"
+import {
+  calendarEvents,
+  classEventId,
+  classMarks,
+  db,
+  userCalendars,
+} from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import {
   clearAppDatabase,
@@ -18,7 +24,12 @@ import {
   saveOldTexts,
 } from "@/test-support/class-marks-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-import { classRow, insertCalendars } from "@/test-support/task-database"
+import {
+  classRow,
+  insertCalendars,
+  previousCache,
+  shownId,
+} from "@/test-support/task-database"
 
 import { hideClass, setClassExam } from "./actions"
 import { getMarkBook } from "./store"
@@ -54,12 +65,10 @@ const calendarsOf = (events: readonly TimetableClass[]) =>
 const refresh = (events: readonly TimetableClass[]) =>
   commitSync(events.map(classRow))
 
-// What the school sends here never reaches the table as it is: one class is kept for
-// each id, the first, and none without an id.
+// Within one calendar only the first class with an id is stored. Blank ids are skipped.
 const STORED_OTHERWISE: Readonly<Record<string, Example["expected"]>> = {
   "a class with an impossible offset": null,
   "a class with an invalid start": null,
-  "calendar replaced: two classes with its id agree": { rule: 4, found: [0] },
   "a class without id at its title and time": { rule: 3, found: [1] },
 }
 
@@ -76,16 +85,19 @@ const refreshes = {
   },
 }
 
-describe.each(Object.entries(refreshes))("%s", (_name, mark) => {
+describe.each(Object.entries(refreshes))("%s", (name, mark) => {
   it.each(examples.changes as Example[])(
     "follow a class: $name",
     async (example) => {
       const old = open(example.before)
       const now = open(example.after)
       insertCalendars(...calendarsOf(old))
-      await refresh(old)
+      const isOld = name !== "new marks"
+      await refresh(isOld ? previousCache(old) : old)
       // As the table gives it back: a broken character is repaired there.
-      mark(db.select().from(calendarEvents).get()!.uid)
+      mark(
+        isOld ? db.select().from(calendarEvents).get()!.uid : shownId(old[0]!),
+      )
       db.delete(userCalendars).run()
       insertCalendars(...(example.calendars ?? calendarsOf(now)))
       await refresh(now)
@@ -96,13 +108,13 @@ describe.each(Object.entries(refreshes))("%s", (_name, mark) => {
           : example.expected
       const stored = new Set(
         db
-          .select()
+          .select({ uid: classEventId })
           .from(calendarEvents)
           .all()
           .map(({ uid }) => uid),
       )
       const uids = [
-        ...new Set(expected?.found.map((rank) => now[rank]!.uid.trim())),
+        ...new Set(expected?.found.map((rank) => shownId(now[rank]!))),
       ]
       const { hidden, exams, lostHides, hiddenClasses } = getMarkBook()
       const present = (list: readonly string[]) =>

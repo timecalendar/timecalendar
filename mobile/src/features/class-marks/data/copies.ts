@@ -41,10 +41,15 @@ function saveMarkCopies(
   if (ready.length === 0) return
   const timetable = loadTimetable(tx)
   const pending = hasUnansweredCalendar(timetable, received)
+  const supplied = new Set(timetable.sources.map(({ uid }) => uid.trim()))
   const edits = ready.flatMap((mark): StudentEdit[] => {
     const uid = findIdOfMark(mark, timetable)
-    if (!uid || (pending && !before?.classes.has(uid))) return []
-    const copy = copyPresentClass(timetable, uid)
+    if (!uid || (supplied.has(uid) && !timetable.classes.has(uid))) return []
+    // A deferred copy still belongs to the class before the school changed it.
+    const previous =
+      mark.classUid && before ? copyPresentClass(before, uid) : null
+    if (pending && !previous) return []
+    const copy = previous ?? copyPresentClass(timetable, uid)
     return copy
       ? [
           {

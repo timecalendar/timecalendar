@@ -97,6 +97,13 @@ export function saveTaskOwners(
   )
   const former = sourcesByUid(before)
   const now = sourcesByUid(timetable)
+  // Account operations can remove a calendar without going through the
+  // phone's removal screen. A lone aliased meeting is a survivor of a
+  // collision. Its old school id still cannot identify the original task.
+  const aliases = new Map<string, number>()
+  for (const { uid, displayUid } of timetable.classes.values()) {
+    if (displayUid) aliases.set(uid, (aliases.get(uid) ?? 0) + 1)
+  }
   const edits = tasks.flatMap((task) => {
     const { eventUid } = task
     const present = timetable.classes.get(eventUid)
@@ -109,7 +116,16 @@ export function saveTaskOwners(
     const lostCandidate =
       previous && [...previous].some((id) => !current?.has(id))
     const willLose = removing && current?.has(removing)
-    if (isNew || lostCandidate || (willLose && !present))
+    // A copy delayed by a still-loading calendar belongs to the old class.
+    // The school may have changed its id or reused it in this answer.
+    const old = before && copyPresentClass(before, eventUid)
+    if (old && (lostCandidate || present)) return [repair(task, { class: old })]
+    if (
+      isNew ||
+      lostCandidate ||
+      aliases.get(eventUid) === 1 ||
+      (willLose && !present)
+    )
       return [
         repair(
           task,

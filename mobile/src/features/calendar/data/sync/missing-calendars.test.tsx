@@ -316,6 +316,40 @@ describe("two subscriptions supplying the same classes", () => {
     })
   })
 
+  it.each(["moveCalendar", "remove"] as const)(
+    "never hands an ambiguous legacy task to the survivor of an account %s",
+    async (operation) => {
+      const [first, second] = await pair()
+      second.events[0]!.title = "Something else"
+      insertOldTask("t", "one")
+      await refresh(refreshAnswer([first, second]))
+      await signIn()
+      const from = subscriptionOf("new")
+      await applyToPhone(
+        operation === "remove"
+          ? { do: "remove", kind: "calendar", record: from }
+          : { do: "moveCalendar", from, to: subscriptionOf("old") },
+      )
+      await refresh(refreshAnswer([second]))
+      expect(ownerOf("t")).toEqual({ classId: "one" })
+      expect(loadTasks().byEvent.size).toBe(0)
+    },
+  )
+
+  it("keeps a waiting mark on its original class when the school reuses the id", async () => {
+    const [first, second] = await pair()
+    hideClass("one")
+    await refresh(refreshAnswer([first], { unsaved: ["token-old"] }))
+    const changed = sent("new", ["one", "renamed"])
+    changed.events[0]!.title = "Other class"
+    changed.events[0]!.startsAt = "2027-01-12T10:00:00.000Z"
+    changed.events[1]!.title = "Class one"
+    second.events = []
+    await refresh(refreshAnswer([changed, second]))
+    expect(marksOfToday().uidHiddenEvents).toEqual(["renamed"])
+    expect(visibleClasses().map(({ id }) => id)).toEqual(["one"])
+  })
+
   it("keeps the target room when the account merges two imports", async () => {
     const feeds = await pair()
     await refresh(refreshAnswer(feeds))
