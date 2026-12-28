@@ -118,3 +118,43 @@ it("the earlier text of a series says its family in a line of its own", () => {
     partOf: { event: FAMILY, day: "2026-10-20" },
   })
 })
+
+// A phone from before gave the event back to the account without its rule or its family, and
+// this device still has all of it (seed 449781233).
+describe("a line made from the text of an older app", () => {
+  const partOf = { event: id("e", 9), day: "2026-10-27" }
+  const offerFrom = (held: Fields, next: Fields = DENTIST) => {
+    const lines: OfferedText[] = []
+    offerOver(
+      { offer: (one) => lines.push(one), dropOffer: () => undefined },
+      {
+        offers: [],
+        next: line(next),
+        held: [{ kind, record: FAMILY, fields: held }],
+        now: NOW,
+      },
+    )
+    return lines
+  }
+
+  it("takes the rule and the family of a part of a series", () => {
+    const [one, ...others] = offerFrom({ ...SERIES, partOf })
+    expect(others).toEqual([])
+    expect(one?.fields).toEqual({ ...SERIES, partOf })
+    expect(bringBack(one?.fields ?? {}).fields).toEqual({ ...SERIES, partOf })
+  })
+
+  it("takes the name of a changed date, which comes back in its place", () => {
+    const [one] = offerFrom({ ...DENTIST, repeat: null, partOf })
+    expect(one?.fields["partOf"]).toEqual(partOf)
+  })
+
+  it("keeps the family that the newer text says, also when it left it", () => {
+    const [one] = offerFrom({ ...SERIES, partOf }, { ...SERIES, partOf: null })
+    expect(one?.fields).toEqual({ ...SERIES, partOf: null })
+  })
+
+  it("says nothing of a family to an event that never had one", () => {
+    expect(offerFrom(DENTIST)[0]?.fields).toEqual(DENTIST)
+  })
+})

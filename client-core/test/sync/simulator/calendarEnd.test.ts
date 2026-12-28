@@ -5,6 +5,7 @@ import { checkDates, type Met } from "./calendarEnd"
 import type { Did, Log } from "./calendarJudge"
 import { type Records, screenOf } from "./calendarStep"
 import { checkTexts } from "./calendarTexts"
+import { toText } from "./toText"
 
 // "endedMeanwhile": an undo gives a date back, and another device had ended the series
 // before it. Each time one fact is missing, the judge refuses what the devices show.
@@ -130,13 +131,19 @@ type Step = {
 const keyOf: typeof keyOfDate = (date) =>
   keyOfDate(date).replace(/^club$/, `club ${FIRST}`)
 
-const RULE = { key: "personalEvent/club", name: "repeat" }
+const RULE = {
+  key: "personalEvent/club",
+  name: "repeat",
+  values: [toText(club(LAST).fields.repeat)],
+}
 /** `contested`: the first steps, whose rule a restore can have taken back. */
 function read(
   steps: readonly Step[],
   end: Records,
   contested: readonly number[] = [],
   nameOf = keyOf,
+  /** How many steps came before the last restore. */
+  forgotten = contested.length,
 ) {
   const logs = steps.map(({ did, before, after, seen = [], on }, id): Log => {
     const was = screenOf(before)
@@ -157,7 +164,7 @@ function read(
   })
   const story = {
     logs,
-    forgotten: contested.length,
+    forgotten,
     contested: new Map(contested.map((id) => [id, [RULE]])),
     wasFull: false,
   }
@@ -286,6 +293,45 @@ describe("a task is on another date at the end", () => {
       expect(
         read([made, typed, { ...move, seen: [0, 1] }], earlier).faults,
       ).toEqual([]))
+
+    // The first date was deleted, and "Jamais" on the second one frees its day.
+    it("accepts the first date that Jamais shows again, and no other one", () => {
+      const once = { ...changed(SECOND), record: "club" }
+      const kept = {
+        ...once,
+        fields: { ...once.fields, partOf: null, repeat: null },
+      }
+      const without = recordsOf(club(LAST), hide(FIRST))
+      const end = recordsOf(club(LAST), racket("club"))
+      const stories = [without, recordsOf(club(LAST))].map((before) =>
+        read(
+          [
+            { ...made, after: before },
+            {
+              did: jamais,
+              on: SECOND,
+              before,
+              after: recordsOf(kept),
+              seen: [0],
+            },
+            {
+              ...typing,
+              did: { ...typeOn(SECOND), open: { event: "club", day: null } },
+              before: recordsOf(kept),
+              after: recordsOf(kept, racket("club")),
+              seen: [0, 1],
+            },
+          ],
+          end,
+          [],
+          (date) => (date.date ? keyOfDate(date) : `club ${SECOND}`),
+        ).faults.filter((fault) => fault.startsWith('"Racket"')),
+      )
+      expect(stories).toEqual([
+        [],
+        [`"Racket", typed by 2 on club ${SECOND}, is on club ${FIRST}`],
+      ])
+    })
 
     it("refuses it when the task is on that date, and not on the series", () => {
       const end = recordsOf(club(LAST), there, racket(`changed ${THIRD}`))
@@ -617,5 +663,102 @@ describe("a part leaves another one of the same day, and has a new weekday elsew
     const yoga = recordsOf(ended, part("Judo"), part("Yoga", left))
     const now = part("Judo", { ...onMondays, ...left })
     expect(tell(now, yoga).faults).toContain(noMore)
+  })
+})
+
+describe("an event that Jamais kept moves, and has its rule back", () => {
+  const timeOf = (day: string, hour: string) => ({
+    startsAt: `${day}T${hour}:00:00.000Z`,
+    endsAt: `${day}T${Number(hour) + 1}:00:00.000Z`,
+  })
+  const kept = (day: string, hour: string): Item => ({
+    ...club(LAST),
+    fields: { ...club(LAST).fields, repeat: null, time: timeOf(day, hour) },
+  })
+  const [once, moved] = [kept(FIRST, "16"), kept(SECOND, "17")].map((one) =>
+    recordsOf(one),
+  ) as [Records, Records]
+  const steps: Step[] = [
+    { did: jamais, before: recordsOf(club(LAST)), after: once },
+    { did: save("Club"), before: once, after: moved, seen: [0] },
+  ]
+  const end = recordsOf({
+    ...club(LAST),
+    fields: { ...club(LAST).fields, time: timeOf(SECOND, "17") },
+  })
+  const wrong = `club ${FIRST} has time`
+
+  it("accepts the day of the rule after a restore from before Jamais", () => {
+    const { faults, met } = read(steps, end, [0])
+    expect(faults).toEqual([])
+    expect(met).toContain("serverRestored")
+  })
+  it("refuses it when no server came back from a backup", () =>
+    expect(read(steps, end).faults.join()).toContain(wrong))
+  it("refuses it when every device had Jamais already at the restore", () =>
+    expect(read(steps, end, [], keyOf, 1).faults.join()).toContain(wrong))
+  it("refuses another rule than the one that a device had then", () => {
+    const shorter = recordsOf({
+      ...club(THIRD),
+      fields: { ...club(THIRD).fields, time: timeOf(SECOND, "17") },
+    })
+    expect(read(steps, shorter, [0]).faults.join()).toContain(wrong)
+  })
+  it("refuses another hour than the one that the student gave", () => {
+    const late = recordsOf({
+      ...club(LAST),
+      fields: { ...club(LAST).fields, time: timeOf(SECOND, "18") },
+    })
+    expect(read(steps, late, [0]).faults.join()).toContain(wrong)
+  })
+})
+
+describe("an event shows once, though its date was deleted, and has a rule again", () => {
+  const { repeat: _, ...fields } = club(LAST).fields
+  const once: Item = { ...club(LAST), fields: { ...fields, repeat: null } }
+  const series = recordsOf(club(LAST))
+  const alone = recordsOf(once, hide(FIRST))
+  const typed = recordsOf(once, hide(FIRST), racket("club"))
+  const end = recordsOf(club(THIRD), hide(FIRST), racket("club"))
+  /** What the task had seen, and the owner that it has at the end. */
+  const play = (seen: number[], after = end) =>
+    read(
+      [
+        { did: { do: "other" }, before: recordsOf(), after: series },
+        {
+          did: remove(FIRST),
+          before: series,
+          after: recordsOf(club(LAST), hide(FIRST)),
+          seen: [0],
+        },
+        { did: jamais, before: series, after: recordsOf(once), seen: [0] },
+        {
+          did: save("Club"),
+          before: series,
+          after: recordsOf(club(THIRD)),
+          seen: [0],
+        },
+        {
+          did: { ...typeOn(FIRST), open: { event: "club", day: null } },
+          before: alone,
+          after: typed,
+          seen,
+        },
+      ],
+      after,
+    )
+  const wrong = `"Racket", typed by 4 on club ${FIRST}, is on`
+
+  it("accepts the task on the next date of the series", () => {
+    const { faults, met } = play([0, 1, 2])
+    expect(faults).toEqual([])
+    expect(met).toContain("startHidden")
+  })
+  it("refuses it when the task had seen the new rule", () =>
+    expect(play([0, 1, 2, 3]).faults.join()).toContain(wrong))
+  it("refuses it on another date than the series says", () => {
+    const there = [changed(THIRD), racket(`changed ${THIRD}`)]
+    const elsewhere = recordsOf(club(THIRD), hide(FIRST), ...there)
+    expect(play([0, 1, 2], elsewhere).faults.join()).toContain(wrong)
   })
 })

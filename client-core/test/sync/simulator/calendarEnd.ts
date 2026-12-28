@@ -475,7 +475,8 @@ class End {
               this.#accept("startHidden"))
           )
         })
-      return isAlong || this.#isFirstNow(date, { from, start, task })
+      const isRight = isAlong || this.#isFirstNow(date, { from, start, task })
+      return isRight
         ? []
         : [`"${task}", typed by ${edit.id} on ${from}, is on ${to}`]
     })
@@ -483,7 +484,8 @@ class End {
 
   /**
    * The tasks of a series show on its first date (D03). A student moved this one to before
-   * the first date of then, after the task was there. The task is still on the series.
+   * the first date of then, after the task was there. Or it was deleted, and "Jamais" shows
+   * it again once the event has a rule. The task is still on the series.
    */
   #isFirstNow(
     date: ShownDate,
@@ -492,17 +494,44 @@ class End {
     const key = this.#keyOf(date)
     const startsIn = (dates: Dates) =>
       (dates.get(key) ?? NONE).map(({ startsAt }) => startsAt)
-    return (
-      ownerOf(start.after, task) === ownerOf(this.#now, task) &&
-      (this.#dates.get(from) ?? NONE).some(
-        ({ series, startsAt }) =>
-          series.some((one) => date.series.includes(one)) &&
-          date.startsAt < startsAt,
+    // It goes to another event only with the date that it is on, when that date changes alone.
+    const movers = this.#logs.filter(
+      (one) =>
+        one.id !== start.id &&
+        knows(one, start) &&
+        ownerOf(one.before, task) !== ownerOf(one.after, task),
+    )
+    const isKept =
+      [start, ...movers].some(
+        ({ after }) => ownerOf(after, task) === ownerOf(this.#now, task),
       ) &&
+      movers.every(
+        ({ before, after }) =>
+          this.#dateOf(before, task) === this.#dateOf(after, task),
+      )
+    // It was the first one until it changed alone, and can be anywhere since.
+    const mover = movers.findLast(
+      ({ after }) => this.#dateOf(after, task) === key,
+    )
+    const dates = mover?.was ?? this.#dates
+    const isBefore = (dates.get(from) ?? NONE).some(({ series, startsAt }) =>
+      (dates.get(key) ?? NONE).some(
+        (one) =>
+          series.some((event) => one.series.includes(event)) &&
+          one.startsAt < startsAt,
+      ),
+    )
+    return (
+      isKept &&
+      isBefore &&
       this.#logs.some((one) => {
         const [was, is] = [startsIn(one.was), startsIn(one.is)]
-        const isMoved = was.length > 0 && !was.includes(date.startsAt)
-        return isMoved && is.includes(date.startsAt) && !knows(start, one)
+        const isMoved =
+          was.length > 0 &&
+          !was.includes(date.startsAt) &&
+          is.includes(date.startsAt) &&
+          !knows(start, one)
+        return isMoved || this.#showsHidden(one, key)
       })
     )
   }
@@ -694,6 +723,21 @@ class End {
       )
       if (isMerged) {
         this.#accept(date.isRepeated ? "dayOfRule" : "jamaisMoved")
+        return []
+      }
+      // It moved while it showed once, and has its rule back: the rule says the day.
+      const isMovedOnce = (event: string) =>
+        last.every(
+          (one) =>
+            has(one.before, event) &&
+            !fieldsIn(one.before, event)?.repeat &&
+            this.#movesDates(one, event),
+        )
+      const isDayOfOldRule = carriers.some(
+        (event) => isMovedOnce(event) && this.#isRuleBack(event),
+      )
+      if (date.isRepeated && isDayOfOldRule) {
+        this.#accept("serverRestored")
         return []
       }
     }
@@ -1123,8 +1167,9 @@ class End {
   /**
    * It was one date for the device that typed there, or that save made it one ("Jamais"). It
    * was the first one of a series for the device that deleted it, alone or with the following
-   * ones, or moved it alone, and neither had seen the other. Both write on one id: all of it
-   * is on the dates that are left.
+   * ones, or moved it alone, and neither had seen the other. Or the device that typed knew it,
+   * and showed the event all the same: once, it has no date to hide. Both write on one id: all
+   * of it is on the dates that are left.
    */
   #isStartHidden(edit: Entry, event: string, hides: readonly Entry[]): boolean {
     const ruleIn = (screen: Screen) => fieldsIn(screen, event)?.repeat ?? null
@@ -1133,11 +1178,15 @@ class End {
         one.did.do === "edit" &&
         (one.did.answer === "this" || (isDeletion(one) && isCut(one))),
     )
+    const isOnceKnowing = (one: Entry) =>
+      edit.seen.has(one.id) &&
+      has(edit.before, event) &&
+      ruleIn(edit.before) === null
     const areStarts =
       removals.length > 0 &&
       removals.every(
         (one) =>
-          isConcurrent(one, edit) &&
+          (isConcurrent(one, edit) || isOnceKnowing(one)) &&
           ruleIn(one.before) !== null &&
           has(one.after, event),
       )
@@ -1148,11 +1197,6 @@ class End {
         !edit.seen.has(one.id) &&
         toText(ruleIn(one.after)) === rule &&
         toText(ruleIn(one.before)) !== rule,
-    )
-    // Or the backup of the server had the rule that "Jamais" took away.
-    const isRuleBack = this.#logs.some(
-      ({ id, before, after }) =>
-        id < this.#forgotten && isEnded(before, after, event),
     )
     const others = hides.filter((one) => !removals.includes(one))
     const isShown = this.#now.calendar.dates.some(
@@ -1171,10 +1215,36 @@ class End {
       (ruleIn(edit.before) === null || ruleIn(edit.after) === null) &&
       areStarts &&
       ruleIn(this.#now) !== null &&
-      (isRuledUnseen || isRuleBack) &&
+      (isRuledUnseen || this.#isRuleBack(event)) &&
       !others.some(isDeletion) &&
       isShown &&
       isWhole
+    )
+  }
+
+  /**
+   * The backup of the server had the rule that "Jamais" took away. So had another device just
+   * then, this very one: with "Jamais" on all of them, they give it back to the account.
+   */
+  #isRuleBack(event: string): boolean {
+    const rule = fieldsIn(this.#now, event)?.repeat
+    const isHeld = ({ id }: Entry) =>
+      this.#contested
+        .get(id)
+        ?.some(
+          ({ key, name, values }) =>
+            key === `personalEvent/${event}` &&
+            name === "repeat" &&
+            values.includes(toText(rule)),
+        )
+    return (
+      Boolean(rule) &&
+      this.#logs.some(
+        (one) =>
+          one.id < this.#forgotten &&
+          isEnded(one.before, one.after, event) &&
+          isHeld(one),
+      )
     )
   }
 
@@ -1372,7 +1442,9 @@ class End {
         isDeletion(one) &&
         one.did.do === "edit" &&
         one.did.answer === "this" &&
-        one.was.has(key),
+        one.was.has(key) &&
+        // Not another date of the same series.
+        !one.is.has(key),
     )
     const showsLater = (one: Entry, other: Entry) =>
       isDeletion(other) &&
