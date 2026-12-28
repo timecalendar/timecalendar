@@ -128,3 +128,13 @@ APP_VARIANT=development pnpm exec expo prebuild --clean
 `ios/` and `android/` are **generated, never committed** (Continuous Native Generation). All native configuration flows through `app.config.ts` and config plugins (`expo-build-properties` pins the OS floors: iOS 16.4 and Android `minSdk` 24). Never edit the generated projects by hand; `pnpm exec expo prebuild --clean` rebuilds them from scratch.
 
 `expo-env.d.ts` is also generated (first `expo start`/`prebuild` recreates it) and gitignored, per template convention.
+
+## Missing timetable after a Flutter upgrade
+
+Flutter's QR menu lets a student import a URL without naming the timetable. On the first v4 import, keep the empty name and show the localized fallback. Earlier v4 builds could skip the subscription while keeping its tasks. A student with another calendar might still see a working timetable.
+
+A completed migration, including a partial or failed one, stays settled after an update. Never reset the journal or replay the old file. That can restore data the student later removed.
+
+1. Check the active account and hidden calendars. Confirm the student wants the missing timetable back and did not remove or replace it.
+2. Have the student add their current school link or QR code on their own device. Refresh online and check dates, visibility and task links. A new subscription may have different class IDs.
+3. If the timetable still differs, preserve local data and escalate with the build, report ID if available and counts only. Avoid reinstalling, clearing storage or collecting databases, links or tokens.

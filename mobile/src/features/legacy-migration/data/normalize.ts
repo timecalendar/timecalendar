@@ -92,7 +92,8 @@ export function normalizeEntity(
     row = {
       id: identity,
       token: text(value.token, limits.textBytes, true),
-      name: text(value.name, limits.textBytes, true),
+      // Flutter's QR menu can import a link without asking for a name.
+      name: userText(value.name),
       school_name: optional(value.schoolName, userText),
       school_id: optional(value.schoolId, userText),
       last_updated_at: instant(value.lastUpdatedAt),

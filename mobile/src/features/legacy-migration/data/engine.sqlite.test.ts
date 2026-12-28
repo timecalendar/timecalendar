@@ -98,6 +98,30 @@ function restart() {
   return createLegacyImporter(dependencies)
 }
 
+it("keeps an unnamed Flutter link import and skips onboarding across restarts", async () => {
+  source = fixtureSource(true, false)
+  input = encodeLines([
+    { version: 3, sembast: 1 },
+    legacyLine("user_calendars", FIXTURE_ID, { ...FIXTURE_CALENDAR, name: "" }),
+  ])
+
+  const run = await createLegacyImporter(dependencies)()
+  expect(run?.state).toBe("SETTLED_SUCCESS")
+  expect(report().calendarIds).toEqual([FIXTURE_ID])
+
+  await restart()()
+  expect(getBoolean(STORAGE_KEYS.migrationSuppressed)).toBe(true)
+  expect(rows("user_calendars")).toMatchObject([
+    {
+      id: FIXTURE_ID,
+      token: FIXTURE_CALENDAR.token,
+      name: "",
+      server_name: "",
+      visible: 0,
+    },
+  ])
+})
+
 it.each([1, 2, 3])(
   "imports all approved data at v%s into actual SQLite and MMKV seam, retaining source",
   async (version) => {
