@@ -152,7 +152,8 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
   `npm run support -- look-up`, then type it. It is compared in memory, so it is not in the access log of the login server either.
 - **No command prints a text of a student, nor an address**, errors included. Only the messages of our own errors are shown.
   `support/support-output.test.ts` runs every command with marked texts, and fails when a command has no case there.
-- **The support code** is the first eight characters of the id, so two accounts can share one. `look-up` then shows each of them and asks
+- **The support code** is the first eight characters of the id. No screen shows it: the address finds the account. Two
+  accounts can share a code. `look-up` then shows each of them and asks
   for the address.
 - **`copy-data`** is the one command whose file holds what the student wrote. It never replaces a file, only the owner of the file may read
   it, and it prints the path and counts. It writes nothing when the login server does not answer: the copy would not be complete.

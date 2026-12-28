@@ -16,6 +16,10 @@ student has read any of them.
 - "Synchroniser" is about the account. Fetching the school's timetable is "Actualiser".
 - "Ce téléphone" becomes "cette tablette" or "ce navigateur" where needed.
 - The app's own words stay: "matières", "événements masqués", "événements personnels", "tâches".
+- **A screen shows before it explains.** One symbol that says how things are, a title of a few words, at
+  most one short sentence, then the button. What only some students want to know is one tap away. What is lost is always
+  said before it is lost. Pictures: [phone](account-screens/phone.jpg),
+  [website](account-screens/website.jpg), before and after.
 - Never write that the most recent value wins, that everything is saved forever, that data is
   encrypted end to end, or that a lost phone can be recovered without an account.
 
@@ -43,35 +47,29 @@ sign-in is not offered, except for a student who is signed in.
 
 ## The account screen, signed out
 
-> **Compte et synchronisation**
-> TimeCalendar fonctionne entièrement sans compte.
-> Un compte TimeCalendar garde vos calendriers et vos modifications à partir de maintenant, pour les
-> retrouver sur vos autres appareils. Ce n'est pas le compte de votre établissement.
->
-> [Continuer avec Apple] [Continuer avec Google] [Continuer avec une adresse e-mail]
->
-> **Enregistré dans le compte :** calendriers, noms, couleurs et notes des matières, événements
-> masqués, événements personnels, tâches et examens marqués.
-> **Propre à chaque appareil :** notifications, rappels de cours, thème et affichage.
-> Ces données sont enregistrées sur nos serveurs en Allemagne, sans chiffrement de bout en bout. Ni
-> publicité, ni revente. Évitez d'y noter des informations de santé ou d'autres données sensibles.
-> Une fois connecté, vous pouvez supprimer votre compte depuis cet écran.
-> [Politique de confidentialité]
+On the phone, under a symbol of two devices:
 
-> **Account and sync**
-> TimeCalendar works fully without an account.
-> A TimeCalendar account keeps your calendars and changes from now on, so you also have them on your
-> other devices. It is not your school account.
->
-> [Continue with Apple] [Continue with Google] [Continue with an email address]
->
-> **Saved in the account:** calendars, subject names, colours and notes, hidden events, personal
-> events, tasks and marked exams.
-> **Set on each device:** notifications, class reminders, theme and display.
-> This data is stored on our servers in Germany, without end-to-end encryption. No ads, no resale.
-> Avoid writing health or other sensitive details. Once signed in, you can delete your account from
-> this screen.
-> [Privacy policy]
+> **Votre calendrier sur tous vos appareils**
+> Facultatif. Ce n'est pas le compte de votre établissement.
+> [Continuer avec Apple] [Continuer avec Google] [Continuer par e-mail]
+> [Ce qui est enregistré] [Politique de confidentialité]
+
+> **Your calendar on all your devices**
+> Optional. Not your school account.
+> [Continue with Apple] [Continue with Google] [Continue with email]
+> [What is saved] [Privacy policy]
+
+[Ce qui est enregistré] / [What is saved] opens a page of its own, also once signed in. Each row has a title and a line:
+
+| FR | EN |
+| --- | --- |
+| **Dans votre compte** Calendriers, événements personnels, tâches, examens marqués, événements masqués, et les noms, couleurs et notes de vos matières. | **In your account** Calendars, personal events, tasks, marked exams, hidden events, and the names, colours and notes of your subjects. |
+| **Sur chaque appareil seulement** Notifications, rappels de cours, thème et affichage. | **On each device only** Notifications, class reminders, theme and display. |
+| **Sur nos serveurs en Allemagne** Sans chiffrement de bout en bout. Évitez d'y noter des informations de santé ou d'autres données sensibles. | **On our servers in Germany** Without end-to-end encryption. Avoid writing health or other sensitive details. |
+| **Ni publicité, ni revente** | **No ads, no resale** |
+| **Supprimable à tout moment** Une fois connecté, supprimez votre compte depuis Compte et synchronisation. | **Yours to delete** Once signed in, delete your account from Account and sync. |
+
+The website still says the same in full sentences, on one page.
 
 - Apple comes first on iPhone, Google first elsewhere. The three buttons have the same size, and the
   Apple button is visible without scrolling.
@@ -83,16 +81,17 @@ sign-in is not offered, except for a student who is signed in.
 ## Signing in with an email address
 
 Google and Apple open directly. The email path runs in the sign-in page of our Keycloak realm, with
-the TimeCalendar theme.
+the TimeCalendar theme. A page that says one thing opens with a symbol, a title and at most one short sentence. A title
+has no full stop. Pictures of every page and email: [login-pages](login-pages).
 
 | Step | FR | EN |
 | --- | --- | --- |
-| Sign in | Adresse e-mail, mot de passe, [Se connecter], [Première fois ? Créer un compte], [Mot de passe oublié ?] | Email address, password, [Sign in], [First time? Create an account], [Forgot password?] |
-| Create | Votre adresse e-mail. Une adresse personnelle est préférable : celle d'une école peut être fermée. [Recevoir le lien] | Your email address. A personal one is better: a school address may be closed. [Send me the link] |
-| Wait | **Ouvrez le mail envoyé à {adresse}.** Choisissez votre mot de passe, puis revenez ici. [C'est fait] Rien reçu ? Regardez dans les indésirables. [Renvoyer] [Changer d'adresse] | **Open the email sent to {address}.** Choose your password, then come back here. [Done] Nothing yet? Check your spam folder. [Send again] [Change address] |
-| In the browser, after the link | Confirmez votre adresse : {adresse} [Continuer], then: Choisissez un mot de passe pour TimeCalendar. [Enregistrer] | Confirm your address: {address} [Continue], then: Choose a password for TimeCalendar. [Save] |
-| End, in the browser | **C'est prêt.** Retournez dans TimeCalendar et entrez ce mot de passe. | **All set.** Go back to TimeCalendar and enter this password. |
-| Back in the app | **Entrez le mot de passe que vous venez de choisir.** Pas encore choisi ? [Choisir un mot de passe] | **Enter the password you just chose.** Not chosen yet? [Choose a password] |
+| Sign in | Adresse e-mail, mot de passe, [Se connecter], [Mot de passe oublié ?], Première fois ? [Créer un compte] | Email address, password, [Sign in], [Forgot password?], First time? [Create an account] |
+| Create | Votre adresse e-mail. Mieux vaut une adresse personnelle que celle de l'école. [Recevoir le lien] | Your email address. A personal address is better than a school one. [Send me the link] |
+| Wait | **Regardez vos mails** {adresse}. Ouvrez le lien, choisissez un mot de passe, puis revenez. [J'ai ouvert le lien] Rien reçu ? Regardez dans les indésirables. [Renvoyer] [Changer d'adresse] | **Check your email** {address}. Open the link, choose a password, then come back. [I opened the link] Nothing yet? Check your spam folder. [Send again] [Change address] |
+| In the browser, after the link | **Confirmez votre adresse** {adresse} [Continuer], then: **Choisissez un mot de passe** [Enregistrer] | **Confirm your address** {address} [Continue], then: **Choose a password** [Save] |
+| End, in the browser | **C'est prêt** Retournez dans TimeCalendar et entrez ce mot de passe. | **All set** Go back to TimeCalendar and enter this password. |
+| Back in the app | **Entrez le mot de passe que vous venez de choisir** Pas encore choisi ? [Choisir un mot de passe] | **Enter the password you just chose** Not chosen yet? [Choose a password] |
 
 Messages, the same whether the account exists or not:
 
@@ -103,7 +102,13 @@ Messages, the same whether the account exists or not:
 | Link too old | Ce lien n'est plus valable. Demandez-en un autre dans TimeCalendar. | This link has expired. Ask for a new one in TimeCalendar. |
 | Link already used | Votre adresse est déjà confirmée. Retournez dans TimeCalendar. | Your address is already confirmed. Go back to TimeCalendar. |
 | Address confirmed in another tab, back in the first one | Cette page ne sert plus. Si vous avez confirmé votre adresse dans un autre onglet, la connexion est faite. [Revenir dans TimeCalendar] | This page is no longer needed. If you confirmed your address in another tab, you are signed in. [Back to TimeCalendar] |
-| New password, option unticked | ☐ Déconnecter mes autres appareils. À cocher si un téléphone a été perdu ou volé. | ☐ Sign out my other devices. Tick this if a phone was lost or stolen. |
+| New password, option unticked | ☐ Déconnecter mes autres appareils | ☐ Sign out my other devices |
+| Blocked after several wrong passwords | Ce compte est bloqué pour le moment. Réessayez dans 15 minutes, ou écrivez à hello@timecalendar.app. | This account is blocked for now. Try again in 15 minutes, or write to hello@timecalendar.app. |
+| After "Mot de passe oublié ?" | Si cette adresse a un compte, un lien arrive. Choisissez votre mot de passe, puis entrez-le ici. | If this address has an account, a link is on its way. Choose your password, then enter it here. |
+| Google or Apple gives an address that already has an account | **Cette adresse a déjà un compte** {adresse}. Ajoutez Google pour l'ouvrir aussi de cette façon. [Ajouter Google à ce compte] [Utiliser un autre compte] | **This address already has an account** {address}. Add Google as one more way to open it. [Add Google to this account] [Use another account] |
+| That Google account already opens another account | **Ce compte Google est déjà utilisé** Il ouvre un autre compte TimeCalendar. | **This Google account is already in use** It opens another TimeCalendar account. |
+| Another account is signed in, in this browser | **Un autre compte est ouvert ici** Déconnectez {adresse}, puis recommencez. | **Another account is open here** Sign out of {address}, then start again. |
+| An error page that knows no way back | Also: Vous pouvez fermer cette page. | Also: You can close this page. |
 | Clock far off | La connexion n'a pas abouti. Vérifiez la date et l'heure de votre téléphone. | Sign-in did not finish. Check your phone's date and time. |
 | Failed for another reason | La connexion n'a pas abouti. Réessayez, ou continuez sans compte. | Sign-in did not finish. Try again, or continue without an account. |
 | The same, on a sign-in page, which a signed-in student can see too | La connexion n'a pas abouti. Réessayez. | Sign-in did not finish. Try again. |
@@ -112,6 +117,16 @@ Messages, the same whether the account exists or not:
 
 The first sentence of "Address already used" tells a stranger that the address has an account. This
 is Keycloak's normal behaviour for a sign-up form. It is limited by the attempt limits of the realm.
+
+The emails have a title, one sentence, one button, how long the link works, and "Ce n'est pas vous ? Ignorez ce mail :
+rien ne change." / "Not you? Ignore this email: nothing changes."
+
+| Email | FR | EN |
+| --- | --- | --- |
+| New address | **Confirmez votre adresse** Vous vous connecterez à TimeCalendar avec {adresse}. [Confirmer mon adresse] | **Confirm your address** You will sign in to TimeCalendar with {address}. [Confirm my address] |
+| Password | **Choisissez un mot de passe** Pour le compte TimeCalendar de {adresse}. [Choisir un mot de passe] | **Choose a password** For the TimeCalendar account of {address}. [Choose a password] |
+| Change of address | **Confirmez votre nouvelle adresse** {adresse} remplacera l'ancienne dès que vous confirmez. [Confirmer cette adresse] | **Confirm your new address** {address} will replace the old one once you confirm. [Confirm this address] |
+| Google or Apple on an account | **Relier Google à votre compte** Seulement si c'est vous : Google pourra ouvrir le compte TimeCalendar de {adresse}. [Relier Google] | **Link Google to your account** Only if it is you: Google will be able to open the TimeCalendar account of {address}. [Link Google] |
 
 ## Joining: one sheet
 
@@ -126,35 +141,61 @@ device, and nothing in the account changes, before this is settled.**
 | The device holds a calendar or anything typed that the account lacks | The sheet below |
 | The device is empty, and the account does not exist yet | The sheet, without the "add" question |
 
-> **Ajouter les données de ce téléphone à votre compte ?**
+On the phone, a card shows both sides, one under the other:
+
+> **Ajouter les données de ce téléphone ?**
+> lea.m@example.fr, with the symbol of Apple
+> **Ce téléphone** L3 Info<br>4 événements personnels, 7 tâches
+> **Votre compte** L3 Info, Anglais B2<br>14 événements personnels, 22 tâches
+> Tout reste aussi sur ce téléphone.
+> [Ajouter à mon compte]
+> [Ne pas ajouter]
+
+> **Add this phone's data?**
+> lea.m@example.fr, with the symbol of Apple
+> **This phone** L3 Info<br>4 personal events, 7 tasks
+> **Your account** L3 Info, Anglais B2<br>14 personal events, 22 tasks
+> Everything stays on this phone too.
+> [Add to my account]
+> [Do not add]
+
+[Ne pas ajouter] says what it does, then asks: "**Ne pas ajouter ces données ?** Ces données sont mises de côté sur ce
+téléphone pendant 30 jours, puis effacées. [Annuler] [Mettre de côté]" / "**Leave this data out?** This data is set aside
+on this phone for 30 days, then erased. [Cancel] [Set aside]". The cross of the sheet cancels: nothing changes, and the
+student stays signed out.
+
+The website asks the same in one text:
+
+> **Ajouter les données de ce navigateur à votre compte ?**
 > Vous êtes connecté avec Apple : lea.m@example.fr
-> **Sur ce téléphone :** L3 Info<br>4 événements personnels, 7 tâches
+> **Dans ce navigateur :** L3 Info<br>4 événements personnels, 7 tâches
 > **Dans votre compte :** L3 Info, Anglais B2<br>14 événements personnels, 22 tâches
 > *Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres.*
 > [Ajouter] Rien n'est supprimé.
-> [Ne pas ajouter] Ces données sont mises de côté sur ce téléphone pendant 30 jours, puis effacées.
+> [Ne pas ajouter] Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées.
 > [Annuler] Rien ne change et vous restez déconnecté.
 
-> **Add this phone's data to your account?**
+> **Add this browser's data to your account?**
 > You are signed in with Apple: lea.m@example.com
-> **On this phone:** L3 Info<br>4 personal events, 7 tasks
+> **In this browser:** L3 Info<br>4 personal events, 7 tasks
 > **In your account:** L3 Info, Anglais B2<br>14 personal events, 22 tasks
 > *Do you share this device? Check that these calendars are yours.*
 > [Add] Nothing is deleted.
-> [Do not add] This data is set aside on this phone for 30 days, then erased.
+> [Do not add] This data is set aside in this browser for 30 days, then erased.
 > [Cancel] Nothing changes and you stay signed out.
 
 | Variant | Change |
 | --- | --- |
 | The browser already had this account, and our server lost it | [Annuler] "Rien ne change." / [Cancel] "Nothing changes.": the student stays signed in |
 | The same, and this browser holds something | "Votre compte n'a plus vos données. Ajoutez-les pour les y remettre." / "Your account no longer has your data. Add it to put it back." replaces the sentence about an empty account |
-| The account is empty | "Votre compte est vide. Vous en aviez déjà un ? Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l'indique dans Compte et synchronisation." / "Your account is empty. Already had one? You may have used another sign-in method or address. Your other device shows it under Account and sync." |
+| The account is empty, on the phone | "Vide pour l'instant" / "Empty for now" in the card. Beside the address, [Changer] / [Change], read aloud as "Utiliser un autre compte" / "Use a different account", asks: "**Ce n'est pas le bon compte ?** Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l'indique dans Compte et synchronisation. [Rester ici] [Essayer une autre connexion]" / "**Not the right account?** You may have used another sign-in method or address. Your other device shows it under Account and sync. [Stay here] [Try another sign-in]" |
+| The account is empty, on the website | "Votre compte est vide. Vous en aviez déjà un ? Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l'indique dans Compte et synchronisation." / "Your account is empty. Already had one? You may have used another sign-in method or address. Your other device shows it under Account and sync." |
 | The account does not exist yet and the device is empty | Title "Ce compte est vide" / "This account is empty". Buttons [Utiliser ce compte] [Essayer une autre connexion] / [Use this account] [Try another sign-in] |
 | This device's data belongs to another account | Title "Ces données viennent d'un autre compte" / "This data comes from another account" |
-| Apple's hidden address | "Apple (adresse masquée)" / "Apple (hidden address)" |
+| Apple's hidden address | On the phone, "Adresse masquée" / "Hidden address" beside the symbol of Apple. On the website, "Apple (adresse masquée)" / "Apple (hidden address)" |
 | The student was still signed in ([Reprendre la synchronisation] / [Resume syncing]) | Under [Annuler] / [Cancel]: "Rien ne change ici et vous serez déconnecté." / "Nothing changes here and you will be signed out." |
-| Tablet and browser | The line about a shared device is always shown. On a phone it is not |
-| A copy is already set aside | After the sentence of [Ne pas ajouter]: "Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite." / "It replaces your data from before 12 March, which is erased right away." |
+| Tablet and browser | "Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres." / "Do you share this device? Check that these calendars are yours." is always shown. On a phone it is not |
+| A copy is already set aside | In the question of [Ne pas ajouter], on the phone: "Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite." / "It replaces your data from before 12 March, which is erased right away." On the website, under the button |
 | Website, the page keeps nothing (box unticked, or a browser without storage), and our server lost the account | Under [Ne pas ajouter]: "Rien n'est gardé dans ce navigateur : ces données seront effacées." / Under [Do not add]: "Nothing is kept in this browser: this data will be deleted." No question counts them after that |
 | Website, first sign-in in a browser without storage that still has the calendar of the old version | Under [Ne pas ajouter]: "Elles restent dans ce navigateur. Vous les retrouverez après votre déconnexion." / Under [Do not add]: "It stays in this browser. You get it back after you sign out." |
 
@@ -162,26 +203,26 @@ device, and nothing in the account changes, before this is settled.**
 
 | Where | FR | EN |
 | --- | --- | --- |
-| Under the two counts, when only names, colours and notes of subjects differ | "1 matière a un nom, une couleur ou une note différents ici. Votre compte garde les siens." / "2 matières ont un nom, une couleur ou une note différents ici. Votre compte garde les siens." | "1 subject has a different name, colour or note here. Your account keeps its own." / "2 subjects have a different name, colour or note here. Your account keeps its own." |
+| Under the two sides, when only names, colours and notes of subjects differ | "1 matière a un nom, une couleur ou une note différents ici. Votre compte garde les siens." / "2 matières ont un nom, une couleur ou une note différents ici. Votre compte garde les siens." | "1 subject has a different name, colour or note here. Your account keeps its own." / "2 subjects have a different name, colour or note here. Your account keeps its own." |
 | Same place, anything else | "1 élément est différent ici. Votre compte garde ses valeurs." / "2 éléments sont différents ici. Votre compte garde ses valeurs." | "1 item is different here. Your account keeps its values." / "2 items are different here. Your account keeps its values." |
 | Next to it | [Comparer] | [Compare] |
-| Under [Ajouter], in place of "Rien n'est supprimé." | "Les valeurs différentes de ce téléphone sont effacées." | "The different values on this phone are erased." |
+| Under [Ajouter à mon compte], in place of "Tout reste aussi sur ce téléphone.", or of "Rien n'est supprimé." on the website | "Les valeurs différentes de ce téléphone sont effacées." | "The different values on this phone are erased." |
 | Title when there is nothing to add, same person | "Votre compte a d'autres valeurs" | "Your account has other values" |
 | Buttons when there is nothing to add | [Continuer] [Mettre de côté] | [Continue] [Set aside] |
 
 Use "cette tablette" or "ce navigateur" where needed. The title "Ces données viennent d'un autre compte" stays first.
-[Continuer] does the same as [Ajouter], and [Mettre de côté] the same as [Ne pas ajouter].
+[Continuer] does the same as [Ajouter à mon compte], and [Mettre de côté] the same as [Ne pas ajouter].
 On the website, a page that keeps nothing sets nothing aside: the button stays [Ne pas ajouter] /
 [Do not add], with the sentence of that page under it.
 
 **While it runs:** "Vos données arrivent" / "Your data is on its way". The app stays usable.
 
-**At the end:** "Vos calendriers et vos modifications sont sur cet appareil." with the counts, then
-"Les notifications et les rappels se règlent sur chaque appareil." [Régler les notifications]
-[Terminé] / "Your calendars and changes are on this device." [...] "Notifications and reminders are
-set on each device." [Set up notifications] [Done]. The counts appear only once the classes of the
-calendars are loaded, so a full account never reads "0 tâche". From the school picker, first launch
-ends here.
+**At the end,** under a green check: "Tout est prêt" / "You're all set", the calendars and the counts, then [Terminé]
+[Régler les notifications] / [Done] [Set up notifications], with "Les notifications et les rappels se règlent sur chaque
+appareil." / "Notifications and reminders are set on each device." under the second one. The counts appear only once the
+classes of the calendars are loaded, so a full account never reads "0 tâche". From the school picker, first launch ends
+here. The website starts with "Vos calendriers et vos modifications sont sur cet appareil." / "Your calendars and changes
+are on this device."
 
 On the website, two other first sentences:
 
@@ -220,29 +261,51 @@ accounts and the other person, which have [Fermer] / [Close] only. The words of 
 
 ## Everyday states, on the account screen only
 
-The screen always shows the method and address, then one of these lines.
+On the phone, the screen opens with one symbol and one title: a green cloud when all is well, an orange symbol when the
+student should look. Under it, the address with "Connecté avec Google" / "Signed in with Google" and [Ce qui est
+enregistré] / [What is saved]. The website shows the method, the address and one line.
 
-| State | FR | EN |
+| State, on the phone | FR | EN |
+| --- | --- | --- |
+| Up to date | **À jour** Dernière synchronisation à 14:05 | **Up to date** Last synced at 14:05 |
+| The same, on another day | **À jour** Dernière synchronisation le 12 mars à 14:05 | **Up to date** Last synced on 12 March at 14:05 |
+| Waiting | **3 modifications à envoyer** Enregistré sur ce téléphone | **3 changes to send** Saved on this phone |
+| Offline | **Hors ligne** Vos modifications partiront dès que vous serez en ligne. | **Offline** Your changes will be sent when you are back online. |
+| Our problem, or paused by us | **La synchronisation n'a pas abouti** Vos modifications restent sur ce téléphone. Nouvel essai automatique. | **Sync did not go through** Your changes stay on this phone. It will try again on its own. |
+| App too old | **Mettez TimeCalendar à jour** La synchronisation reprendra ensuite. Vos modifications restent sur ce téléphone. | **Update TimeCalendar** Sync resumes after the update. Your changes stay on this phone. |
+| The account lost the data of this device | **Synchronisation en pause depuis le 12 mars** Votre compte n'a plus les données de ce téléphone. Elles sont toujours ici. Reprenez la synchronisation pour les y remettre. [Reprendre la synchronisation] | **Sync paused since 12 March** Your account no longer has the data from this phone. It is still here. Resume syncing to put it back. [Resume syncing] |
+| Item too long | **1 élément est trop long pour être synchronisé** Le reste se synchronise normalement. [Voir] | **1 item is too long to sync** The rest syncs as usual. [View] |
+| Item refused for another reason | **1 élément n'est pas synchronisé** Le reste se synchronise normalement. [Voir] | **1 item is not synced** The rest syncs as usual. [View] |
+
+On the item itself: "Trop long pour être synchronisé. Raccourcissez-le pour le retrouver ailleurs." / "Too long to sync.
+Shorten it to find it elsewhere."
+
+While the sync is stopped, a row under the address says what waits and when it last worked: "3 modifications à envoyer" /
+"3 changes to send", or "Dernière synchronisation à 14:05" / "Last synced at 14:05".
+
+| State, on the website | FR | EN |
 | --- | --- | --- |
 | Up to date | À jour. Dernière synchronisation à 14:05. | Up to date. Last synced at 14:05. |
-| Waiting | 3 modifications en attente d'envoi. Elles sont enregistrées sur ce téléphone. | 3 changes waiting to be sent. They are saved on this phone. |
+| The same, on another day | À jour. Dernière synchronisation le 12 mars à 14:05. | Up to date. Last synced on 12 March at 14:05. |
+| Waiting | 3 modifications en attente d'envoi. Elles sont enregistrées dans ce navigateur. | 3 changes waiting to be sent. They are saved in this browser. |
 | Offline | Hors ligne. Vos modifications partiront dès que vous serez en ligne. | Offline. Your changes will be sent when you are back online. |
-| Our problem, or paused by us | La synchronisation n'a pas abouti. Vos modifications restent sur ce téléphone. Nouvel essai automatique. | Sync did not go through. Your changes stay on this phone. It will try again on its own. |
-| App too old | Mettez TimeCalendar à jour pour reprendre la synchronisation. Vos modifications restent sur ce téléphone. | Update TimeCalendar to resume syncing. Your changes stay on this phone. |
-| The account lost the data of this device. The website has its own words, under "Web only" | Votre compte n’a plus les données de ce téléphone. Elles sont toujours ici. Reprenez la synchronisation pour les y remettre. [Reprendre la synchronisation] | Your account no longer has the data from this phone. It is still here. Resume syncing to put it back. [Resume syncing] |
-| Item too long | 1 élément est trop long pour être synchronisé. [Voir] On the item: Trop long pour être synchronisé. Raccourcissez-le pour le retrouver ailleurs. | 1 item is too long to sync. [View] On the item: Too long to sync. Shorten it to find it elsewhere. |
+| Our problem, or paused by us | La synchronisation n'a pas abouti. Vos modifications restent dans ce navigateur. Nouvel essai automatique. | Sync did not go through. Your changes stay in this browser. It will try again on its own. |
+| App too old | Mettez TimeCalendar à jour pour reprendre la synchronisation. Vos modifications restent dans ce navigateur. | Update TimeCalendar to resume syncing. Your changes stay in this browser. |
+| Item too long | 1 élément est trop long pour être synchronisé. [Voir] | 1 item is too long to sync. [View] |
+
+No screen shows a support code: a student who asks for help gives their address.
 
 **Session ended.** With "App too old", the only states that also show on Home.
 
 > **Synchronisation en pause depuis le 12 mars**
-> TimeCalendar fonctionne normalement. Vos modifications restent sur ce téléphone et rejoindront votre
-> compte quand vous vous reconnecterez.
-> [Se reconnecter] [Se déconnecter]
+> Vos modifications restent sur ce téléphone. Reconnectez-vous pour les envoyer.
+> [Se reconnecter]
 
 > **Sync paused since 12 March**
-> TimeCalendar works as usual. Your changes stay on this phone and will join your account when you sign
-> in again.
-> [Sign in again] [Sign out]
+> Your changes stay on this phone. Sign in again to send them.
+> [Sign in again]
+
+Signing out stays where it always is, lower on the same screen.
 
 [Se reconnecter] opens the method used last time. When the phone does not know it, the three buttons are there instead.
 Closing the sign-in page, or [Annuler] / [Cancel] while joining, shows no message: the ended session is shown again as it was.
@@ -251,11 +314,8 @@ unticked.
 
 | On the phone | FR | EN |
 | --- | --- | --- |
-| First line, once the session has ended | Vous étiez connecté avec Google : lea.m@example.fr | You were signed in with Google: lea.m@example.fr |
-| The same, with Apple's hidden address | Vous étiez connecté avec Apple (adresse masquée) | You were signed in with Apple (hidden address) |
+| Beside the address, once the session has ended | Google, déconnecté | Google, signed out |
 | Signing in again failed. The other cases keep the messages of "Signing in with an email address" | La connexion n'a pas abouti. Vos modifications restent sur ce téléphone. Réessayez. | Sign-in did not go through. Your changes stay on this phone. Try again. |
-| Last sync on another day, on the website too | À jour. Dernière synchronisation le 12 mars à 14:05. | Up to date. Last synced on 12 March at 14:05. |
-| Under the line of the last sync, for support | Code d'assistance | Support code |
 | Title of the refused items, after [Voir] / [View] | Éléments non synchronisés | Items not synced |
 | Nothing is refused any more | Tous les éléments sont synchronisés. | Every item is synced. |
 
@@ -328,16 +388,15 @@ and no link to a class. It never feeds Home, the next exam, reminders, widgets o
 
 **On a phone or tablet**
 
-> **Se déconnecter ?** Votre compte et vos autres appareils ne changent pas.
-> [Garder les données sur ce téléphone] Vos prochaines modifications resteront ici, sauf si vous vous
-> reconnectez.
-> [Retirer les données de ce téléphone] Votre compte ne change pas.
-> [Annuler]
+> **Se déconnecter ?**
+> Votre compte et vos autres appareils ne changent pas.
+> [Garder les données sur ce téléphone]
+> [Retirer les données de ce téléphone]
 
-> **Sign out?** Your account and your other devices do not change.
-> [Keep the data on this phone] Your next changes will stay here, unless you sign in again.
-> [Remove the data from this phone] Your account does not change.
-> [Cancel]
+> **Sign out?**
+> Your account and your other devices do not change.
+> [Keep the data on this phone]
+> [Remove the data from this phone]
 
 Both choices first try to send what is waiting. When something on this device is still not in the account, because
 the network failed or because the account refused it:
@@ -345,7 +404,7 @@ the network failed or because the account refused it:
 | Choice | Text |
 | --- | --- |
 | Keep | "3 modifications ne sont pas encore dans votre compte. Elles restent sur ce téléphone et partiront si vous vous reconnectez." / "3 changes are not in your account yet. They stay on this phone and will be sent if you sign in again." |
-| Remove | "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues. [Réessayer] [Retirer quand même] [Annuler]" / "3 changes are not in your account. If you continue, they will be lost. [Try again] [Remove anyway] [Cancel]" |
+| Remove | "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues. [Réessayer] [Retirer quand même]" / "3 changes are not in your account. If you continue, they will be lost. [Try again] [Remove anyway]" |
 | Remove, when nothing waits to be sent | [Voir] / [View] replaces [Réessayer] / [Try again], and opens the refused items and the texts thrown away, by name |
 | Website, the session has ended | [Se reconnecter] / [Sign in again] replaces [Réessayer] / [Try again], or the three ways to sign in when the last one is not known |
 
@@ -369,21 +428,19 @@ asks before it replaces anything.
 
 **On the web**, no choice, and the same warning when something is not in the account:
 
-> **Se déconnecter de ce navigateur ?** Vos données seront retirées de cet ordinateur. Votre compte ne
-> change pas. [Se déconnecter] [Annuler]
-> Then: **Vous êtes déconnecté.** Google reste peut-être connecté sur cet ordinateur : pensez à vous en
-> déconnecter aussi.
+> **Se déconnecter ?** Vos données seront retirées de cet ordinateur. Votre compte ne change pas.
+> [Se déconnecter] [Annuler]
+> Then: **Vous êtes déconnecté.** Pensez aussi à vous déconnecter de Google sur cet ordinateur.
 
-> **Sign out of this browser?** Your data will be removed from this computer. Your account does not
-> change. [Sign out] [Cancel]
-> Then: **You are signed out.** Google may still be signed in on this computer: remember to sign out of
-> it too.
+> **Sign out?** Your data will be removed from this computer. Your account does not change.
+> [Sign out] [Cancel]
+> Then: **You are signed out.** Remember to sign out of Google on this computer too.
 
 The last sentence appears for students who used Google or Apple.
 
 | In the question | FR | EN |
 | --- | --- | --- |
-| The calendar of before comes back by itself | Le calendrier affichera ce que ce navigateur contenait avant votre connexion. | The calendar will show what this browser held before you signed in. |
+| The calendar of before comes back by itself | Votre calendrier d'avant la connexion reviendra. | Your calendar from before you signed in will come back. |
 | It does not: under [Remettre les données d'avant le 12 mars] / [Put back the data from before 12 March] | Vous serez déconnecté, et ces données reviendront dans ce navigateur. | You will be signed out, and this data will come back to this browser. |
 | After [Réessayer] / [Try again], something is still not sent | Tout n'a pas pu être envoyé. | Not everything could be sent. |
 | After [Réessayer] / [Try again], all is sent | Vos modifications ont été envoyées. | Your changes were sent. |
@@ -406,12 +463,12 @@ déconnecté." until the sign-out is finished: "Vos données ont été retirées
 réessayez avant de partir." / "Your data was removed from this browser. On a shared computer, try again before you
 leave."
 
-When other tabs that keep nothing are open: "TimeCalendar est ouvert dans d'autres onglets. Ils seront vidés aussi, et ce
-qu'ils n'ont pas encore envoyé sera perdu." / "TimeCalendar is open in other tabs. They will be emptied too, and anything
-they have not sent yet will be lost."
+When other tabs that keep nothing are open: "Vos autres onglets TimeCalendar seront vidés aussi. Ce qu'ils n'ont pas
+encore envoyé sera perdu." / "Your other TimeCalendar tabs will be emptied too. Anything they have not sent yet will be
+lost."
 
-**Everywhere:** "Déconnecter mes autres appareils" / "Sign out my other devices", at the bottom of the
-account screen. "Vos autres appareils ne recevront plus rien. Ce qu'ils contiennent déjà y reste." /
+**Everywhere,** at the bottom of the account screen: "Déconnecter mes autres appareils" / "Sign out on my other devices",
+beside "Se déconnecter de ce téléphone" / "Sign out on this phone". The website says "Sign out my other devices". "Vos autres appareils ne recevront plus rien. Ce qu'ils contiennent déjà y reste." /
 "Your other devices will receive nothing more. What they already hold stays on them."
 
 When the session of the phone has ended: "Vos autres appareils sont peut-être encore connectés. Rien n'a
@@ -425,7 +482,7 @@ changed here. Sign in again, then try again."
 | While it sends what waits | Envoi de vos dernières modifications… | Sending your last changes… |
 | While it signs out | Déconnexion… | Signing out… |
 | Under [Retirer les données de ce téléphone] / [Remove the data from this phone], while data is set aside | Les données d'avant le 12 mars seront effacées. | The data from before 12 March will be erased. |
-| Under [Remettre les données d'avant le 12 mars] / [Put back the data from before 12 March] | Elles remplaceront ce que montre ce téléphone. Votre compte ne change pas. | It will replace what this phone shows. Your account does not change. |
+| Under [Remettre les données d'avant le 12 mars] / [Put back the data from before 12 March] | Elles remplaceront ce que montre ce téléphone. | It will replace what this phone shows. |
 | The button of its warning | [Remettre quand même] | [Put back anyway] |
 | Sign-out failed | La déconnexion n'a pas abouti. Vos données restent sur ce téléphone. Réessayez. | Sign-out did not go through. Your data is still on this phone. Try again. |
 | While the data is removed | Retrait des données de ce téléphone… | Removing the data from this phone… |
@@ -436,18 +493,62 @@ changed here. Sign in again, then try again."
 
 ## Web only
 
-Before the three buttons, an unticked box:
+**The account sheet, signed out.** A symbol, the title and one line, the box, the three buttons, then two rows.
 
-> ☐ Rester connecté sur cet ordinateur. À cocher seulement s'il est à vous.
-> ☐ Stay signed in on this computer. Tick only if it is yours.
+> **Votre calendrier sur tous vos appareils**
+> Facultatif. Ce n'est pas le compte de votre établissement.
+> ☐ Rester connecté sur cet ordinateur. Seulement s'il est à vous
+> [Continuer avec Google] [Continuer avec Apple] [Continuer par e-mail]
+> Ce qui est enregistré ⌄
+> Politique de confidentialité ›
 
-Under it, while it is unticked and this browser holds a calendar or typed data without an account:
+> **Your calendar on all your devices**
+> Optional. Not your school account.
+> ☐ Stay signed in on this computer. Only if it is yours
+> [Continue with Google] [Continue with Apple] [Continue with email]
+> What is saved ⌄
+> Privacy policy ›
 
-> Si vous ne cochez pas cette case, le calendrier de ce navigateur ne sera pas ajouté à votre compte. Vous le retrouverez
-> après votre déconnexion.
+In place of "Only if it is yours", while the box is unticked and this browser holds a calendar or typed data without an account:
 
-> If you leave this unticked, this browser's calendar will not be added to your account. You get it back after you sign
-> out.
+> Cochez si c'est le vôtre, pour ajouter ce calendrier à votre compte
+
+> Tick it if it is yours, to add this calendar to your account
+
+"Ce qui est enregistré" / "What is saved" opens four rows:
+
+| Row | FR | EN |
+| --- | --- | --- |
+| Saved | **Dans votre compte** Calendriers, événements personnels, tâches, examens marqués, événements masqués, et les noms, couleurs et notes de vos matières. | **In your account** Calendars, personal events, tasks, marked exams, hidden events, and the names, colours and notes of your subjects. |
+| Not saved | **Sur chaque appareil seulement** Notifications, rappels de cours, thème et affichage. | **On each device only** Notifications, class reminders, theme and display. |
+| Where | **Sur nos serveurs en Allemagne** Ni publicité, ni revente. Sans chiffrement de bout en bout : évitez d'y noter des informations de santé ou d'autres données sensibles. | **On our servers in Germany** No ads, no resale. Without end-to-end encryption: avoid writing health or other sensitive details. |
+| Until when | **Supprimable à tout moment** Une fois connecté, supprimez votre compte depuis cet écran. | **Delete it any time** Once signed in, delete your account from this screen. |
+
+**The joining question.** A symbol, the title, the address with [Changer] / [Change], then two rows: what this browser
+holds, and what the account holds. Closing the sheet changes nothing and signs out.
+
+> **Ajouter les données de ce navigateur ?**
+> [Ajouter à mon compte] Rien n'est supprimé.
+> [Ne pas ajouter] Gardées 30 jours dans ce navigateur, puis effacées.
+
+> **Add this browser's data?**
+> [Add to my account] Nothing is deleted.
+> [Do not add] Kept in this browser for 30 days, then erased.
+
+**The state of the sync,** signed in: a symbol, then a title and one line.
+
+| State | FR | EN |
+| --- | --- | --- |
+| Up to date | **À jour** Dernière synchronisation à 14:05 | **Up to date** Last synced at 14:05 |
+| Waiting | **3 modifications à envoyer** Enregistré dans ce navigateur | **3 changes to send** Saved in this browser |
+| Offline | **Hors ligne** Vos modifications partiront dès que vous serez en ligne. | **Offline** Your changes will be sent when you are back online. |
+| Failed | **La synchronisation n'a pas abouti** Vos modifications restent dans ce navigateur. Nouvel essai automatique. | **Sync did not go through** Your changes stay in this browser. It will try again on its own. |
+| Too old | **Mettez TimeCalendar à jour** La synchronisation reprendra ensuite. Vos modifications restent dans ce navigateur. [Recharger] | **Update TimeCalendar** Sync resumes after the update. Your changes stay in this browser. [Reload] |
+| Too long | **1 élément est trop long pour être synchronisé** Le reste se synchronise normalement. [Voir] | **1 item is too long to sync** The rest syncs as usual. [View] |
+| Session over | **Synchronisation en pause depuis le 12 mars** Vos modifications restent dans ce navigateur. Reconnectez-vous pour les envoyer. [Se reconnecter] | **Sync paused since 12 March** Your changes stay in this browser. Sign in again to send them. [Sign in again] |
+
+With the box unticked, "Gardez cette page ouverte." / "Keep this page open." takes the place of the words about this
+browser.
 
 | Line in the sidebar | FR | EN |
 | --- | --- | --- |
@@ -464,30 +565,29 @@ comes back after sign-out. The page says so before signing in, under the box, an
 vide" / "This account is empty", at the end of joining, and on the account screen. If the browser keeps another account,
 the question about that account comes first.
 
-> Le calendrier qui était dans ce navigateur n'est pas supprimé. Vous le retrouverez après votre déconnexion. Cet
-> ordinateur est à vous ? Pour ajouter ce calendrier à votre compte, déconnectez-vous, puis reconnectez-vous en cochant
-> « Rester connecté ».
+> **Votre calendrier d'avant est gardé** Il revient après votre déconnexion. Pour l'ajouter à votre compte,
+> reconnectez-vous en cochant « Rester connecté ».
 
-> The calendar that was in this browser is not deleted. You get it back after you sign out. Is this computer yours? To add
-> that calendar to your account, sign out, then sign in again with "Stay signed in" ticked.
+> **Your earlier calendar is kept** It comes back after you sign out. To add it to your account, sign in again with "Stay
+> signed in" ticked.
 
 **Another account is kept in this browser.** This page replaces the calendar. It shows nothing of the first account, and
 its first line is the address that was just used.
 
-> **Ce navigateur garde déjà un autre compte**
-> Pour continuer, retirez d'abord de ce navigateur les données de l'autre compte. L'autre compte ne change pas.
+> **Un autre compte est déjà ici**
+> Pour continuer, retirez ses données de ce navigateur. L'autre compte ne change pas.
 > [Annuler] Rien n'est retiré, et vous êtes déconnecté.
 > [Retirer et continuer]
 
-> **This browser already keeps another account**
-> To continue, first remove the other account's data from this browser. The other account does not change.
+> **Another account is already here**
+> To continue, remove its data from this browser. The other account does not change.
 > [Cancel] Nothing is removed, and you are signed out.
 > [Remove and continue]
 
 | Moment | FR | EN |
 | --- | --- | --- |
 | Changes not in the first account. The button is then the one of signing out with a loss | 2 modifications ne sont pas dans l'autre compte. Si vous continuez, elles seront perdues. Pour les garder, annulez, puis reconnectez-vous avec l'autre compte. | 2 changes are not in the other account. If you continue, they will be lost. To keep them, cancel, then sign in with the other account. |
-| Their number is not known. Same button | Nous ne savons pas si toutes ses modifications sont dans l'autre compte. Si vous continuez, certaines seront peut-être perdues. | We do not know whether all its changes are in the other account. If you continue, some may be lost. |
+| Their number is not known. Same button | Certaines modifications ne sont peut-être pas dans l'autre compte. Si vous continuez, elles seront perdues. | Some changes may not be in the other account. If you continue, they will be lost. |
 | A button did nothing | Cela n'a pas abouti. Rien n'a changé. Réessayez. | That did not go through. Nothing changed. Try again. |
 | The removal stopped halfway, here or at a sign-out | Des données sont peut-être encore dans ce navigateur. Réessayez. | Some data may still be in this browser. Try again. |
 | In a tab that another one emptied | 1 modification n'avait pas été envoyée. Elle est perdue. | 1 change had not been sent. It is lost. |
@@ -496,41 +596,48 @@ its first line is the address that was just used.
 
 | Moment | FR | EN |
 | --- | --- | --- |
-| New accounts are paused | La création de comptes est en pause. Rien n'a changé, et TimeCalendar fonctionne sans compte. Réessayez plus tard. | New accounts are paused. Nothing changed, and TimeCalendar works without an account. Try again later. |
-| No space, while joining | Le stockage de ce navigateur est plein. Rien n'a changé. Libérez de la place, puis réessayez. | This browser's storage is full. Nothing changed. Free up some space, then try again. |
-| Network lost, while joining | Hors ligne. Rien n'a changé. Réessayez une fois en ligne. | Offline. Nothing changed. Try again when you are back online. |
-| Items refused for another reason than their length | 2 éléments ne sont pas synchronisés. [Voir] | 2 items are not synced. [View] |
+| New accounts are paused | **La création de comptes est en pause** Rien n'a changé, et TimeCalendar fonctionne sans compte. Réessayez plus tard. | **New accounts are paused** Nothing changed, and TimeCalendar works without an account. Try again later. |
+| No space, while joining | **Le stockage de ce navigateur est plein** Rien n'a changé. Libérez de la place, puis réessayez. | **This browser's storage is full** Nothing changed. Free up some space, then try again. |
+| Network lost, while joining | **Vous êtes hors ligne** Rien n'a changé. Réessayez une fois en ligne. | **You are offline** Nothing changed. Try again when you are back online. |
+| Items refused for another reason than their length | **2 éléments ne sont pas synchronisés** Le reste se synchronise normalement. [Voir] | **2 items are not synced** The rest syncs as usual. [View] |
 | One of them | Non synchronisé. Modifiez-le pour réessayer. | Not synced. Edit it to try again. |
 | One of them, the account is full | Votre compte est plein. Supprimez d'autres éléments, puis modifiez celui-ci pour réessayer. | Your account is full. Delete other items, then edit this one to try again. |
 | One of them, too many calendars | Votre compte contient déjà 30 calendriers. Supprimez-en un autre, puis modifiez celui-ci pour réessayer. | Your account already has 30 calendars. Delete another one, then edit this one to try again. |
 | Other devices signed out | Vos autres appareils seront déconnectés dans 5 minutes au plus. | Your other devices will be signed out within 5 minutes. |
 | That failed | Vos autres appareils sont peut-être encore connectés. Réessayez. | Your other devices may still be signed in. Try again. |
 | Another account took its place in another tab | **Un autre compte est connecté** Cette page ne montre plus le compte précédent. Pour le retrouver, reconnectez-vous avec ce compte. [Ouvrir le calendrier] | **Another account is signed in** This page no longer shows the previous account. To get it back, sign in with that account again. [Open the calendar] |
-| The server lost the account, box ticked | **Votre compte n'a plus vos données** Elles sont toujours ici. Reprenez la synchronisation pour les remettre dans votre compte. [Reprendre la synchronisation] | **Your account no longer has your data** It is still here. Resume syncing to put it back in your account. [Resume syncing] |
-| The server lost the account, box unticked | **Votre compte n'a plus vos données** Elles sont toujours sur cette page. Gardez-la ouverte, et reprenez la synchronisation pour les remettre dans votre compte. [Reprendre la synchronisation] | **Your account no longer has your data** It is still on this page. Keep the page open, and resume syncing to put it back in your account. [Resume syncing] |
-| Something is not sent, box unticked: under the line of state | Cette session dure 12 heures au plus. Ce qui n'est pas envoyé d'ici là sera perdu. | This session lasts 12 hours at most. Anything not sent by then will be lost. |
-| The session is over, box unticked | **Vous êtes déconnecté.** Sans « Rester connecté », une session dure 12 heures au plus. Votre compte ne change pas. | **You are signed out.** Without "Stay signed in", a session lasts 12 hours at most. Your account does not change. |
-| After a sign-out, when the browser held a calendar before | Le calendrier affichera ce que ce navigateur contenait avant votre connexion. | The calendar will show what this browser held before you signed in. |
-| The data from before cannot come back, the storage is full | Le stockage de ce navigateur est plein : les données d'avant n'ont pas encore été remises, mais elles sont gardées. Libérez de la place, puis réessayez. [Réessayer] | This browser's storage is full: the earlier data has not been put back yet, but it is kept. Free up some space, then try again. [Try again] |
-| First line of the account, once the sign-in has ended | Vous étiez connecté avec Google : lea.m@example.fr | You were signed in with Google: lea.m@example.fr |
+| The server lost the account, box ticked | **Votre compte n'a plus vos données** Elles sont toujours ici. Reprenez la synchronisation pour les y remettre. [Reprendre la synchronisation] | **Your account no longer has your data** It is still here. Resume syncing to put it back. [Resume syncing] |
+| The server lost the account, box unticked | **Votre compte n'a plus vos données** Elles sont toujours sur cette page. Gardez-la ouverte et reprenez la synchronisation. [Reprendre la synchronisation] | **Your account no longer has your data** It is still on this page. Keep it open and resume syncing. [Resume syncing] |
+| Something is not sent, box unticked: under the line of state | Ce qui n'est pas envoyé dans les 12 heures sera perdu. | Anything not sent within 12 hours will be lost. |
+| The session is over, box unticked | **Vous êtes déconnecté.** Sans « Rester connecté », une session dure 12 heures au plus. | **You are signed out.** Without "Stay signed in", a session lasts 12 hours at most. |
+| After a sign-out, when the browser held a calendar before | Votre calendrier d'avant la connexion reviendra. | Your calendar from before you signed in will come back. |
+| The data from before cannot come back, the storage is full | Le stockage de ce navigateur est plein. Vos données d'avant sont gardées, mais pas encore remises. Libérez de la place, puis réessayez. [Réessayer] | This browser's storage is full. Your earlier data is kept, but not put back yet. Free up some space, then try again. [Try again] |
+| First line of the account, once the sign-in has ended | lea.m@example.fr, then: Google, déconnecté | lea.m@example.fr, then: Google, signed out |
 | A deletion without an answer | Nous ne savons pas si votre compte a été supprimé. Réessayez. | We do not know whether your account was deleted. Try again. |
-| A deletion, while the browser is cleaned | Compte supprimé. Nous retirons vos données de ce navigateur. | Account deleted. Your data is being removed from this browser. |
-| A deletion, when that failed | Compte supprimé. Des données sont peut-être encore dans ce navigateur. Réessayez. | Account deleted. Some data may still be in this browser. Try again. |
+| A deletion, while the browser is cleaned | **Compte supprimé** Nous retirons vos données de ce navigateur. | **Account deleted** Your data is being removed from this browser. |
+| A deletion, when that failed | **Compte supprimé** Des données sont peut-être encore dans ce navigateur. Réessayez. | **Account deleted** Some data may still be in this browser. Try again. |
 
 ## Deleting the account
 
+One row for each place, then the button. The cross of the sheet cancels. The phone says:
+
 > **Supprimer votre compte ?**
-> Votre compte et tout ce qu'il contient seront effacés de nos serveurs. Les copies de sauvegarde
-> disparaissent en 30 jours au plus. Vos données restent sur ce téléphone, et vos autres téléphones et
-> tablettes gardent les leurs. Les navigateurs retirent leur copie quand votre calendrier y est ouvert,
-> avec une connexion à Internet.
-> [Supprimer mon compte] [Annuler]
+> **Effacé de nos serveurs** Votre compte et tout ce qu'il contient. Les copies de sauvegarde disparaissent en 30 jours au
+> plus.
+> **Retiré de vos navigateurs** Dès que votre calendrier y sera ouvert, avec une connexion à Internet.
+> **Reste sur vos téléphones et tablettes** Ce téléphone et les autres gardent leurs données.
+> [Supprimer mon compte]
 
 > **Delete your account?**
-> Your account and everything in it will be erased from our servers. Backup copies disappear within 30
-> days at most. Your data stays on this phone, and your other phones and tablets keep theirs. Browsers
-> remove their copy when your calendar is opened there, with an internet connection.
-> [Delete my account] [Cancel]
+> **Erased from our servers** Your account and everything in it. Backup copies disappear within 30 days at most.
+> **Removed from your browsers** The next time your calendar is opened there, with an internet connection.
+> **Stays on your phones and tablets** This phone and the others keep their data.
+> [Delete my account]
+
+On the website, a few words change. The row of the browsers says "Ici tout de suite. Ailleurs, dès que votre calendrier y
+est ouvert, avec une connexion à Internet." / "Here right away. Elsewhere, the next time your calendar is opened there,
+with an internet connection." The row of the phones has a title only. The address of the account is
+under the title, and "Cette action est définitive." / "This cannot be undone." above the button. And [Annuler] / [Cancel] is under the button.
 
 | Moment | FR | EN |
 | --- | --- | --- |
@@ -545,16 +652,14 @@ its first line is the address that was just used.
 | The session of the phone has ended, maybe during the request | Nous n'avons pas pu confirmer la suppression. Reconnectez-vous, puis réessayez. | We could not confirm the deletion. Sign in again, then try again. |
 | Our server no longer has the account, after a restore | The sentence of the same case on the account screen | The same |
 | On another phone or tablet | Ce compte a été supprimé. Vos données restent sur cet appareil. | This account was deleted. Your data stays on this device. |
-| In another browser | Ce compte a été supprimé. Ses données ont été retirées de ce navigateur. | This account was deleted. Its data was removed from this browser. |
-| Done, on the website | Compte supprimé. Vos données ont été retirées de ce navigateur. | Account deleted. Your data was removed from this browser. |
+| In another browser | **Compte supprimé** Vos données ont été retirées de ce navigateur. | **Account deleted** Your data was removed from this browser. |
+| Done, on the website | **Compte supprimé** Vos données ont été retirées de ce navigateur. | **Account deleted** Your data was removed from this browser. |
 | Apple refused, on the phone | Apple n'a pas confirmé. Votre compte existe toujours. Réessayez, ou supprimez-le sans cette étape. | Apple did not confirm. Your account still exists. Try again, or delete it without this step. |
 | Apple answered for another person, on the phone | Cet identifiant Apple n'est pas celui de votre compte. Votre compte existe toujours. Réessayez avec le bon, ou supprimez-le sans cette étape. | This Apple Account is not the one of your account. Your account still exists. Try again with the right one, or delete it without this step. |
 | After the deletion, on the phone: the student also removes the data | **Retirer les données de ce téléphone ?** Votre compte n'existe plus. Vous ne pourrez pas retrouver ces données. [Retirer] [Annuler] | **Remove the data from this phone?** Your account no longer exists. You will not be able to get this data back. [Remove] [Cancel] |
 
-On the web, the data of the browser is removed with the account. The dialog says "ce navigateur" and
-"seront aussi retirées de ce navigateur" / "will also be removed from this browser". The public page
-`timecalendar.app/account-deletion` explains both paths, offers [Se connecter et supprimer] / [Sign in
-and delete], and gives the support address for somebody who can no longer sign in.
+The public page `timecalendar.app/account-deletion` starts with [Se connecter et supprimer] / [Sign in and delete], then
+one row for each thing that is erased or stays, then the support address for somebody who can no longer sign in.
 
 ## Texts to correct elsewhere
 

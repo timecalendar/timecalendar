@@ -1,3 +1,4 @@
+import LogoutRounded from "@mui/icons-material/LogoutRounded"
 import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@timecalendar/design/components"
 import { SignOutQuestion } from "./SignOutQuestion"
@@ -20,6 +21,7 @@ export function SignOutSheet({
       open={open}
       onClose={onClose}
       title={t("signOut.title")}
+      symbol={{ icon: <LogoutRounded /> }}
       width={420}
     >
       <SignOutQuestion onClose={onClose} onViewRefused={onViewRefused} />

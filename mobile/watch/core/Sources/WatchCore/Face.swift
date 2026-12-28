@@ -13,16 +13,36 @@ public struct Face: Equatable, Sendable {
     /// The first one of the next day that has one.
     case nextDay(Choice, DayDistance)
     case nothingAhead(Ending)
+
+    var choice: Choice? {
+      switch self {
+      case .justStarted(let choice), .nextToday(let choice), .inProgress(let choice),
+        .nextDay(let choice, _):
+        choice
+      case .nothingAhead: nil
+      }
+    }
   }
 
   public let content: Content
   /// The small sign beside the hour: no news from the school for three days.
   public let isOld: Bool
+  /// The same sign: until the day of this class, an event has hours that could not be read. It
+  /// could be the next one.
+  public let hasHoursToCheck: Bool
 
   /// `document` is null when the watch has received nothing.
   public init(at now: Date, _ document: WatchDocument?) {
     content = Self.content(at: now, document)
     isOld = document?.isOld(at: now) ?? false
+    hasHoursToCheck =
+      if let document, let event = content.choice?.event,
+        let toCheck = document.notCertain(from: document.day(of: now)).first
+      {
+        toCheck <= max(document.day(of: now), document.day(of: event.startsAt))
+      } else {
+        false
+      }
   }
 
   private static func content(at now: Date, _ document: WatchDocument?) -> Content {

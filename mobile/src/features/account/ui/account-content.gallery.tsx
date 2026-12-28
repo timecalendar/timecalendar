@@ -14,6 +14,7 @@ import { AccountProvider, useAccount } from "@/features/account/data"
 import { Spacing } from "@/theme"
 
 import { AccountContent } from "./account-content"
+import { SavedContent } from "./session/saved-content"
 
 type Story = GalleryStory<object>
 
@@ -60,7 +61,7 @@ const meta: GalleryMeta<object> = {
   id: "account",
   title: "gallery.account.title",
   component: AccountContent,
-  stories: ["States"],
+  stories: ["States", "Saved"],
 }
 
 export default meta
@@ -68,6 +69,11 @@ export default meta
 export const States: Story = {
   name: "gallery.account.story.states",
   render: () => <StatesFixture />,
+}
+
+export const Saved: Story = {
+  name: "gallery.account.story.saved",
+  render: () => <SavedContent />,
 }
 
 const styles = StyleSheet.create({ fill: { flex: 1 } })

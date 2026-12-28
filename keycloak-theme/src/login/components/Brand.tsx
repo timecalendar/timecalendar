@@ -5,8 +5,12 @@ import { BrandGlyph } from "@timecalendar/design/components"
 const NAME = "TimeCalendar"
 
 export const Brand = () => (
-  <Stack direction="row" spacing={2.5} sx={{ alignItems: "center" }}>
-    <BrandGlyph size={32} />
+  <Stack
+    direction="row"
+    spacing={2}
+    sx={{ alignItems: "center", justifyContent: "center" }}
+  >
+    <BrandGlyph size={28} />
     <Typography
       component="span"
       variant="title"

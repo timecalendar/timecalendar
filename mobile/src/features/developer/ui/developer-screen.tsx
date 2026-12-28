@@ -11,6 +11,7 @@ import {
 } from "@/components/chrome"
 import { isDevVariant } from "@/config/variant"
 import {
+  type BackgroundStep,
   getBackgroundSteps,
   recordsBackgroundSteps,
 } from "@/features/background-refresh"
@@ -22,6 +23,7 @@ import {
   useEnvironmentSelector,
 } from "@/features/environment"
 import { useTasks } from "@/features/event-checklists/data"
+import { followWatchSteps, readWatchSteps } from "@/features/watch"
 
 // Static declarations keep the selectors discoverable by the Maestro source
 // guard while the chrome contract passes them to either native toolkit.
@@ -66,24 +68,48 @@ function TaskPlacesSection() {
   )
 }
 
-/** What the app did for the messages that came in the background, newest first. */
+/**
+ * The steps of the phone with those of the watch, in the order of time. The watch can prepare
+ * two sizes of its face in the same millisecond: that is one step.
+ */
+function withPhoneSteps(watchSteps: BackgroundStep[]): BackgroundStep[] {
+  const steps = [...getBackgroundSteps(), ...watchSteps]
+  const byKey = new Map(steps.map((step) => [`${step.at}-${step.name}`, step]))
+  return [...byKey.values()].sort((a, b) => a.at - b.at)
+}
+
+/**
+ * What the app did for the messages that came in the background, and what the watch did with
+ * the documents. The newest is first.
+ */
 function BackgroundStepsSection() {
   const { t } = useTranslation()
   const [steps, setSteps] = useState(getBackgroundSteps)
 
-  // A message can arrive while this screen waits in the background.
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") setSteps(getBackgroundSteps())
+    let isGone = false
+    const show = (watchSteps: BackgroundStep[]) => {
+      if (!isGone) setSteps(withPhoneSteps(watchSteps))
+    }
+    const read = () => void readWatchSteps().then(show)
+    read()
+    // A message can arrive while this screen waits in the background.
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") read()
     })
-    return () => subscription.remove()
+    const stopFollowing = followWatchSteps(show)
+    return () => {
+      isGone = true
+      appState.remove()
+      stopFollowing()
+    }
   }, [])
 
-  const exportSteps = () => {
-    const lines = getBackgroundSteps().map(
+  const exportSteps = async () => {
+    const lines = withPhoneSteps(await readWatchSteps()).map(
       ({ name, at }) => `${new Date(at).toISOString()} ${name}`,
     )
-    void Share.share({ message: lines.join("\n") }).catch(() => undefined)
+    await Share.share({ message: lines.join("\n") }).catch(() => undefined)
   }
 
   return (
@@ -95,7 +121,7 @@ function BackgroundStepsSection() {
         kind="action"
         label={t("developer.background.export")}
         icon={{ ios: "square.and.arrow.up", android: "share" }}
-        onPress={exportSteps}
+        onPress={() => void exportSteps()}
         testID="developer-background-export"
       />
       {steps

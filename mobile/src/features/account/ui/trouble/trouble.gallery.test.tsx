@@ -151,22 +151,18 @@ it("says the tablet, on a tablet", async () => {
 })
 
 it.each([
-  ["fr", "apple", "Vous étiez connecté avec Apple : lea.m@example.fr"],
-  ["fr", "appleHidden", "Vous étiez connecté avec Apple (adresse masquée)"],
-  [
-    "fr",
-    "email",
-    "Vous étiez connecté avec une adresse e-mail : lea.m@example.fr",
-  ],
-  ["en", "apple", "You were signed in with Apple: lea.m@example.fr"],
-  ["en", "appleHidden", "You were signed in with Apple (hidden address)"],
-  ["en", "email", "You were signed in with an email address: lea.m@example.fr"],
+  ["fr", "apple", "Apple, déconnecté"],
+  ["fr", "appleHidden", "Apple, déconnecté"],
+  ["fr", "email", "E-mail, déconnecté"],
+  ["en", "apple", "Apple, signed out"],
+  ["en", "appleHidden", "Apple, signed out"],
+  ["en", "email", "Email, signed out"],
 ])(
   "in %s, never says that a student is still signed in: %s",
   async (language, scene, text) => {
     await act(() => i18n.changeLanguage(language))
     const texts = readTexts((await open("session", scene)).container)
     expect(texts).toContain(text)
-    expect(texts.join()).not.toMatch(/Vous êtes connecté|You are signed in/)
+    expect(texts.join()).not.toMatch(/Connecté avec|Signed in with/)
   },
 )

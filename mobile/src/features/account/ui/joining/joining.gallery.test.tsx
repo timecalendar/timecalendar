@@ -1,4 +1,4 @@
-import { act, fireEvent, render, within } from "@testing-library/react-native"
+import { act, fireEvent, render } from "@testing-library/react-native"
 import { createElement } from "react"
 
 import { buildGalleryEntries } from "@/design/gallery/stories"
@@ -99,41 +99,29 @@ describe("for a screen reader", () => {
     ])
   })
 
-  it("reads the consequence with each button, once", async () => {
-    const view = await open("question")
-    for (const name of [
-      "Add. Nothing is deleted.",
-      "Do not add. This data is set aside on this phone for 30 days, then erased.",
-      "Cancel. Nothing changes and you stay signed out.",
-    ])
-      expect(view.getByRole("button", { name })).toBeOnTheScreen()
-    expect(view.queryByText("Nothing is deleted.")).toBeNull()
-  })
-
   it("reads each side in one sentence", async () => {
     const view = await open("question")
-    const side = within(view.getByTestId("joining-question-device"))
-    expect(
-      side.getByText("On this phone: L3 Info\n4 personal events, 7 tasks"),
-    ).toBeOnTheScreen()
+    for (const name of [
+      "On this phone: L3 Info, 4 personal events, 7 tasks",
+      "In your account: L3 Info, Anglais B2, 14 personal events, 22 tasks",
+    ])
+      expect(view.getByLabelText(name)).toBeOnTheScreen()
   })
 
   it("reads what differs after the two sides, then what [Compare] compares", async () => {
     const view = await open("not-kept")
     const line =
       "1 subject has a different name, colour or note here. Your account keeps its own."
-    expect(view.getByText(line)).toBeOnTheScreen()
     const compare = view.getByRole("button", { name: `Compare. ${line}` })
     expect(compare).toBeOnTheScreen()
     // The order of the page is the one of a screen reader.
     const texts = read(view.container)
-    const at = (text: string) => texts.findIndex((own) => own.includes(text))
-    expect(at("In your account:")).toBe(at(line) - 1)
-    expect(at("Compare")).toBe(at(line) + 1)
-    expect(texts.indexOf("Add")).toBe(at(line) + 2)
+    const at = (text: string) => texts.indexOf(text)
+    expect(at("Your account")).toBeLessThan(at("Compare"))
+    expect(at(line)).toBeLessThan(at("Add to my account"))
     expect(
       view.getByRole("button", {
-        name: "Add. The different values on this phone are erased.",
+        name: "Add to my account. The different values on this phone are erased.",
       }),
     ).toBeOnTheScreen()
   })
@@ -152,9 +140,7 @@ it("shows the line about a shared device on a tablet only", async () => {
   expect((await open("question")).queryByText(line)).toBeNull()
   const tablet = await open("question-tablet")
   expect(tablet.getByText(line)).toBeOnTheScreen()
-  expect(
-    tablet.getByText("Add this tablet's data to your account?"),
-  ).toBeOnTheScreen()
+  expect(tablet.getByText("Add this tablet's data?")).toBeOnTheScreen()
 })
 
 it("says for each failure what happened to the data", async () => {

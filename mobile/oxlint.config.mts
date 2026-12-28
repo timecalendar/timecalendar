@@ -156,6 +156,11 @@ const chromeSeamImportPatterns = [
       "Use the @/components/chrome seam — expo-glass-effect is imported only inside src/components/chrome/.",
   },
   {
+    regex: "^expo-blur($|/)",
+    message:
+      "Use the @/components/chrome seam — expo-blur is imported only inside src/components/chrome/.",
+  },
+  {
     regex: "^@expo/ui($|/)",
     message:
       "Use the @/components/chrome seam — @expo/ui is imported only inside src/components/chrome/.",

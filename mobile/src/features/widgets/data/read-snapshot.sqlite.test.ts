@@ -12,6 +12,8 @@ import {
 import { addTask } from "@/features/event-checklists/data"
 import { setTimezonePreference } from "@/features/settings/prefs"
 import { saveSubjectOverride } from "@/features/subject-customization/data"
+import { buildWatchDocument } from "@/features/watch/data/build-document"
+import { readWatchTimetable } from "@/features/watch/data/read-timetable"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
@@ -28,6 +30,7 @@ import {
   insertOldTask,
   saveEvents,
 } from "@/test-support/task-database"
+import { expectWatchDocument } from "@/test-support/watch-document"
 import { DENTIST, WEEKLY_SERIES } from "@/test-support/weekly-series"
 
 import { WIDGET_PUBLISH_DEBOUNCE_MS } from "./publisher"
@@ -35,7 +38,8 @@ import { readWidgetSnapshot } from "./read-snapshot"
 import type { WidgetSnapshotV1 } from "./snapshot"
 import { useWidgetSnapshotSync } from "./use-widget-snapshot-sync"
 
-// The widgets of an open app and the read without React, on the same real database.
+// The widgets of an open app, the read without React and the document of the watch, on
+// the same real database and from one table of cases.
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -328,6 +332,33 @@ const CASES: [
   ],
   ["an empty calendar", () => undefined, []],
 ]
+
+it.each(CASES)(
+  "gives to the watch the classes, names, colors, exams and tasks of the widgets, for %s",
+  async (_, prepare) => {
+    await prepare()
+    await turn()
+
+    const { events } = readWidgetSnapshot()
+    const document = buildWatchDocument(readWatchTimetable(NOW), {
+      revision: 1,
+    })
+
+    expectWatchDocument(document)
+    expect(
+      document.events.map(({ startsAt, endsAt, teachers: _t, ...event }) => ({
+        ...event,
+        startsAt: Date.parse(startsAt),
+        endsAt: Date.parse(endsAt),
+      })),
+    ).toEqual(
+      events.map(({ pendingTasksCount, kind: _k, path: _p, ...event }) => ({
+        ...event,
+        tasksLeft: pendingTasksCount,
+      })),
+    )
+  },
+)
 
 it.each(CASES)(
   "gives what an open app gives, for %s",

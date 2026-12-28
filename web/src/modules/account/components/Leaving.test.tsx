@@ -45,21 +45,20 @@ const tooMany = (waiting: number) => ({
 
 describe("a session that has ended", () => {
   it.each([
-    ["google", "avec Google : lea.m@example.fr"],
-    ["email", "avec une adresse e-mail : lea.m@example.fr"],
-    ["appleHidden", "avec Apple (adresse masquée)"],
-  ] as const)("says who was signed in with %s", async (method, text) => {
+    ["google", "Connecté avec Google", "Google, déconnecté"],
+    ["email", "Connecté par e-mail", "E-mail, déconnecté"],
+    ["appleHidden", "Connecté avec Apple", "Apple, déconnecté"],
+  ] as const)("says who was signed in with %s", async (method, now, then) => {
+    const address = IDENTITIES[method].address ?? "Adresse masquée"
     const { client } = open(
       { state: STATES.upToDate },
       { identity: IDENTITIES[method] },
     )
     const sheet = await openSheet()
-    expect(sheet).toHaveTextContent(`Vous êtes connecté ${text}`)
+    expect(sheet).toHaveTextContent(`${address}${now}`)
     client.show({ state: STATES.sessionEnded })
-    await waitFor(() =>
-      expect(sheet).toHaveTextContent(`Vous étiez connecté ${text}`),
-    )
-    expect(sheet).not.toHaveTextContent("Vous êtes connecté")
+    await waitFor(() => expect(sheet).toHaveTextContent(`${address}${then}`))
+    expect(sheet).not.toHaveTextContent(now)
   })
 })
 
@@ -70,7 +69,7 @@ const expectNews = (alert: HTMLElement) =>
 const askToSignOut = async () => {
   await openSheet()
   await press("Se déconnecter")
-  return dialog("Se déconnecter de ce navigateur ?")
+  return dialog("Se déconnecter ?")
 }
 
 describe("signing out", () => {
@@ -85,7 +84,7 @@ describe("signing out", () => {
     expect(await warning).toHaveTextContent(
       "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues.",
     )
-    await leaveWithEscape("Se déconnecter de ce navigateur ?")
+    await leaveWithEscape("Se déconnecter ?")
     expect(screen.getByRole("button", { name: "Se déconnecter" })).toHaveFocus()
   })
 
@@ -112,7 +111,7 @@ describe("signing out", () => {
 
     await press("Retirer quand même")
     expect(await gonePage("Vous êtes déconnecté.")).toHaveTextContent(
-      "Google reste peut-être connecté sur cet ordinateur",
+      "Pensez aussi à vous déconnecter de Google",
     )
     expect(end).toHaveBeenCalledOnce()
     expect(reload).not.toHaveBeenCalled()
@@ -166,7 +165,7 @@ describe("signing out", () => {
 
   it("asks at once when the student comes for that", async () => {
     const account = open({ state: STATES.upToDate }, { arrival: "signOut" })
-    await dialog("Se déconnecter de ce navigateur ?")
+    await dialog("Se déconnecter ?")
     expect(names(account)).toEqual(["prepareSignOut"])
     await press("Se déconnecter")
     await gonePage("Vous êtes déconnecté.")
@@ -183,7 +182,7 @@ describe("signing out", () => {
     expect(question.queryByRole("button", { name: "Réessayer" })).toBeNull()
     await press("Voir")
     expect(
-      await dialog("1 élément est trop long pour être synchronisé."),
+      await dialog("1 élément est trop long pour être synchronisé"),
     ).toHaveTextContent("Dentiste")
   })
 
@@ -298,7 +297,7 @@ describe("the calendar of before", () => {
         .map(({ textContent }) => textContent)
         .filter((name) => name),
       saysItReturns: sheet.textContent.includes(
-        "Le calendrier affichera ce que ce navigateur contenait avant votre connexion.",
+        "Votre calendrier d’avant la connexion reviendra.",
       ),
       hint: question
         .queryByRole("button", { name: /^Remettre/ })
@@ -317,7 +316,7 @@ describe("the calendar of before", () => {
       expect(buttons).toEqual(
         isLosing
           ? ["Réessayer", "Retirer quand même", "Annuler"]
-          : ["Annuler", "Se déconnecter"],
+          : ["Se déconnecter", "Annuler"],
       )
       expect(saysItReturns).toBe(true)
     },
@@ -344,7 +343,7 @@ describe("the calendar of before", () => {
       { hasBefore: false },
       false,
     )
-    expect(buttons).toEqual(["Annuler", "Se déconnecter"])
+    expect(buttons).toEqual(["Se déconnecter", "Annuler"])
     expect(saysItReturns).toBe(false)
   })
 
@@ -353,7 +352,7 @@ describe("the calendar of before", () => {
     await openSheet()
     account.leave({ because: "signedOut", hasBefore: true })
     expect(await gonePage("Vous êtes déconnecté.")).toHaveTextContent(
-      "Le calendrier affichera ce que ce navigateur contenait avant votre connexion.",
+      "Votre calendrier d’avant la connexion reviendra.",
     )
   })
 })
@@ -616,21 +615,21 @@ describe("the page of an account that has left", () => {
       "another tab signed out",
       { because: "signedOut" },
       "Vous êtes déconnecté.",
-      "Google reste peut-être connecté",
+      "Pensez aussi à vous déconnecter de Google",
       "Terminé",
     ],
     [
       "the session is over, with the box unticked",
       { because: "sessionOver" },
       "Vous êtes déconnecté.",
-      "Sans « Rester connecté », une session dure 12 heures au plus. Votre compte ne change pas.",
+      "Sans « Rester connecté », une session dure 12 heures au plus.",
       "Terminé",
     ],
     [
       "the account was deleted elsewhere",
       { because: "deleted" },
-      "Compte et synchronisation",
-      "Ce compte a été supprimé. Ses données ont été retirées de ce navigateur.",
+      "Compte supprimé",
+      "Vos données ont été retirées de ce navigateur.",
       "Terminé",
     ],
   ] as const)(
@@ -643,7 +642,7 @@ describe("the page of an account that has left", () => {
       const page = within(await gonePage(title))
       page.getByText(new RegExp(`^${text}`))
       expect(page.queryByRole("alert")).toBeNull()
-      expect(page.queryByText(/^Google/) !== null).toBe(
+      expect(page.queryByText(/de Google/) !== null).toBe(
         title === "Vous êtes déconnecté.",
       )
       expect(page.queryByText(/12 heures/) !== null).toBe(
@@ -669,7 +668,7 @@ describe("what a sign-out leaves", () => {
     )
     const question = within(await askToSignOut())
     expect(await question.findByRole("alert")).toHaveTextContent(
-      /^TimeCalendar est ouvert dans d’autres onglets\. Ils seront vidés aussi, et ce qu’ils n’ont pas encore envoyé sera perdu\.$/,
+      /^Vos autres onglets TimeCalendar seront vidés aussi\. Ce qu’ils n’ont pas encore envoyé sera perdu\.$/,
     )
   })
 
@@ -712,7 +711,7 @@ describe("what a sign-out leaves", () => {
     leave({ lost })
     expect(await gonePage("Vous êtes déconnecté.")).toHaveTextContent(text)
     leave({ because: "deleted", lost })
-    expect(await gonePage("Compte et synchronisation")).toHaveTextContent(text)
+    expect(await gonePage("Compte supprimé")).toHaveTextContent(text)
     leave({ because: "otherAccount", lost })
     expect(await gonePage("Un autre compte est connecté")).toHaveTextContent(
       text,
@@ -731,7 +730,7 @@ describe("what a sign-out leaves", () => {
     const text =
       "Des données sont peut-être encore dans ce navigateur. Réessayez."
     expect(within(page).getByRole("alert")).toHaveTextContent(text)
-    expect(page).toHaveTextContent("Google reste peut-être connecté")
+    expect(page).toHaveTextContent("Pensez aussi à vous déconnecter de Google")
     // Nothing loads this page again before the data is gone.
     expect(within(page).getAllByRole("button")).toHaveLength(1)
 
@@ -755,7 +754,7 @@ it("says when this browser has no room for the data that comes back", async () =
   )
   const page = await gonePage("La déconnexion n’est pas terminée")
   expect(within(page).getByRole("alert")).toHaveTextContent(
-    "Le stockage de ce navigateur est plein : les données d’avant n’ont pas encore été remises, mais elles sont gardées. Libérez de la place, puis réessayez.",
+    "Le stockage de ce navigateur est plein. Vos données d’avant sont gardées, mais pas encore remises. Libérez de la place, puis réessayez.",
   )
   await press("Réessayer")
   await gonePage("Vous êtes déconnecté.")
@@ -786,12 +785,12 @@ describe("signing out the other devices", () => {
     open({ state: STATES.upToDate }, { signOutOthers })
     await openSheet()
     await press("Déconnecter mes autres appareils")
-    await dialog("Déconnecter mes autres appareils")
+    await dialog("Déconnecter vos autres appareils ?")
     await press("Déconnecter mes autres appareils")
     await waitFor(() =>
       expect(
         screen.queryByRole("dialog", {
-          name: "Déconnecter mes autres appareils",
+          name: /^Déconnecter vos autres appareils/,
         }),
       ).toBeNull(),
     )
@@ -806,6 +805,7 @@ describe("signing out the other devices", () => {
 
   it("says that the other devices may still be signed in, and tries again", async () => {
     const name = "Déconnecter mes autres appareils"
+    const title = "Déconnecter vos autres appareils ?"
     const signOutOthers = vi
       .fn(() => Promise.resolve())
       .mockRejectedValueOnce(new Error("offline"))
@@ -813,7 +813,7 @@ describe("signing out the other devices", () => {
     open({ state: STATES.upToDate }, { signOutOthers })
     await openSheet()
     await press(name)
-    const question = await dialog(name)
+    const question = await dialog(title)
     await press(name)
     expect(await within(question).findByRole("alert")).toHaveTextContent(
       "Vos autres appareils sont peut-être encore connectés. Réessayez.",
@@ -822,12 +822,14 @@ describe("signing out the other devices", () => {
     expect(failed).not.toHaveBeenCalled()
 
     // Closed, it is read. The next time, the question starts again.
-    await leaveWithEscape(name)
+    await leaveWithEscape(title)
     await press(name)
-    expect(within(await dialog(name)).queryByRole("alert")).toBeNull()
+    expect(within(await dialog(title)).queryByRole("alert")).toBeNull()
     await press(name)
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name })).toBeNull(),
+      expect(
+        screen.queryByRole("dialog", { name: /^Déconnecter vos autres/ }),
+      ).toBeNull(),
     )
     expect(signOutOthers).toHaveBeenCalledTimes(2)
   })
@@ -913,9 +915,9 @@ describe("deleting the account", () => {
     const end = vi.spyOn(account.session, "end")
     await askToDelete()
     await press("Supprimer mon compte")
-    await screen.findByText(/^Compte supprimé\. Vos données ont été retirées/)
+    await screen.findByText(/^Vos données ont été retirées/)
     expect(screen.queryByText(/identifiant Apple/)).toBeNull()
-    await gonePage("Compte et synchronisation")
+    await gonePage("Compte supprimé")
     expect(end).toHaveBeenCalledOnce()
     expect(names(account)).toEqual(["accountDeleted"])
     await press("Terminé")
@@ -933,15 +935,15 @@ describe("deleting the account", () => {
     )
     await askToDelete()
     await press("Supprimer mon compte")
-    const page = within(await gonePage("Compte et synchronisation"))
+    const page = within(await gonePage("Compte supprimé"))
     await waitFor(() =>
       expect(page.getByRole("status")).toHaveTextContent(
-        "Compte supprimé. Des données sont peut-être encore dans ce navigateur. Réessayez.",
+        "Des données sont peut-être encore dans ce navigateur. Réessayez.",
       ),
     )
     expect(page.queryByRole("button", { name: "Terminé" })).toBeNull()
     await press("Réessayer")
-    await page.findByText(/^Compte supprimé\. Vos données ont été retirées/)
+    await page.findByText(/^Vos données ont été retirées/)
     await press("Terminé")
     expect(reload).toHaveBeenCalledOnce()
   })
@@ -982,7 +984,7 @@ describe("deleting the account", () => {
     ).toBeNull()
 
     answer.resolve({ apple: "skipped" })
-    await gonePage("Compte et synchronisation")
+    await gonePage("Compte supprimé")
   })
 
   it("passes by Apple, or tells how to finish without it", async () => {
@@ -1021,7 +1023,7 @@ describe("deleting the account", () => {
     await dialog("Supprimer votre compte ?")
     expect(deleteAccount).not.toHaveBeenCalled()
     await press("Supprimer mon compte")
-    await screen.findByText(/^Compte supprimé\./)
+    await screen.findByText("Compte supprimé")
     expect(screen.queryByText(/ouvrez Réglages/)).toBeNull()
   })
 })
@@ -1120,7 +1122,7 @@ describe("a deletion whose answer is lost", () => {
     })
     await dialog("Supprimer votre compte ?")
     await press("Supprimer mon compte")
-    await screen.findByText(/^Compte supprimé\. Vos données ont été retirées/)
+    await screen.findByText(/^Vos données ont été retirées/)
     expect(await screen.findByText(/ouvrez Réglages/)).toBeVisible()
     expect(end).toHaveBeenCalledOnce()
   })

@@ -40,7 +40,7 @@ const comesBack = {
   readRest: () => Promise.resolve({ ...NO_REST, comesBack: true }),
 }
 const BEFORE =
-  "Le calendrier qui était dans ce navigateur n’est pas supprimé. Vous le retrouverez après votre déconnexion. Cet ordinateur est à vous ? Pour ajouter ce calendrier à votre compte, déconnectez-vous, puis reconnectez-vous en cochant « Rester connecté »."
+  "Il revient après votre déconnexion. Pour l’ajouter à votre compte, reconnectez-vous en cochant « Rester connecté »."
 /** The width of the screen, which a phone changes when it is turned. */
 function watchWidth(width: number) {
   const listeners = new Set<() => void>()
@@ -74,17 +74,18 @@ const NOTHING_HERE = SHEETS.bothEmpty.onDevice
 
 describe("the calendar of this browser, with the box unticked", () => {
   const hint =
-    "Si vous ne cochez pas cette case, le calendrier de ce navigateur ne sera pas ajouté à votre compte. Vous le retrouverez après votre déconnexion."
+    "Cochez si c’est le vôtre, pour ajouter ce calendrier à votre compte"
 
-  it("is not added, as the box says while it is unticked", async () => {
+  it("is added by the box, which says so while it is unticked", async () => {
     const close = await openUnsentItems()
     open()
     const sheet = within(await openSheet())
     const box = sheet.getByRole("checkbox", { name: /^Rester connecté/ })
-    expect(box).toHaveAccessibleDescription(hint)
+    expect(box).toHaveAccessibleName(
+      `Rester connecté sur cet ordinateur ${hint}`,
+    )
     await userEvent.click(box)
     expect(sheet.queryByText(hint)).toBeNull()
-    expect(box).not.toHaveAccessibleDescription()
     await userEvent.click(box)
     expect(sheet.getByText(hint)).toBeVisible()
     await close()
@@ -172,7 +173,7 @@ describe("signing in", () => {
     open()
     const sheet = within(await openSheet())
     const links = sheet
-      .getAllByRole("link", { name: /^Continuer avec/ })
+      .getAllByRole("link", { name: /^Continuer/ })
       .map((link) => link.getAttribute("href"))
     expect(links).toEqual(["#google-leave", "#apple-leave", "#email-leave"])
 
@@ -254,10 +255,9 @@ const arriving = (
   )
 
 describe("the end of joining", () => {
-  const EMPTY =
-    "Votre compte est vide pour le moment. Ce que vous ajouterez ici y sera enregistré."
+  const EMPTY = "Ce que vous ajouterez ici sera enregistré dans votre compte."
   const UNSAVED =
-    "Les données de votre compte sont affichées sur cette page. Elles ne sont pas gardées sur cet ordinateur."
+    "Les données de votre compte ne sont pas gardées sur cet ordinateur."
   const { inAccount } = SHEETS.full
 
   it.each([
@@ -290,13 +290,11 @@ describe("the end of joining", () => {
 describe("joining", () => {
   it("adds the data, then shows what was not kept", async () => {
     const account = arriving({ step: "ask", sheet: SHEETS.full })
-    const question = await dialog(
-      "Ajouter les données de ce navigateur à votre compte ?",
-    )
+    const question = await dialog("Ajouter les données de ce navigateur ?")
     expect(question).toHaveTextContent(
-      "Dans ce navigateur : L3 Info 4 événements personnels, 7 tâches",
+      "Ce navigateurL3 Info 4 événements personnels, 7 tâches",
     )
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     // The button is gone with the question: the result is read out instead.
     const result = await screen.findByRole("status")
     expect(result).toHaveFocus()
@@ -321,7 +319,7 @@ describe("joining", () => {
 
   it("gives the focus to the calendar once the student has read the end", async () => {
     arriving({ step: "ask", sheet: SHEETS.full }, [])
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     await press("Terminé")
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(screen.getByRole("main")).toHaveFocus())
@@ -340,7 +338,7 @@ describe("joining", () => {
       }),
     ).toBeVisible()
     expect(sheet).toHaveTextContent(
-      "Elles sont toujours ici. Reprenez la synchronisation pour les remettre dans votre compte.",
+      "Elles sont toujours ici. Reprenez la synchronisation pour les y remettre.",
     )
     expect(
       within(sheet).queryByRole("button", { name: "Utiliser ce compte" }),
@@ -350,7 +348,7 @@ describe("joining", () => {
     expect(await dialog(/^Ajouter les données/)).toHaveTextContent(
       "L3 Info, Anglais B2",
     )
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     await screen.findByText(/^Vos calendriers et vos modifications/)
     expect(names(account)).toEqual(["beginJoin", "answerJoin"])
   })
@@ -361,7 +359,7 @@ describe("joining", () => {
       { ...subject!, field: "note", onDevice: "yes", inAccount: "no" },
       { ...subject!, field: "exam", onDevice: "yes", inAccount: "no" },
     ])
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     await press("Comparer")
     const values = await dialog("Comparer")
     expect(within(values).getByText("yes")).toBeVisible()
@@ -410,7 +408,7 @@ describe("joining", () => {
     ],
   ])("names no colour when it is %s that differs", async (_, all, text) => {
     arriving({ step: "ask", sheet: SHEETS.full }, all)
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     const result = await screen.findByRole("status")
     expect(result).toHaveTextContent(
       `${text} Les valeurs de votre compte ont été gardées.`,
@@ -420,7 +418,7 @@ describe("joining", () => {
 
   it("names a date whose event is not there", async () => {
     arriving({ step: "ask", sheet: SHEETS.full }, [{ ...HIDDEN, name: null }])
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     await press("Comparer")
     expect(await dialog("Comparer")).toHaveTextContent(
       "Date d’un événement Date supprimée",
@@ -483,7 +481,7 @@ describe("joining", () => {
       date,
     }
     arriving({ step: "ask", sheet: SHEETS.full }, [mark])
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     await press("Comparer")
     const sheet = within(await dialog("Comparer"))
     expect(sheet.getByRole("listitem").textContent).toBe(`Basket ${line}`)
@@ -494,7 +492,7 @@ describe("joining", () => {
     // Another part has the rule that differs.
     const rule = { ...RULE, record: "other" }
     arriving({ step: "ask", sheet: SHEETS.full }, [rule, PART])
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     await press("Comparer")
     const lines = within(await dialog("Comparer")).getAllByRole("listitem")
     expect(lines.map(({ textContent }) => textContent)).toEqual([
@@ -527,7 +525,7 @@ describe("joining", () => {
     const both = { onDevice: rule, inAccount: { ...rule, ...change } }
     const all = [{ ...RULE, ...both }, ...more]
     arriving({ step: "ask", sheet: SHEETS.full }, all)
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     await press("Comparer")
     const sheet = within(await dialog("Comparer"))
     expect(sheet.getByRole("listitem")).toHaveTextContent(text)
@@ -537,7 +535,7 @@ describe("joining", () => {
     const other = { ...PART, field: "ofALaterVersion" }
     const another = { ...PART, field: "ofALaterVersionToo" }
     arriving({ step: "ask", sheet: SHEETS.full }, [other, another])
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     await press("Comparer")
     const values = await dialog("Comparer")
     expect(within(values).getByRole("listitem")).toHaveTextContent(
@@ -550,7 +548,7 @@ describe("joining", () => {
     const inAccount = { ...examples.rule, unit: "month" }
     const rule = { ...RULE, onDevice, inAccount }
     arriving({ step: "ask", sheet: SHEETS.full }, [rule])
-    await press("Ajouter")
+    await press("Ajouter à mon compte")
     await press("Comparer")
     const values = await dialog("Comparer")
     expect(within(values).getByRole("listitem")).toHaveTextContent(
@@ -593,7 +591,7 @@ describe("joining", () => {
     const onDevice = { ...SHEETS.bothEmpty.onDevice, ...only }
     arriving({ step: "ask", sheet: { ...SHEETS.full, onDevice } })
     expect(await dialog(/^Ajouter les données/)).toHaveTextContent(
-      `Dans ce navigateur : ${text}`,
+      `Ce navigateur${text}`,
     )
   })
 
@@ -612,7 +610,7 @@ describe("joining", () => {
     expect(
       await screen.findByRole("button", { name: "Ne pas ajouter" }),
     ).toHaveAccessibleDescription(
-      "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées.",
+      "Gardées 30 jours dans ce navigateur, puis effacées.",
     )
     await press("Ne pas ajouter")
     await screen.findByText(/^Vos calendriers et vos modifications sont/)
@@ -624,7 +622,7 @@ describe("joining", () => {
     async (how) => {
       const account = arriving({ step: "ask", sheet: SHEETS.full })
       await dialog(/^Ajouter les données/)
-      if (how === "button") await press("Annuler")
+      if (how === "button") await press("sheet.close")
       else await userEvent.keyboard("{Escape}")
       await gonePage("Vous êtes déconnecté.")
       expect(names(account)).toEqual(["beginJoin", "cancelJoin"])
@@ -642,22 +640,24 @@ describe("joining", () => {
     await openSheet()
     await press("Reprendre la synchronisation")
     account.client.show({ state: STATES.joining })
-    expect(
-      await screen.findByRole("button", { name: "Annuler" }),
-    ).toHaveAccessibleDescription("Rien ne change.")
     // They know that they had an account: our server lost it.
     const question = await dialog(/^Ajouter les données/)
-    expect(question).toHaveTextContent(
-      "Votre compte n’a plus vos données. Ajoutez-les pour les y remettre.",
-    )
-    expect(question).not.toHaveTextContent("Vous en aviez déjà un")
+    expect(question).toHaveTextContent("Votre compteN’a plus vos données")
+    expect(question).not.toHaveTextContent("Vide pour l’instant")
+    // Another account could not have it either.
+    expect(
+      within(question).queryByRole("button", { name: "Changer" }),
+    ).toBeNull()
   })
 
   it.each([
-    ["offline", "Hors ligne. Rien n’a changé. Réessayez une fois en ligne."],
-    ["noSpace", "Le stockage de ce navigateur est plein. Rien n’a changé."],
-    ["unavailable", "La connexion est indisponible pour le moment."],
-    ["newAccountsPaused", "La création de comptes est en pause."],
+    [
+      "offline",
+      "Vous êtes hors ligneRien n’a changé. Réessayez une fois en ligne.",
+    ],
+    ["noSpace", "Le stockage de ce navigateur est pleinRien n’a changé."],
+    ["unavailable", "La connexion est indisponible"],
+    ["newAccountsPaused", "La création de comptes est en pause"],
   ] as const)(
     "says what happened when it fails with %s, and tries again",
     async (reason, text) => {
@@ -680,7 +680,7 @@ describe("joining", () => {
       { arrival: "signedIn", isFull: () => false },
     )
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "La connexion n’a pas abouti.",
+      "La connexion n’a pas abouti",
     )
   })
 
@@ -727,13 +727,15 @@ describe("trying another sign-in", () => {
     page: Parameters<typeof open>[2] = {},
   ) => open({ state: STATES.joining, joinStep }, { arrival: "signedIn" }, page)
 
+  const question = { step: "ask", sheet: SHEETS.full } as const
   it.each([
-    ["an empty account", empty],
-    ["new accounts paused", paused],
-  ])("signs out, then loads the choice, from %s", async (_, joinStep) => {
+    ["an empty account", empty, "Essayer une autre connexion"],
+    ["new accounts paused", paused, "Essayer une autre connexion"],
+    ["the question", question, "Changer"],
+  ])("signs out, then loads the choice, from %s", async (_, joinStep, name) => {
     const account = arrive(joinStep)
     const end = vi.spyOn(account.session, "end")
-    await press("Essayer une autre connexion")
+    await press(name)
     await waitFor(() => expect(reload.mock.calls).toEqual([[CHOICE]]))
     // The sign-out was over by then.
     expect(account.session.left.get()).toMatchObject({ isCleaned: true })
@@ -786,9 +788,7 @@ describe("trying another sign-in", () => {
   it("opens the sheet on the ways to sign in", async () => {
     const account = open({}, { arrival: "choose" })
     const sheet = within(await dialog("Compte et synchronisation"))
-    expect(
-      sheet.getAllByRole("link", { name: /^Continuer avec/ }),
-    ).toHaveLength(3)
+    expect(sheet.getAllByRole("link", { name: /^Continuer/ })).toHaveLength(3)
     expect(sheet.queryByRole("alert")).toBeNull()
     expect(names(account)).toEqual([])
   })
@@ -820,7 +820,7 @@ describe("an older copy set aside in this browser", () => {
     expect(
       await screen.findByRole("button", { name: "Ne pas ajouter" }),
     ).toHaveAccessibleDescription(
-      "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées. Elles y remplacent vos données d’avant le 12 mars, qui seront effacées tout de suite.",
+      "Gardées 30 jours dans ce navigateur, puis effacées. Elles y remplacent vos données d’avant le 12 mars, qui seront effacées tout de suite.",
     )
   })
 
@@ -829,7 +829,7 @@ describe("an older copy set aside in this browser", () => {
   const onlyValues = { ...both, added: NOTHING_HERE }
   const ERASED = "Les valeurs différentes de ce navigateur sont effacées."
   const REPLACES =
-    "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées. Elles y remplacent vos données d’avant le 12 mars, qui seront effacées tout de suite."
+    "Gardées 30 jours dans ce navigateur, puis effacées. Elles y remplacent vos données d’avant le 12 mars, qui seront effacées tout de suite."
   const TITLE = "Votre compte a d’autres valeurs"
   const button = (name: string) => screen.getByRole("button", { name })
 
@@ -839,7 +839,7 @@ describe("an older copy set aside in this browser", () => {
     expect(question).toHaveTextContent(
       "2 matières ont un nom, une couleur ou une note différents ici. Votre compte garde les siens.",
     )
-    expect(button("Ajouter")).toHaveAccessibleDescription(ERASED)
+    expect(button("Ajouter à mon compte")).toHaveAccessibleDescription(ERASED)
     expect(button("Ne pas ajouter")).toHaveAccessibleDescription(REPLACES)
     expect(question).not.toHaveTextContent("Rien n’est supprimé.")
   })
@@ -849,7 +849,6 @@ describe("an older copy set aside in this browser", () => {
     const question = await dialog(TITLE)
     expect(button("Continuer")).toHaveAccessibleDescription(ERASED)
     expect(button("Mettre de côté")).toHaveAccessibleDescription(REPLACES)
-    expect(button("Annuler")).toBeVisible()
     expect(question).not.toHaveTextContent(/ajouter/i)
   })
 
@@ -915,9 +914,9 @@ describe("an older copy set aside in this browser", () => {
     expect(account.client.calls.at(-1)).toEqual(["answerJoin", choice])
   })
 
-  it("changes nothing with [Cancel]", async () => {
+  it("changes nothing when the sheet is closed", async () => {
     const account = arriving({ step: "ask", sheet: onlyValues })
-    await press("Annuler")
+    await press("sheet.close")
     await gonePage("Vous êtes déconnecté.")
     expect(names(account)).toEqual(["beginJoin", "cancelJoin"])
   })
@@ -948,7 +947,7 @@ describe("an older copy set aside in this browser", () => {
     account.client.show({ state: { ...STATES.joining, ...unsaved } })
     const question = await dialog(TITLE)
     expect(button("Ne pas ajouter")).toHaveAccessibleDescription(
-      "Rien n’est gardé dans ce navigateur : ces données seront effacées.",
+      "Ces données seront effacées.",
     )
     expect(question).not.toHaveTextContent(/de côté/)
   })

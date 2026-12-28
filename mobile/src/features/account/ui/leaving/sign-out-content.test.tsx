@@ -427,7 +427,7 @@ describe("closed while the changes are sent", () => {
     expectNothingDone(client)
 
     const second = await open()
-    await press("sign-out-cancel")
+    await press("toolbar-button-xmark")
     await press(REMOVE)
     expectNothingDone(second.client)
   })
@@ -522,16 +522,15 @@ it("offers no way out once the removal has started", async () => {
   await open()
   await press(REMOVE)
   expect(screen.getByTestId("sign-out-leaving")).toBeOnTheScreen()
-  expect(screen.queryByTestId("sign-out-cancel")).toBeNull()
   expect(screen.getByTestId("toolbar-button-xmark")).toBeDisabled()
   expect(stackToolbarMock.screenOptions.gestureEnabled).toBe(false)
   expect(pressBack()).toBe(true)
   expect(router.dismiss).not.toHaveBeenCalled()
 })
 
-it("cancels with the button and changes nothing", async () => {
+it("cancels with the cross and changes nothing", async () => {
   const { client } = await open()
-  await press("sign-out-cancel")
+  await press("toolbar-button-xmark")
   expect(client.calls).toEqual([])
   expect(router.dismiss).toHaveBeenCalledTimes(1)
 })
@@ -577,8 +576,7 @@ describe.each(["ios", "android"] as const)(
       })
       const colors = Colors[scheme]
       /** Android keeps the color that the button had. */
-      const red = (android: "actionText" | "destructive") =>
-        os === "ios" ? colors.destructiveAction : colors[android]
+      const red = os === "ios" ? colors.destructiveAction : colors.actionText
 
       it("paints what removes or replaces the data of the phone", async () => {
         await open({
@@ -588,12 +586,11 @@ describe.each(["ios", "android"] as const)(
           },
           notInAccount: NOT_IN_ACCOUNT,
         })
-        expect(colorOf(REMOVE)).toBe(red("actionText"))
-        expect(colorOf("sign-out-put-back")).toBe(red("actionText"))
+        expect(colorOf(REMOVE)).toBe(red)
+        expect(colorOf("sign-out-put-back")).toBe(red)
         expect(colorOf(KEEP)).toBe(colors.onPrimary)
-        expect(colorOf("sign-out-cancel")).toBe(colors.actionText)
         await press(REMOVE)
-        expect(colorOf("sign-out-go-on")).toBe(red("destructive"))
+        expect(colorOf("sign-out-go-on")).toBe(colors.destructive)
       })
     })
   },

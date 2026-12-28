@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@timecalendar/design/components"
 import { useDeleteAccount } from "../business/useDeleteAccount"
@@ -18,6 +19,7 @@ export function DeleteAccountSheet({ open, onClose }: DeleteAccountSheetProps) {
       onClose={onClose}
       dismissDisabled={deletion.isRunning}
       title={t("delete.title")}
+      symbol={{ icon: <DeleteOutlineRounded />, tone: "danger" }}
       width={420}
     >
       <DeleteAccountQuestion deletion={deletion} onClose={onClose} />

@@ -1,8 +1,8 @@
 import type { PageProps } from "../KcContext"
 import { ButtonLink } from "../components/ButtonLink"
 import { PageLayout } from "../components/PageLayout"
-import { PageText } from "../components/PageText"
 import { PostForm } from "../components/PostForm"
+import { providerSymbol } from "../components/ProviderSymbol"
 import { SubmitButton } from "../components/SubmitButton"
 import { plainText } from "../lib/texts"
 
@@ -16,8 +16,12 @@ export const ReplaceProviderPage = ({
   const title = msgStr("tcReplaceProviderTitle", idpDisplayName)
 
   return (
-    <PageLayout i18n={i18n} title={title}>
-      {message && <PageText>{plainText(message.summary)}</PageText>}
+    <PageLayout
+      i18n={i18n}
+      symbol={providerSymbol(idpDisplayName)}
+      title={title}
+      text={message && plainText(message.summary)}
+    >
       <PostForm action={url.loginAction}>
         <SubmitButton name="submitAction" value="confirmOverride">
           {msgStr("tcReplace")}

@@ -1,15 +1,14 @@
 import type { JoinResult } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { StyleSheet } from "react-native"
 
 import { StatusView, ThemedText } from "@/design"
 import { Choice } from "@/features/account/ui/shared/choice"
-import { Spacing } from "@/theme"
+import { Choices, StepPage } from "@/features/account/ui/shared/step-page"
 
 import { CompareLine } from "./compare-line"
 import { getContentsText } from "./contents-text"
 import { getDifferencesText } from "./differences-text"
-import { JoiningPage } from "./joining-page"
 
 const ID = "joining-end"
 
@@ -32,20 +31,30 @@ export function JoiningEnd({
 }) {
   const { t } = useTranslation()
   return (
-    <JoiningPage title={t("account.joining.done")} testID={ID}>
-      {classes === "loading" ? (
-        <StatusView
-          kind="loading"
-          presentation="inline"
-          title={t("account.joining.onItsWay")}
-          testID={`${ID}-loading`}
-        />
-      ) : null}
-      {classes === "ready" ? (
-        <ThemedText testID={`${ID}-contents`}>
-          {getContentsText(contents, t)}
-        </ThemedText>
-      ) : null}
+    <StepPage
+      icon={{ ios: "checkmark", android: "check" }}
+      tone="positive"
+      title={t("account.joining.done")}
+      hero={
+        classes === "loading" ? (
+          <StatusView
+            kind="loading"
+            presentation="inline"
+            title={t("account.joining.onItsWay")}
+            testID={`${ID}-loading`}
+          />
+        ) : classes === "ready" ? (
+          <ThemedText
+            tone="secondary"
+            style={styles.centered}
+            testID={`${ID}-contents`}
+          >
+            {getContentsText(contents, t)}
+          </ThemedText>
+        ) : null
+      }
+      testID={ID}
+    >
       {differences.length > 0 ? (
         <CompareLine
           text={getDifferencesText(differences, t)}
@@ -53,10 +62,7 @@ export function JoiningEnd({
           testID={ID}
         />
       ) : null}
-      <ThemedText tone="secondary">
-        {t("account.joining.eachDevice")}
-      </ThemedText>
-      <View style={styles.choices}>
+      <Choices>
         <Choice
           variant="filled"
           label={t("account.joining.finish")}
@@ -64,14 +70,15 @@ export function JoiningEnd({
           testID={`${ID}-done`}
         />
         <Choice
-          variant="outlined"
+          variant="text"
           label={t("account.joining.setUpNotifications")}
+          consequence={t("account.joining.eachDevice")}
           onPress={onSetUpNotifications}
           testID={`${ID}-notifications`}
         />
-      </View>
-    </JoiningPage>
+      </Choices>
+    </StepPage>
   )
 }
 
-const styles = StyleSheet.create({ choices: { gap: Spacing.three } })
+const styles = StyleSheet.create({ centered: { textAlign: "center" } })

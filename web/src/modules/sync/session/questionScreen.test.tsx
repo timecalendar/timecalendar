@@ -65,9 +65,9 @@ it.each([
         left: { get: () => getState().left, subscribe, clean: cleanLeft },
       },
     )
-    expect(
-      await gonePage("Ce navigateur garde déjà un autre compte"),
-    ).toHaveTextContent(ADDRESS)
+    expect(await gonePage("Un autre compte est déjà ici")).toHaveTextContent(
+      ADDRESS,
+    )
 
     signInBrowser("A")
     act(() => void notice())

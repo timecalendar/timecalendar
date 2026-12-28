@@ -89,6 +89,7 @@ function useZoomCallbackBridge(latest: ZoomCallbacks) {
 export function useOwnedCalendarZoom({
   initialPixelsPerHour,
   initialRawOffset,
+  tabBarCover = 0,
   onZoomSettled,
   onViewportGeometryChange,
   onInteractionInterrupted,
@@ -96,6 +97,8 @@ export function useOwnedCalendarZoom({
 }: {
   initialPixelsPerHour: number
   initialRawOffset: number
+  /** Android: how much of the viewport's bottom the floating tab bar covers. */
+  tabBarCover?: number | undefined
   onZoomSettled: (settlement: CalendarZoomSettlement) => void
   onViewportGeometryChange: (geometry: ViewportGeometryChange) => void
   onInteractionInterrupted: () => void
@@ -114,7 +117,8 @@ export function useOwnedCalendarZoom({
   // SafeAreaView removes landscape cutout insets after rotating to portrait.
   const shellWidth = useSharedValue(0)
   const topInset = useSharedValue(0)
-  const bottomInset = useSharedValue(0)
+  // iOS reads it off the scroll view, which insets itself for its tab bar.
+  const bottomInset = useSharedValue(tabBarCover)
   const focalY = useSharedValue(0)
   const pinchBaselineScale = useSharedValue(
     resolvePixelsPerHour(initialPixelsPerHour),
@@ -537,6 +541,28 @@ export function useOwnedCalendarZoom({
     shellWidth,
     topInset,
     verticalCallbacksBlocked,
+    viewportHeight,
+    viewportWidth,
+  ])
+
+  // The system bar under the tab bar changed height, and no layout says so.
+  const knownTabBarCover = useRef(tabBarCover)
+  useEffect(() => {
+    if (knownTabBarCover.current === tabBarCover) return
+    knownTabBarCover.current = tabBarCover
+    bottomInset.set(tabBarCover)
+    if (viewportHeight.get() <= 0) return
+    bridge.viewportGeometryChange({
+      width: viewportWidth.get(),
+      height: viewportHeight.get(),
+      topInset: topInset.get(),
+      bottomInset: tabBarCover,
+    })
+  }, [
+    bottomInset,
+    bridge,
+    tabBarCover,
+    topInset,
     viewportHeight,
     viewportWidth,
   ])

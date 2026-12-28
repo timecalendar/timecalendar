@@ -35,14 +35,23 @@ public struct WatchWords: Equatable, Sendable {
   /// "14:00", or "2:00 PM"
   public func hour(_ instant: Date) -> String { hour(instant, saysHalf: true) }
 
-  private func hour(_ instant: Date, saysHalf: Bool) -> String {
-    let localSeconds =
-      instant.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: instant))
-    let minutes = Int((localSeconds / 60).rounded(.down).truncatingRemainder(dividingBy: 24 * 60))
+  func hour(_ instant: Date, saysHalf: Bool) -> String {
+    let minutes = minuteOfDay(instant)
     let (hour, minute) = (minutes / 60, twoDigits(minutes % 60))
     guard uses12HourClock else { return "\(twoDigits(hour)):\(minute)" }
     let half = saysHalf ? (hour < 12 ? " AM" : " PM") : ""
     return "\(hour % 12 == 0 ? 12 : hour % 12):\(minute)\(half)"
+  }
+
+  /// From 7:00 to 18:59, each hour of the 12-hour clock comes once: "9:00" is in the morning.
+  func isClearWithoutHalf(_ instant: Date) -> Bool {
+    (7 * 60..<19 * 60).contains(minuteOfDay(instant))
+  }
+
+  private func minuteOfDay(_ instant: Date) -> Int {
+    let localSeconds =
+      instant.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: instant))
+    return Int((localSeconds / 60).rounded(.down).truncatingRemainder(dividingBy: 24 * 60))
   }
 
   /// "08:00 – 10:00"
@@ -58,9 +67,11 @@ public struct WatchWords: Equatable, Sendable {
   /// "Fin 10:00", where the sentence has no place. The class is in progress, so it does not say
   /// AM or PM. VoiceOver says the sentence.
   public func shortUntil(_ instant: Date) -> String {
-    let hour = hour(instant, saysHalf: false)
-    return say("Fin \(hour)", "Ends \(hour)")
+    "\(end) \(hour(instant, saysHalf: false))"
   }
+
+  /// Before the hour of the end: "Fin 10:00"
+  public var end: String { say("Fin", "Ends") }
 
   /// The length of a free period: "2 h de libre", "1 h 45 de libre", "1 h 45 min free"
   public func free(from: Date, to: Date) -> String {
@@ -179,6 +190,14 @@ public struct WatchWords: Equatable, Sendable {
     }
   }
 
+  /// The same for the small shapes.
+  public func shortEnding(_ ending: Ending) -> String {
+    switch ending {
+    case .noClass: say("Aucun cours", "No classes")
+    case .openPhone: say("Ouvrez l’iPhone", "Open iPhone")
+    }
+  }
+
   /// At the end of a list that has classes.
   public func nothingElse(through day: Day) -> String {
     say("Rien d’autre jusqu’au \(unbroken(day))", "Nothing else through \(unbroken(day))")
@@ -217,6 +236,7 @@ public struct WatchWords: Equatable, Sendable {
   }
 
   public var locked: String { say("Montre verrouillée", "Watch locked") }
+  var shortLocked: String { say("Verrouillée", "Locked") }
 
   /// The stored file gave an error. The app also tries again on its own.
   public var openAgain: String { say("Rouvrez TimeCalendar", "Open TimeCalendar again") }
@@ -227,4 +247,15 @@ public struct WatchWords: Equatable, Sendable {
 
   /// The same in a few words, above the next class.
   public var updateNeeded: String { say("App à mettre à jour", "Update the app") }
+
+  /// When the face cannot say what is next, and the watch app can.
+  public var openApp: String { say("Ouvrez TimeCalendar", "Open TimeCalendar") }
+
+  // MARK: The gallery of widgets
+
+  public var nextClass: String { say("Prochain cours", "Next class") }
+
+  public var aboutNextClass: String {
+    say("Le prochain cours, sa salle et son heure.", "Your next class, its room and its time.")
+  }
 }

@@ -7,6 +7,7 @@ import { PageNotice } from "../components/PageNotice"
 import { PageText } from "../components/PageText"
 import { PostForm } from "../components/PostForm"
 import { ProviderButtons } from "../components/ProviderButtons"
+import { QuietLine } from "../components/QuietLine"
 import { ServerMessage } from "../components/ServerMessage"
 import { SubmitButton } from "../components/SubmitButton"
 import { recall, remember } from "../lib/tabMemory"
@@ -55,18 +56,23 @@ export const RegisterPage = ({
           errorId={taken ? "address-taken" : undefined}
           autoFocus={Boolean(error)}
         />
-        <PageText muted>
-          <Link
-            href={msgStr("tcPrivacyPolicyUrl")}
-            target="_blank"
-            rel="noopener"
-          >
-            {msgStr("tcPrivacyPolicy")}
-          </Link>
-        </PageText>
         <SubmitButton>{msgStr("tcSendLink")}</SubmitButton>
       </PostForm>
-      <PageLink href={url.loginUrl}>{msgStr("tcHaveAccount")}</PageLink>
+      <QuietLine>
+        <PageText>{msgStr("tcHaveAccount")}</PageText>
+        <PageLink href={url.loginUrl}>{msgStr("tcSignIn")}</PageLink>
+      </QuietLine>
+      <PageText>
+        <Link
+          href={msgStr("tcPrivacyPolicyUrl")}
+          target="_blank"
+          rel="noopener"
+          variant="body2"
+          color="inherit"
+        >
+          {msgStr("tcPrivacyPolicy")}
+        </Link>
+      </PageText>
     </PageLayout>
   )
 }

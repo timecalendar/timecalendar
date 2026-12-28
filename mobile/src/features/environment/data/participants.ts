@@ -1,5 +1,6 @@
 import { resetPendingServerCalendarDeletesState } from "@/features/calendar-sources/data"
 import { cancelAllClassReminders } from "@/features/class-reminders/data"
+import { clearWatch } from "@/features/watch/data"
 import { clearWidgetSnapshot } from "@/features/widgets/data"
 import { recordUnknownError } from "@/firebase"
 
@@ -23,6 +24,8 @@ export { resetNotificationRuntimeState } from "@/features/notifications/data"
  * republish and reconcile from the new, empty schedule after the reload).
  */
 export async function resetDeviceScheduleSurfaces(): Promise<void> {
+  // It does not wait: the watch can be far.
+  clearWatch()
   const results = await Promise.allSettled([
     clearWidgetSnapshot(),
     cancelAllClassReminders(),

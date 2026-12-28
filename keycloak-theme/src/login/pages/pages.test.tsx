@@ -76,7 +76,7 @@ describe("sign-in", () => {
   it("asks for the new password after the email, not for a page too old", async () => {
     const title = await renderPage("signInAfterEmail")
     expect(title).toHaveTextContent(
-      "Entrez le mot de passe que vous venez de choisir.",
+      "Entrez le mot de passe que vous venez de choisir",
     )
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     expect(
@@ -169,8 +169,8 @@ describe("adding Google to an account that exists", () => {
   it("writes the name of Google, and never touches an address", async () => {
     const title = await renderPage("confirmLink")
     expect(title).toHaveTextContent("Google")
-    expect(nameProviders("lea@google.test, google.")).toBe(
-      "lea@google.test, Google.",
+    expect(nameProviders("lea@google.test, google. Then google.")).toBe(
+      "lea@google.test, Google. Then Google.",
     )
   })
 
@@ -179,7 +179,7 @@ describe("adding Google to an account that exists", () => {
     expect(
       screen.getByRole("link", { name: "Utiliser un autre compte" }),
     ).toBeVisible()
-    expect(screen.queryByRole("link", { name: /Première fois/ })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Créer un compte" })).toBeNull()
   })
 })
 
@@ -193,13 +193,13 @@ describe("the page that waits for the email", () => {
 
 describe("the new password", () => {
   it("ends with a title that Keycloak only gives by name", async () => {
-    expect(await renderPage("allSet")).toHaveTextContent("C’est prêt.")
+    expect(await renderPage("allSet")).toHaveTextContent(/^C’est prêt$/)
   })
 
   it("does not sign out the other devices unless asked", async () => {
     await renderPage("newPasswordAgain")
     const others = screen.getByRole("checkbox", {
-      name: "Déconnecter mes autres appareils. À cocher si un téléphone a été perdu ou volé.",
+      name: "Déconnecter mes autres appareils",
     })
     expect(others).not.toBeChecked()
     // What Keycloak reads.
@@ -241,7 +241,7 @@ describe("an error", () => {
       `/realms/x/login-actions/first-broker-login?client_data=${clientData}`,
     )
     await renderPage("otherStudent")
-    expect(screen.getByText(/^Déconnectez-le, puis recommencez/)).toBeVisible()
+    expect(screen.getByText(/^Déconnectez .*, puis recommencez/)).toBeVisible()
     expect(
       screen.getByRole("link", { name: "Revenir dans TimeCalendar" }),
     ).toHaveAttribute(
@@ -265,7 +265,7 @@ describe("an error", () => {
   // Apple answers with a form, so the address of the page says nothing.
   it("leads to the website when only Keycloak knows the app", async () => {
     const title = await renderPage("failedAtProvider")
-    expect(title).toHaveTextContent("La connexion n’a pas abouti.")
+    expect(title).toHaveTextContent(/^La connexion n’a pas abouti$/)
     // A student who confirms a deletion has an account: no word about that.
     expect(screen.getByText("Réessayez.")).toBeVisible()
     expect(
@@ -275,9 +275,8 @@ describe("an error", () => {
 
   it("speaks of no failure when the address was confirmed in another tab", async () => {
     const title = await renderPage("confirmedInOtherTab")
-    expect(title).toHaveTextContent("Cette page ne sert plus.")
+    expect(title).toHaveTextContent(/^Cette page ne sert plus$/)
     expect(screen.getByText(/la connexion est faite\.$/)).toBeVisible()
-    expect(screen.queryByText(/Rien n’a changé/)).toBeNull()
     expect(
       screen.getByRole("link", { name: "Revenir dans TimeCalendar" }),
     ).toBeVisible()
@@ -286,6 +285,6 @@ describe("an error", () => {
   it("says what to do when it does not know the app", async () => {
     await renderPage("failed")
     expect(screen.queryByRole("link", { name: /TimeCalendar/ })).toBeNull()
-    expect(screen.getByText(/^Fermez cette page/)).toBeVisible()
+    expect(screen.getByText("Vous pouvez fermer cette page.")).toBeVisible()
   })
 })

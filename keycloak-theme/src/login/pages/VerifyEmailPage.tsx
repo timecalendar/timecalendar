@@ -22,10 +22,11 @@ export const VerifyEmailPage = ({
       i18n={i18n}
       address={address}
       body={msgStr(hasPassword ? "tcWaitConfirm" : "tcWaitChoose")}
-    >
-      <PageLink href={url.loginRestartFlowUrl}>
-        {msgStr("tcChangeAddress")}
-      </PageLink>
-    </WaitForEmail>
+      link={
+        <PageLink href={url.loginRestartFlowUrl}>
+          {msgStr("tcChangeAddress")}
+        </PageLink>
+      }
+    />
   )
 }

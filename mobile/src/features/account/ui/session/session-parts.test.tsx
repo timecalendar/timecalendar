@@ -19,6 +19,7 @@ import { signedOutPart } from "@/features/account/ui/parts/signed-out"
 import { isLegacyMigrationPending } from "@/features/legacy-migration"
 import en from "@/i18n/locales/en.json"
 import fr from "@/i18n/locales/fr.json"
+import { readTexts } from "@/test-support/read-texts"
 
 jest.mock("expo-web-browser", () => ({
   openBrowserAsync: jest.fn(() => Promise.resolve({ type: "cancel" })),
@@ -159,10 +160,16 @@ describe("signed out", () => {
 
 describe("signed in", () => {
   const identities: [string, SignInIdentity][] = [
-    ["with Apple: lea.m@example.fr", IDENTITIES.apple],
-    ["with Apple (hidden address)", IDENTITIES.appleHidden],
-    ["with Google: lea.m@example.fr", IDENTITIES.google],
-    ["with an email address: lea.m@example.fr", IDENTITIES.email],
+    ["lea.m@example.fr, Signed in with Apple, What is saved", IDENTITIES.apple],
+    [
+      "Signed in with Apple, Hidden address, What is saved",
+      IDENTITIES.appleHidden,
+    ],
+    [
+      "lea.m@example.fr, Signed in with Google, What is saved",
+      IDENTITIES.google,
+    ],
+    ["lea.m@example.fr, Signed in with email, What is saved", IDENTITIES.email],
   ]
   it.each(identities)("says %p", async (text, identity) => {
     const client = createStandInClient()
@@ -171,6 +178,6 @@ describe("signed in", () => {
         <identityPart.Component state={STATES.upToDate} />
       </AccountProvider>,
     )
-    expect(view.getByText(`You are signed in ${text}`)).toBeOnTheScreen()
+    expect(readTexts(view.container).join(", ")).toBe(text)
   })
 })

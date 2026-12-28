@@ -1,25 +1,12 @@
-import { useTranslation } from "react-i18next"
+import type { SyncState } from "@timecalendar/client-core/sync"
 
-import { ListRow, ListSection } from "@/design"
 import { useAccount } from "@/features/account/data"
 import { accountPart, SIGNED_IN } from "@/features/account/ui/account-part"
-import {
-  getEndedIdentityText,
-  getIdentityText,
-} from "@/features/account/ui/shared/identity-text"
+import { AccountCard } from "@/features/account/ui/shared/account-card"
 
-// T25. The method and the address, always on top once signed in.
-function Identity() {
-  const { t } = useTranslation()
-  const { identity, state } = useAccount()
-  if (!identity) return null
-  const isEnded = state.status === "sessionEnded"
-  const text = (isEnded ? getEndedIdentityText : getIdentityText)(identity, t)
-  return (
-    <ListSection>
-      <ListRow label={text} testID="account-identity" />
-    </ListSection>
-  )
+// T25 and T27. The account, under what the sync says.
+function Identity({ state }: { state: SyncState }) {
+  return <AccountCard identity={useAccount().identity} state={state} />
 }
 
 export const identityPart = accountPart(

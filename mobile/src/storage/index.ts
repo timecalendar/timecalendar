@@ -71,6 +71,8 @@ export const STORAGE_KEYS = {
   exportGuideLkgRegistry: "exportGuides.lkg.v1",
   recentSearches: "search.recentQueries",
   classReminderPrefs: "classReminders.prefs.v1",
+  watchLastSent: "watch.lastSent",
+  watchLastRevision: "watch.lastRevision",
   devScreenshotNowIso: "dev.screenshotNowIso",
 } as const
 
@@ -131,6 +133,11 @@ export const STORAGE_KEY_CLASSIFICATION = {
   // Device-local opt-in reminders: the student's choice survives a backend
   // switch (the reminders re-plan from whatever events the new backend syncs).
   [STORAGE_KEYS.classReminderPrefs]: "environment-independent",
+  // A whole timetable.
+  [STORAGE_KEYS.watchLastSent]: "backend-bound",
+  // A number. It outlives a removal, and grows during one: the watch refuses a document
+  // whose revision is not higher, and the empty one must not be refused.
+  [STORAGE_KEYS.watchLastRevision]: "reset-control",
   [STORAGE_KEYS.devScreenshotNowIso]: "environment-independent",
 } as const satisfies Record<KnownStorageKey, StorageKeyClassification>
 

@@ -185,7 +185,7 @@ describe("a deletion", () => {
   it("takes the account out of this browser before it is said", async () => {
     await (await openWithNote()).close()
     await pressDelete()
-    await screen.findByText("Account deleted.")
+    await screen.findByText("Account deleted")
     expect(screen.queryByText(/may still be in this browser/)).toBeNull()
     const stored = await readBrowserStorage()
     expect(stored).not.toContain("Of A")
@@ -204,7 +204,7 @@ describe("a deletion", () => {
     // The page of the deletion is another one, with its own code.
     vi.resetModules()
     await pressDelete()
-    await screen.findByText("Account deleted.")
+    await screen.findByText("Account deleted")
     await waitFor(() =>
       expect(page.account.session.left.get()).toMatchObject({
         because: "deleted",
@@ -219,7 +219,7 @@ describe("a deletion", () => {
     world.model.startAccount(personOf("B"), { person: personOf("B") })
     signInBrowser("B")
     await pressDelete("B")
-    await screen.findByText("Account deleted.")
+    await screen.findByText("Account deleted")
     expect(await readBrowserStorage()).toContain("Of A")
   })
 
@@ -229,7 +229,7 @@ describe("a deletion", () => {
       throw new Error("No database")
     })
     const user = await pressDelete()
-    await screen.findByText("Account deleted.")
+    await screen.findByText("Account deleted")
     screen.getByText("Some data of this account may still be in this browser.")
     opening.mockRestore()
     await user.click(await screen.findByRole("button", { name: "Try again" }))

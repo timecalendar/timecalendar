@@ -1,4 +1,7 @@
+import KeyRounded from "@mui/icons-material/KeyRounded"
+import MailOutlineRounded from "@mui/icons-material/MailOutlineRounded"
 import Button from "@mui/material/Button"
+import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import type { PageProps } from "../KcContext"
 import { PageLayout } from "../components/PageLayout"
@@ -26,17 +29,21 @@ export const ChooseWayPage = ({
             value={way.authExecId}
             variant="outlined"
             fullWidth
-            sx={{
-              flexDirection: "column",
-              alignItems: "flex-start",
-              textAlign: "start",
-              p: 4,
-            }}
+            startIcon={
+              way.displayName.includes("email") ? (
+                <MailOutlineRounded />
+              ) : (
+                <KeyRounded />
+              )
+            }
+            sx={{ justifyContent: "flex-start", textAlign: "start", p: 4 }}
           >
-            {advancedMsgStr(way.displayName)}
-            <Typography component="span" variant="body2" color="fg.muted">
-              {advancedMsgStr(way.helpText)}
-            </Typography>
+            <Stack component="span">
+              {advancedMsgStr(way.displayName)}
+              <Typography component="span" variant="body2" color="fg.muted">
+                {advancedMsgStr(way.helpText)}
+              </Typography>
+            </Stack>
           </Button>
         ))}
       </PostForm>

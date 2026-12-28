@@ -248,7 +248,7 @@ describe("the calendar", () => {
     window.__TIMECALENDAR_ENV__ = { VITE_ACCOUNT_SIGN_IN: "on" }
     await renderWithProvidersAsync(<CalendarWorkspacePage />, { route: "/app" })
     const page = await screen.findByRole("main", {
-      name: "Ce navigateur garde déjà un autre compte",
+      name: "Un autre compte est déjà ici",
     })
     expect(screen.getAllByRole("main")).toEqual([page])
     expect(screen.queryByRole("button", { name: "Menu" })).toBeNull()

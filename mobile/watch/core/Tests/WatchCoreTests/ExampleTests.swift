@@ -64,7 +64,7 @@ import Testing
   private func small(_ text: FaceText) -> String {
     let hour = [text.isEnd ? "ends" : nil, text.shortDay, text.hour]
       .compactMap { $0 }.joined(separator: " ")
-    return [text.message.map(written), hour.isEmpty ? nil : hour, text.small]
+    return [text.message.map(written), hour.isEmpty ? nil : hour, text.besideHour(isPrivate: false).first]
       .compactMap { $0 }.joined(separator: " | ")
   }
 }

@@ -24,6 +24,7 @@ import {
   FullWidthMenuView,
   type MenuComponentRef,
   MenuView,
+  useFloatingTabBarCover,
 } from "@/components/chrome"
 import {
   Button,
@@ -223,6 +224,7 @@ export function AgendaList({
   onShowLater: () => void
 }) {
   const { t } = useTranslation()
+  const tabBarCover = useFloatingTabBarCover()
   const listRef = useRef<SectionList<CalendarEvent, AgendaSection>>(null)
   const scrolled = useRef(false)
   const scrollRetries = useRef(0)
@@ -548,7 +550,9 @@ export function AgendaList({
         contentContainerStyle={[
           laneStyle,
           styles.content,
-          Platform.OS === "android" && styles.fabClearance,
+          Platform.OS === "android" && {
+            paddingBottom: Layout.fabClearance + tabBarCover,
+          },
         ]}
         // Android draws the right day almost at once: hiding only delays it.
         style={Platform.OS === "ios" && isOpening && styles.opening}
@@ -1036,7 +1040,6 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.four,
     gap: Spacing.two,
   },
-  fabClearance: { paddingBottom: Layout.fabClearance },
   dayHeader: { paddingVertical: Spacing.one },
   monthLabel: { paddingTop: Spacing.two, paddingBottom: Spacing.one },
   dayRow: {

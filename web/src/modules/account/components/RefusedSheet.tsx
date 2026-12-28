@@ -1,8 +1,12 @@
-import Stack from "@mui/material/Stack"
-import Typography from "@mui/material/Typography"
+import ErrorOutlineRounded from "@mui/icons-material/ErrorOutlineRounded"
+import SyncProblemRounded from "@mui/icons-material/SyncProblemRounded"
 import { useTranslation } from "react-i18next"
 import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
-import { ResponsiveSheet } from "@timecalendar/design/components"
+import {
+  ResponsiveSheet,
+  RowCard,
+  RowItem,
+} from "@timecalendar/design/components"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import { dateText, markLabel, useMarkedDates } from "../business/markedDates"
 import { refusalOf, refusedTitle } from "../business/refusedItems"
@@ -38,20 +42,21 @@ export function RefusedSheet({ open, onClose }: RefusedSheetProps) {
       open={open}
       onClose={onClose}
       title={t(refusedTitle(items), { count: items.length })}
+      symbol={{ icon: <SyncProblemRounded />, tone: "warning" }}
       width={420}
     >
-      <Stack component="ul" spacing={3} sx={{ listStyle: "none", m: 0, p: 0 }}>
+      <RowCard>
         {items.map((item) => (
-          <li key={`${item.kind} ${item.record}`}>
-            <ItemHeadingUI {...headingOf(item)} />
-            <Typography>
-              {t(refusalOf(item, { isMissing: isMissing(item), dates }), {
-                limit: ACCOUNT_LIMITS.calendars,
-              })}
-            </Typography>
-          </li>
+          <RowItem
+            key={`${item.kind} ${item.record}`}
+            icon={<ErrorOutlineRounded />}
+            title={<ItemHeadingUI {...headingOf(item)} />}
+            hint={t(refusalOf(item, { isMissing: isMissing(item), dates }), {
+              limit: ACCOUNT_LIMITS.calendars,
+            })}
+          />
         ))}
-      </Stack>
+      </RowCard>
     </ResponsiveSheet>
   )
 }

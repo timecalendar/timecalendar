@@ -61,6 +61,33 @@ export const scheduleWidget = {
   reloadWidgets: () => Promise.resolve(),
 }
 
+/** What the native part of modules/watch-link keeps, and gives to a watch. */
+export const watch: { document: string | null } = { document: null }
+
+export const watchLink = {
+  getWatchState: () =>
+    Promise.resolve({
+      isSettled: true,
+      isPaired: true,
+      isAppInstalled: true,
+      isWidgetOnFace: true,
+      isReachable: true,
+      keptRevision: null,
+      faceUpdatesLeft: 50,
+    }),
+  sendToWatch: (json: string) => {
+    watch.document = json
+    return Promise.resolve({
+      status: "sent",
+      bytes: json.length,
+      sentBy: ["context"],
+      failures: [],
+    })
+  },
+  addWatchStateListener: () => ({ remove() {} }),
+  addWatchSendFailureListener: () => ({ remove() {} }),
+}
+
 /** Pictures kept by expo-image. */
 export const pictures = new Set<string>()
 

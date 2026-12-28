@@ -5,11 +5,10 @@ import { deleteAccountPart } from "./parts/delete-account"
 import { identityPart } from "./parts/identity"
 import { joiningFailedPart, joiningPart } from "./parts/joining"
 import { joiningDifferencesPart } from "./parts/joining-differences"
-import { lastSyncPart } from "./parts/last-sync"
 import { offeredTextsPart } from "./parts/offered-texts"
-import { otherDevicesPart } from "./parts/other-devices"
 import { signOutPart } from "./parts/sign-out"
 import { signedOutPart } from "./parts/signed-out"
+import { syncRunningPart } from "./parts/sync-running"
 import { syncStoppedPart } from "./parts/sync-stopped"
 
 /**
@@ -33,13 +32,12 @@ export const ACCOUNT_PARTS: readonly AccountPart[] = [
   joiningFailedPart,
   copySetAsidePart,
   signedOutPart,
+  syncRunningPart,
+  syncStoppedPart,
   identityPart,
   joiningPart,
   joiningDifferencesPart,
-  syncStoppedPart,
-  lastSyncPart,
   offeredTextsPart,
   signOutPart,
-  otherDevicesPart,
   deleteAccountPart,
 ]

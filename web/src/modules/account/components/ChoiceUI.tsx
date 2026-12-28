@@ -17,7 +17,7 @@ export function ChoiceUI({ hint, ...button }: ChoiceUIProps) {
       <Typography
         id={hintId}
         variant="body2"
-        sx={{ color: "text.secondary", mt: 1 }}
+        sx={{ color: "text.secondary", mt: 1, textAlign: "center" }}
       >
         {hint}
       </Typography>

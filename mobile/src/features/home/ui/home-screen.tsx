@@ -1,12 +1,13 @@
 import { Stack } from "expo-router"
 import type { TFunction } from "i18next"
-import { useContext, useState } from "react"
+import { useContext, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Animated,
   Platform,
   Pressable,
   RefreshControl,
+  type ScrollViewInstance,
   StyleSheet,
   type StyleProp,
   View,
@@ -17,13 +18,14 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 import {
   type HeaderToolbarAction,
   PaneHeader,
+  useFloatingTabBarCover,
   useHeaderActions,
+  useTabReselect,
 } from "@/components/chrome"
 import {
   ErrorNotice,
   headerScrollProps,
   Icon,
-  pageContentInsets,
   RootPage,
   Separator,
   ThemedText,
@@ -41,6 +43,7 @@ import { type HubTask, useTasksHub } from "@/features/tasks-hub/data"
 import {
   IconSize,
   MinTouchTarget,
+  PageRhythm,
   Radii,
   Spacing,
   StateOpacity,
@@ -142,7 +145,9 @@ export function HomeScreen() {
   const accountLines = useHomeAccountLines()
   const fillsPage = isSetupAlone(home, accountLines)
   const tasks = useHomeTaskUndo()
-  const pageInsets = pageContentInsets("largeTitle")
+  const tabBarCover = useFloatingTabBarCover()
+  const scroll = useRef<ScrollViewInstance>(null)
+  useTabReselect("home", () => scroll.current?.scrollTo({ y: 0 }))
   const ios = Platform.OS === "ios"
   const appTitle = t("app.name")
   const compactHeight = !isPane && heightClass === "short"
@@ -189,6 +194,7 @@ export function HomeScreen() {
           <>
             <Animated.ScrollView
               {...headerScrollProps(scrollsUnderHeader)}
+              ref={scroll}
               testID="home-scroll"
               style={styles.scroll}
               scrollEnabled={!fillsPage}
@@ -197,7 +203,7 @@ export function HomeScreen() {
               scrollEventThrottle={16}
               contentContainerStyle={[
                 styles.content,
-                { paddingBottom: pageInsets.paddingBottom },
+                { paddingBottom: PageRhythm.contentBottom + tabBarCover },
               ]}
               refreshControl={
                 home.mode === "agenda" ? (

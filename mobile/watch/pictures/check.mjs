@@ -8,10 +8,13 @@ import fs from "node:fs"
 import path from "node:path"
 import zlib from "node:zlib"
 
-/** Scenes with the same screen: the start has received nothing, and what was open is gone. */
+/** Scenes with the same screen: the start has received nothing, and what was open is gone. Then of
+ * the watch face: a class stays ten minutes, and data that ended is worth nothing. */
 const SAME_SCREEN = [
   ["00-start", "16-nothing-received"],
   ["02-during", "25-all-day-gone"],
+  ["01-before", "02-began-9-min-ago"],
+  ["09-data-ended", "10-nothing-received"],
 ]
 
 /** `simctl` writes 8 bits per colour, not interlaced. */
@@ -77,7 +80,7 @@ const [folder, list, faceFile] = process.argv.slice(2)
 const names = fs.readFileSync(list, "utf8").split("\n").filter(Boolean)
 const face = readScreen(faceFile).bright
 const problems = []
-/** The scenes that were seen, by language, size of the text and screen. */
+/** The scenes that were seen, by the start of their name (language and style) and screen. */
 const seen = new Map()
 if (!names.length) problems.push("No picture was asked")
 if (!count(face)) problems.push("The picture of the clock face is black")
@@ -95,7 +98,7 @@ for (const name of names) {
   else if (likeness(face, picture) > 0.23)
     problems.push(`${name} shows the clock face`)
 
-  const [, group, scene] = name.match(/^(\w+-\w+)-(.+)$/)
+  const [, group, scene] = name.match(/^(.+?)-(\d\d-.+)$/)
   const others = seen.get(group + hash) ?? []
   const other = others.find(
     (one) =>

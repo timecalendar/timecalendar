@@ -674,8 +674,9 @@ account reference.
 
 A pause on purpose is its own outcome and triggers no alert.
 
-**The student sees** on the account screen the date of the last sync, the number of items with an edit waiting, the last
-error, and a support code: the first 8 hexadecimal digits of the account id in capitals, written `0D52-1F3A`.
+**The student sees** on the account screen the date of the last sync, the number of items with an edit waiting, and the last
+error. No code: a student who asks for help gives their address. The look-up tool also takes the first 8 hexadecimal
+digits of the account id, written `0D52-1F3A`, for whoever runs the service.
 
 ## Rollout and rollback
 

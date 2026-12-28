@@ -47,6 +47,7 @@ import {
 import { persistOptions } from "@/features/school-selection"
 import { SplashScreen } from "@/features/splash/ui"
 import { SyncRuntime } from "@/features/sync"
+import { useWatchSync } from "@/features/watch"
 import { useWidgetSnapshotSync } from "@/features/widgets"
 import {
   useColorScheme,
@@ -165,6 +166,13 @@ function WidgetRuntime() {
   return null
 }
 
+// Sends the timetable to the watch of the student after each change, for the app's
+// lifetime. Beside the widgets, for the same reasons. Without a watch it does nothing.
+function WatchRuntime() {
+  useWatchSync()
+  return null
+}
+
 // GestureHandlerRootView remains the outermost wrapper for the Expo runtime and
 // the app's current and future owned gesture consumers. KeyboardProvider drives
 // react-native-keyboard-controller's frame-by-frame keyboard values for
@@ -224,6 +232,7 @@ export default function RootLayout() {
                 <PendingCalendarDeletesRuntime />
                 <ActivityRuntime />
                 <WidgetRuntime />
+                <WatchRuntime />
                 <NotificationRuntime />
                 <NotificationTapRouting />
                 <ClassRemindersRuntime />

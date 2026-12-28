@@ -1,17 +1,11 @@
-import {
-  eventKey,
-  readCalendarEvents,
-  readMarkBook,
-  resolveLocale,
-} from "@/features/calendar/data"
-import { loadChecklistProgress } from "@/features/event-checklists"
+import { resolveLocale } from "@/features/calendar/data"
 import {
   getTimezonePreference,
   resolveTimezone,
 } from "@/features/settings/prefs"
 import i18n from "@/i18n"
 
-import { readExamEventUids } from "./exam-uids"
+import { readShownEvents } from "./shown-events"
 import {
   buildWidgetSnapshot,
   selectWidgetEvents,
@@ -27,17 +21,11 @@ import { widgetEventPath } from "./use-widget-snapshot-sync"
  */
 export function readWidgetSnapshot(now = new Date()): WidgetSnapshotV1 {
   const timeZone = resolveTimezone(getTimezonePreference())
-  const { hidden, exams } = readMarkBook()
-  const events = readCalendarEvents(widgetRange(now, timeZone), hidden)
-  const selected = selectWidgetEvents(events, now)
   return buildWidgetSnapshot({
+    ...readShownEvents(widgetRange(now, timeZone), {
+      select: (events) => selectWidgetEvents(events, now),
+    }),
     now,
-    events,
-    checklistProgress: loadChecklistProgress(
-      selected.map(({ identity }) => eventKey(identity)),
-    ),
-    examUids: readExamEventUids(selected.map(({ id }) => id)),
-    examOverrides: exams,
     locale: resolveLocale(i18n.language),
     timeZone,
     eventPath: widgetEventPath,

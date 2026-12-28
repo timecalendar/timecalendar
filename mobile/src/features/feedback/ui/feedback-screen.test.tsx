@@ -124,7 +124,7 @@ describe("on iOS", () => {
     expect(view.queryByRole("switch")).toBeNull()
     expect(
       view.getByTestId("feedback-email-input").props.accessibilityLabel,
-    ).toBe("E-mail address")
+    ).toBe("Email address")
     expect(view.getByTestId("feedback-message-input").props.multiline).toBe(
       true,
     )

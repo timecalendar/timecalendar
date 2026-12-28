@@ -1,9 +1,10 @@
 import * as Haptics from "expo-haptics"
+import { Platform } from "react-native"
 
-// Subtle native feedback for a handful of committed actions (a valid QR scan,
-// a saved or deleted personal event, a checklist toggle, a confirmed
-// destructive action) — never on navigation or plain taps, so it stays a
-// signal rather than noise.
+// Subtle native feedback for committed actions (a valid QR scan, a saved or
+// deleted personal event, a checklist toggle, a confirmed destructive action)
+// and for a finger that slides across choices. Elsewhere, do what the platform
+// does: a tap that its own controls keep silent stays silent.
 //
 // Haptics are best-effort: the simulator, devices without a vibration motor,
 // iOS Low Power Mode and the OS "System Haptics" switch all make the native
@@ -20,6 +21,18 @@ function fire(play: () => Promise<void>): void {
 export const haptics = {
   /** A discrete state change, e.g. ticking a checkbox. */
   selection: () => fire(() => Haptics.selectionAsync()),
+  /**
+   * Android: a finger sliding across choices reached the next one. The tick the
+   * system has for it came with Android 14; before, the tick of its clock dial.
+   */
+  segmentTick: () =>
+    fire(() =>
+      Haptics.performAndroidHapticsAsync(
+        Number(Platform.Version) >= 34
+          ? Haptics.AndroidHaptics.Segment_Tick
+          : Haptics.AndroidHaptics.Clock_Tick,
+      ),
+    ),
   /** A committed action completed, e.g. an event saved. */
   success: () =>
     fire(() =>

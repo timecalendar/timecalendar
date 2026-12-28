@@ -7,6 +7,7 @@
       },
       {
         "files": [
+          "src/features/calendar/renderer/owned-calendar-canvas.tsx",
           "src/features/personal-events/ui/repeat/use-form-repeat.ts",
           "src/features/personal-events/ui/use-form-values.ts"
         ],

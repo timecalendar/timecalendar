@@ -10,7 +10,9 @@ const styles = (theme: Theme) => {
   return {
     // Sonner draws a dark ring, on toasts that are dark.
     "[data-sonner-toaster] [data-sonner-toast][data-styled] [data-button]:focus-visible":
-      { boxShadow: `0 0 0 2px ${fg.default}, 0 0 0 4px ${fg.inverse}` },
+      {
+        boxShadow: `0 0 0 2px ${fg.default}, 0 0 0 4px ${fg.inverse}`,
+      },
     // On phones a sheet has its buttons at the foot of the screen, where the
     // toasts are: they go to the top while one is open. A backdrop loses its
     // opacity as soon as its sheet closes, so the message of a sheet that

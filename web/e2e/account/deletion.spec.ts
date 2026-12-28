@@ -38,7 +38,7 @@ test("deletes the account during a pause of everything", async ({
   await site.server.pause("account-creation")
   await signIn(page, student.email)
   await deleteWithoutApple(page)
-  await expect(page.getByText("Compte supprimé.")).toBeVisible()
+  await expect(page.getByText("Compte supprimé")).toBeVisible()
   expect(await cookieOf(context, PERSON_COOKIE)).toBeUndefined()
   await page.reload()
   await expectNoCookies(context)
@@ -63,7 +63,7 @@ test("says that another device deleted the account", async ({
 
   // The page is from before: what the student asks for is already done.
   await deleteWithoutApple(page)
-  await expect(page.getByText("Compte supprimé.")).toBeVisible()
+  await expect(page.getByText("Compte supprimé")).toBeVisible()
   expect(await cookieOf(context, PERSON_COOKIE)).toBeUndefined()
   await page.reload()
   await expectNoCookies(context)
@@ -137,5 +137,5 @@ test("too many requests: nothing is deleted, and the page works again later", as
   await site.server.forgetRequests()
   await page.reload()
   await deleteWithoutApple(page)
-  await expect(page.getByText("Compte supprimé.")).toBeVisible()
+  await expect(page.getByText("Compte supprimé")).toBeVisible()
 })

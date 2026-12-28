@@ -44,13 +44,19 @@ export function SignOutQuestion({
 
   return (
     <Stack spacing={4}>
-      <Typography>{t("signOut.body")}</Typography>
+      <Typography sx={{ color: "text.secondary", textAlign: "center" }}>
+        {t("signOut.body")}
+      </Typography>
       <Stack ref={news} tabIndex={-1} spacing={3} sx={{ outline: "none" }}>
         {loss?.rest.hasOtherTabs && (
           <Alert severity="warning">{t("signOut.otherTabs")}</Alert>
         )}
         <LossWarning loss={loss} />
-        {comesBack && <Typography>{t("signOut.before")}</Typography>}
+        {comesBack && (
+          <Typography sx={{ color: "text.secondary", textAlign: "center" }}>
+            {t("signOut.before")}
+          </Typography>
+        )}
       </Stack>
       <Typography
         role="status"
@@ -60,6 +66,7 @@ export function SignOutQuestion({
         {hasRetried && t(count > 0 ? "signOut.notAllSent" : "signOut.sent")}
       </Typography>
       <SheetAnswers
+        stacked
         cancel={
           <AppButton variant="text" onClick={onClose}>
             {t("cancel")}

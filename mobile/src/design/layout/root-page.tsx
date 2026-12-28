@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context"
 import {
   type PageSurface,
   PageSurfaceContext,
+  useFloatingTabBarCover,
   useHeaderOverlapInset,
   useListPalette,
 } from "@/components/chrome"
@@ -80,6 +81,7 @@ function RootPageCanvas({
   const palette = useListPalette()
   const isPane = useIsPane()
   const headerInset = useHeaderOverlapInset()
+  const underTabBar = useFloatingTabBarCover() > 0
   const layout = useAdaptiveLayout(lane)
   const content =
     typeof children === "function" ? (
@@ -108,9 +110,10 @@ function RootPageCanvas({
   // On iOS, a self-insetting scroll view (`contentInsetAdjustmentBehavior="automatic"`)
   // runs under both the header and the floating Liquid Glass tab bar while
   // insetting its own bottom content natively; padding the bottom edge here
-  // would hard-clip scrolled cards above the tab bar.
+  // would hard-clip scrolled cards above the tab bar. Android's floating tab bar
+  // covers the page the same way, and there the page leaves the room itself.
   const edges =
-    Platform.OS === "ios" && scrollsUnderHeader
+    (Platform.OS === "ios" && scrollsUnderHeader) || underTabBar
       ? (["left", "right"] as const)
       : (["bottom", "left", "right"] as const)
 

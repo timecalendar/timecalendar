@@ -11,6 +11,7 @@ import { useAccount, useAccountSheet } from "../data/accountContext"
 import type { Arrival } from "../data/accountSource"
 import { AccountSheetContent } from "./AccountSheetContent"
 import { DeleteAccountSheet } from "./DeleteAccountSheet"
+import { joiningSymbol } from "./joiningSymbol"
 import { OtherDevicesSheet } from "./OtherDevicesSheet"
 import { RefusedSheet } from "./RefusedSheet"
 import { ReloadSheet } from "./ReloadSheet"
@@ -89,6 +90,8 @@ export function AccountSheet() {
         onClose={close}
         dismissDisabled={isRunning}
         title={title()}
+        quietTitle={!question}
+        symbol={question ? joiningSymbol(question) : undefined}
       >
         <AccountSheetContent
           join={join}
@@ -100,7 +103,6 @@ export function AccountSheet() {
                 : null
           }
           onOpen={setDialog}
-          onClose={close}
         />
       </ResponsiveSheet>
       <SignOutSheet

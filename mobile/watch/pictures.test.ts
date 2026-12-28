@@ -55,22 +55,25 @@ const SCREENS: Record<string, Block[]> = {
   ],
 }
 
-const scene = (index: number): Block[] => [[5, 25, 10 + index, 4]]
+const scene = (index: number): Block[] => [[5, 25, index, 9]]
 
 // A simulator that draws SHOWS, one picture after the other, or with "scenes" another one for each
-// launch. Without the app, it draws its face.
+// scene. Without the app, it draws its face.
 const FAKE_XCRUN = `#!/usr/bin/env bash
 cd "$(dirname "$0")"
 case "$2" in
   launch)
     echo app > state
-    echo $(($(cat launches) + 1)) > launches
-    [[ "\${SHOWS}" == never ]] || touch "$SIMCTL_CHILD_PICTURE_DRAWN" ;;
+    echo start >> starts
+    echo "\${SIMCTL_CHILD_FACE_SCENE:-}" > face-scene
+    [[ -z "$(cat face-scene)" && "\${SHOWS}" != never ]] || exit 0
+    echo $(($(cat drawn) + 1)) > drawn
+    touch "$SIMCTL_CHILD_PICTURE_DRAWN" ;;
   terminate) echo face > state ;;
   io)
     if [[ "$(cat state)" == face ]]; then cp face.png "$5"; exit; fi
     [[ "\${SHOWS}" != refused ]] || exit 1
-    if [[ "\${SHOWS}" == scenes ]]; then cp "scene$(cat launches).png" "$5"; exit; fi
+    if [[ "\${SHOWS}" == scenes ]]; then cp "scene$(cat drawn).png" "$5"; exit; fi
     shows=(\${SHOWS})
     count=$(cat count)
     echo $((count + 1)) > count
@@ -78,26 +81,38 @@ case "$2" in
 esac
 `
 
+// Time passes: the app draws the watch face that its file asks for.
+const FAKE_SLEEP = `#!/usr/bin/env bash
+cd "$(dirname "$0")"
+file="$(cat face-scene 2>/dev/null)"
+[[ -n "$file" ]] || exit 0
+drawn="$(sed -n 's/^PICTURE_DRAWN=//p' "$file")"
+[[ ! -e "$drawn" ]] || exit 0
+echo $(($(cat drawn) + 1)) > drawn
+touch "$drawn"
+`
+
 describe("the pictures of the watch app", () => {
   let root: string
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(tmpdir(), "watch-pictures-"))
-    fs.cpSync(path.join(__dirname, "pictures"), path.join(root, "pictures"), {
-      recursive: true,
-    })
+    for (const folder of ["pictures", "contract/examples"])
+      fs.cpSync(path.join(__dirname, folder), path.join(root, folder), {
+        recursive: true,
+      })
     const bin = path.join(root, "bin")
     fs.mkdirSync(bin)
     for (const [name, blocks] of Object.entries(SCREENS))
       fs.writeFileSync(path.join(bin, `${name}.png`), drawPng(blocks))
-    for (let index = 1; index <= 35; index++)
+    for (let index = 1; index <= 55; index++)
       fs.writeFileSync(
         path.join(bin, `scene${index}.png`),
         drawPng(scene(index)),
       )
     fs.writeFileSync(path.join(bin, "count"), "0")
-    fs.writeFileSync(path.join(bin, "launches"), "0")
-    const programs = { xcrun: FAKE_XCRUN, sleep: "#!/bin/sh\n" }
+    fs.writeFileSync(path.join(bin, "drawn"), "0")
+    const programs = { xcrun: FAKE_XCRUN, sleep: FAKE_SLEEP }
     for (const [name, script] of Object.entries(programs))
       fs.writeFileSync(path.join(bin, name), script, { mode: 0o755 })
   })
@@ -121,11 +136,36 @@ describe("the pictures of the watch app", () => {
 
   it("are there, and show the app", () => {
     const { status, stdout } = take("scenes", "fr-usual")
-    expect(stdout).toBe("35 pictures checked\n")
+    expect(stdout).toBe("55 pictures checked\n")
     expect(status).toBe(0)
     const names = fs.readdirSync(path.join(root, "screens"))
     expect(names).toContain("fr-usual-00-start.png")
     expect(names).toContain("fr-usual-09-weekend.png")
+  })
+
+  it("draw all the watch faces of a language in one start", () => {
+    const { status, stdout } = take("scenes", "en-usual-face")
+    expect(stdout).toBe("20 pictures checked\n")
+    expect(status).toBe(0)
+    const starts = fs.readFileSync(path.join(root, "bin/starts"), "utf8")
+    expect(starts).toBe("start\n")
+  })
+
+  it("fail when all the watch faces are the same picture", () => {
+    const { status, stdout } = take("app", "fr-one-color-face")
+    expect(stdout).toContain("03-began-11-min-ago is the same picture as")
+    expect(stdout).not.toContain("02-began-9-min-ago is the same")
+    expect(status).toBe(1)
+  })
+
+  it("start the app again when a watch face was not drawn well", () => {
+    const { status } = take(
+      "loading black loading black loading black loading black app",
+      "en-usual-face-01",
+    )
+    expect(status).toBe(1)
+    const starts = fs.readFileSync(path.join(root, "bin/starts"), "utf8")
+    expect(starts).toBe("start\nstart\nstart\n")
   })
 
   it("wait for a screen that does not move any more", () => {

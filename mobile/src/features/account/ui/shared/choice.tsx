@@ -15,7 +15,7 @@ export function Choice({
   variant: ButtonVariant
   losesData?: boolean | undefined
   label: string
-  consequence?: string
+  consequence?: string | undefined
   onPress: () => void
   testID: string
 }) {

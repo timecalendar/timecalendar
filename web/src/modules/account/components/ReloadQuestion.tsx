@@ -49,6 +49,7 @@ export function ReloadQuestion({ onClose }: { onClose: () => void }) {
     <Stack spacing={4} sx={{ pt: "4px" }}>
       <LossWarning ref={news} loss={loss} />
       <SheetAnswers
+        stacked
         cancel={
           <AppButton variant="text" onClick={onClose}>
             {t("cancel")}

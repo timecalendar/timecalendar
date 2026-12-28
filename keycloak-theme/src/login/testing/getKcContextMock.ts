@@ -15,7 +15,6 @@ export const { getKcContextMock } = createGetKcContextMock({
     "login.ftl": {},
     "login-verify-email.ftl": {},
     "login-update-password.ftl": { passwordPolicies: { length: 8 } },
-    "error.ftl": {},
     "register.ftl": {
       social: { providers },
       url: { loginResetCredentialsUrl: "#reset" },

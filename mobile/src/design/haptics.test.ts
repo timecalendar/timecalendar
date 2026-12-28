@@ -1,4 +1,5 @@
 import * as Haptics from "expo-haptics"
+import { Platform } from "react-native"
 
 import { haptics } from "@/design"
 
@@ -6,6 +7,11 @@ jest.mock("expo-haptics", () => ({
   selectionAsync: jest.fn(() => Promise.resolve()),
   notificationAsync: jest.fn(() => Promise.resolve()),
   impactAsync: jest.fn(() => Promise.resolve()),
+  performAndroidHapticsAsync: jest.fn(() => Promise.resolve()),
+  AndroidHaptics: {
+    Segment_Tick: "segment-tick",
+    Clock_Tick: "clock-tick",
+  },
   ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" },
   NotificationFeedbackType: {
     Success: "success",
@@ -39,6 +45,17 @@ describe("haptics", () => {
     expect(mockNotification).toHaveBeenNthCalledWith(3, "error")
     expect(mockImpact).toHaveBeenNthCalledWith(1, "light")
     expect(mockImpact).toHaveBeenNthCalledWith(2, "medium")
+  })
+
+  it.each([
+    [34, "segment-tick"],
+    [33, "clock-tick"],
+  ])("ticks across choices on Android API %i", (api, tick) => {
+    const version = jest.spyOn(Platform, "Version", "get").mockReturnValue(api)
+    haptics.segmentTick()
+    version.mockRestore()
+
+    expect(Haptics.performAndroidHapticsAsync).toHaveBeenCalledWith(tick)
   })
 
   it("drops a rejected native call (simulator, no vibration motor)", async () => {

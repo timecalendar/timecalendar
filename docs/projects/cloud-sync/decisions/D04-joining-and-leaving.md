@@ -36,7 +36,7 @@ this account only. Nothing is stored.
 | The account exists, and the device holds nothing it lacks | Joins without a question, except in the next row |
 | Values differ, and an older copy is already set aside | The same sheet. It shows these values, because no copy will hold them |
 | The device was using this same account | Resumes without a question |
-| The device holds a calendar, or anything typed, that the account lacks | **One sheet:** [Ajouter], [Ne pas ajouter], [Annuler], with the method, the address, and names and counts on both sides |
+| The device holds a calendar, or anything typed, that the account lacks | **One sheet:** [Ajouter], [Ne pas ajouter] and a way to cancel, with the method, the address, and names and counts on both sides |
 | The account does not exist yet, whether the device holds something or not | The same sheet. It says the account is empty and asks whether another method was used before |
 | The data comes from another account | The same sheet, with a title that says so |
 
@@ -87,8 +87,8 @@ Everything below happens in **one local transaction**. A crash leaves the device
 Joining an account that already holds data, and [Ne pas ajouter], first save a **copy of the device's data on that device,
 for 30 days**. It is saved in the same transaction, in tables that sync never reads. It is never sent to our server and
 never merged by itself. **There is one copy.** [Ajouter], and a join without a question, never replace one that is already
-there. The values that differ are then erased, and the sheet shows them first. [Ne pas ajouter] replaces it, and the sheet
-says so first, with its date. A copy that no sheet named stays: the device then holds nothing that the account lacks, and no
+there. The values that differ are then erased, and the sheet shows them first. [Ne pas ajouter] replaces it, and says so
+first, with its date: on a phone in the question that confirms it, on the website under the button. A copy that no sheet named stays: the device then holds nothing that the account lacks, and no
 value that differs. The copy can be part of the system backup of the
 student's own phone. The app erases it at the first start after 30 days, also on a phone restored from a backup. The
 sign-out screen offers to put it back. On the website, only when it does not come back by itself
@@ -176,3 +176,5 @@ registration cannot write into the next session.
   (Claude Opus 5.6 xhigh, tasks repeat-gate-oldApp-r1 and repeat-gate-oldApp-r2, rounds 1 and 2), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "hey can we go further and auto until the end this project";
   evidence #906 at `d7b8e1381`
+- D04, amendment (on a phone, [Ne pas ajouter] says what it does in a question of its own): asked by the owner,
+  2026-12-27, who wanted less text on the sheet

@@ -16,7 +16,6 @@ export type AccountSheetContentProps = {
   join: Join
   problem: "failed" | "unavailable" | null
   onOpen: (dialog: AccountDialog) => void
-  onClose: () => void
 }
 
 /** What the sheet shows now: an ending, then joining, then the state. */
@@ -24,15 +23,13 @@ export function AccountSheetContent({
   join,
   problem,
   onOpen,
-  onClose,
 }: AccountSheetContentProps) {
   const { t } = useTranslation("account")
   const { state, session } = useAccount()
   const { joined } = useAccountSheet()
 
   if (joined) return <JoinedPanel result={joined} />
-  if (join.question)
-    return <JoinQuestion sheet={join.question} join={join} onCancel={onClose} />
+  if (join.question) return <JoinQuestion sheet={join.question} join={join} />
   if (join.view?.step === "failed")
     return <JoinProblem reason={join.view.reason} join={join} />
   if (join.view?.step === "running" || state.status === "joining")

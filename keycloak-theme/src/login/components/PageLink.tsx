@@ -2,10 +2,16 @@ import Link from "@mui/material/Link"
 import type { ReactNode } from "react"
 import { useOnce } from "../lib/useOnce"
 
-type PageLinkProps = { href: string; onClick?: () => void; children: ReactNode }
+type PageLinkProps = {
+  href: string
+  /** Beside the label of a field. */
+  small?: boolean
+  onClick?: () => void
+  children: ReactNode
+}
 
 /** A link of its own line, high enough for a thumb. */
-export const PageLink = ({ href, onClick, children }: PageLinkProps) => {
+export const PageLink = ({ href, small, onClick, children }: PageLinkProps) => {
   const once = useOnce()
   return (
     <Link
@@ -17,9 +23,9 @@ export const PageLink = ({ href, onClick, children }: PageLinkProps) => {
       sx={{
         display: "inline-flex",
         alignItems: "center",
-        alignSelf: "flex-start",
+        alignSelf: "center",
         minHeight: 44,
-        typography: "body1",
+        typography: small ? "body2" : "body1",
         fontWeight: 600,
       }}
     >

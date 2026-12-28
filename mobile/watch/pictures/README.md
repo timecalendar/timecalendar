@@ -10,6 +10,11 @@ same as the one of another scene.
   have the same screen as another one, add the two to `SAME_SCREEN` in `check.mjs`.
 - **The app shows them** through `app/Screens/Picture.swift`, which needs the compilation condition
   `WATCH_PICTURES`. No build for a store has it: `workflows.test.ts` checks that.
+- **The watch face** has its scenes in `faces.mjs`: the table of moments, then what is hard to fit.
+  `FacePicture.swift` draws the line, the rectangle, the circle and the two parts of the corner in
+  the app, one scene after the other without a new start. The rectangle and the circle have the
+  sizes that Apple gives for each watch. The corner is flat, because only a real face curves it. The
+  workflow copies this file into the app with the shapes of `widget/`.
 - **On a Mac**, with a watch app built as in the workflow and installed in a simulator:
 
 ```sh

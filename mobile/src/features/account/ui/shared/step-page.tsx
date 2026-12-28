@@ -5,31 +5,32 @@ import {
   ErrorNotice,
   headerScrollProps,
   pageContentInsets,
+  PageHero,
+  type PageHeroProps,
   RootPage,
-  StatusView,
-  ThemedText,
 } from "@/design"
 import { useErrorAnnouncement } from "@/hooks/use-error-announcement"
 import { Spacing } from "@/theme"
 
 /**
- * A title, a text, then the choices. Everything scrolls together: with large text,
- * fixed buttons would leave no room to read what they do.
+ * One step of joining or leaving: what is asked, then the choices. Everything scrolls
+ * together: with large text, fixed buttons would leave no room to read what they do.
  */
-export function LeavingPage({
-  title,
+export function StepPage({
+  hero,
   problem,
   children,
   testID,
-}: {
-  title: string
+  ...opening
+}: Omit<PageHeroProps, "children"> & {
+  /** In place of the caption, such as who is signed in. */
+  hero?: ReactNode
   problem?: string | undefined
   children: ReactNode
-  testID: string
 }) {
   // It takes the place of another step: a screen reader has to be told. The notice
   // of a problem speaks for itself.
-  useErrorAnnouncement(problem ? undefined : title, {
+  useErrorAnnouncement(problem ? undefined : opening.title, {
     native: true,
     key: testID,
   })
@@ -49,13 +50,9 @@ export function LeavingPage({
             styles.content,
           ]}
         >
-          <ThemedText
-            type="title2"
-            accessibilityRole="header"
-            testID={`${testID}-title`}
-          >
-            {title}
-          </ThemedText>
+          <PageHero {...opening} testID={`${testID}-hero`}>
+            {hero}
+          </PageHero>
           {problem ? (
             <ErrorNotice message={problem} testID={`${testID}-problem`} />
           ) : null}
@@ -66,30 +63,11 @@ export function LeavingPage({
   )
 }
 
-export function LeavingWait({
-  title,
-  testID,
-}: {
-  title: string
-  testID: string
-}) {
-  return (
-    <RootPage lane="readable" surface="grouped">
-      <StatusView
-        kind="loading"
-        presentation="screen"
-        title={title}
-        testID={testID}
-      />
-    </RootPage>
-  )
-}
-
 export function Choices({ children }: { children: ReactNode }) {
   return <View style={styles.choices}>{children}</View>
 }
 
 const styles = StyleSheet.create({
   content: { gap: Spacing.four },
-  choices: { gap: Spacing.three },
+  choices: { gap: Spacing.twoHalf },
 })

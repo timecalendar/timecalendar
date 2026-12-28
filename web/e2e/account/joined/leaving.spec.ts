@@ -27,7 +27,7 @@ import {
 } from "../bench/joined"
 import { eventsOf, startPhone } from "../bench/phone"
 
-// The other ways out of an account: the public page that deletes it, and [Annuler]
+// The other ways out of an account: the public page that deletes it, and [Fermer]
 // when the account is already in this browser.
 
 const EVENT = newEvent("Révisions", `${today()}T10:00:00.000Z`)
@@ -115,7 +115,7 @@ test.describe("from the public page", () => {
 
     await page.goto("/account-deletion")
     await deleteWithoutApple(page)
-    await expect(page.getByText("Compte supprimé.")).toBeVisible()
+    await expect(page.getByText("Compte supprimé")).toBeVisible()
     expect(await site.server.recordsOf(account)).toEqual([])
     site.server.way.close()
     await expect(other.getByText(DELETED)).toBeVisible()
@@ -128,7 +128,7 @@ test.describe("from the public page", () => {
   })
 })
 
-test("[Annuler] after a restore of our server keeps the only copy", async ({
+test("[Fermer] after a restore of our server keeps the only copy", async ({
   page,
   context,
   site,
@@ -160,15 +160,15 @@ test("[Annuler] after a restore of our server keeps the only copy", async ({
 
   await expectAllHere()
   await startAgain()
-  await expect(question(page)).toContainText("Rien ne change.")
-  await answer(page, "Annuler")
+  await expect(question(page)).toContainText("N’a plus vos données")
+  await answer(page, "Fermer")
   await expect(question(page)).toHaveCount(0)
   await page.reload()
   await expectAllHere()
 
   // The student changes their mind, and the account gets all of it back.
   await startAgain()
-  await answer(page, "Ajouter")
+  await answer(page, "Ajouter à mon compte")
   await finishJoining(page)
   const newPhone = await startPhone(site, student.email)
   await newPhone.join()
@@ -187,7 +187,11 @@ test.describe("two tabs ask the same question", () => {
     return other
   }
 
-  for (const choice of ["Annuler", "Ajouter", "Ne pas ajouter"] as const)
+  for (const choice of [
+    "Fermer",
+    "Ajouter à mon compte",
+    "Ne pas ajouter",
+  ] as const)
     test(`[${choice}] in the second one, once the first one joined, changes nothing`, async ({
       page,
       context,
@@ -195,7 +199,7 @@ test.describe("two tabs ask the same question", () => {
       phone,
     }) => {
       const other = await askTwice(page, student.email)
-      await answer(page, "Ajouter")
+      await answer(page, "Ajouter à mon compte")
       await finishJoining(page)
       await createEvent(page, "Piscine")
 
@@ -212,7 +216,7 @@ test.describe("two tabs ask the same question", () => {
       await expect.poll(() => eventsOf(phone)).toEqual(["Dentiste", "Piscine"])
     })
 
-  test("[Annuler] while the other one still asks signs out, and both are as before", async ({
+  test("[Fermer] while the other one still asks signs out, and both are as before", async ({
     page,
     context,
     site,
@@ -220,7 +224,7 @@ test.describe("two tabs ask the same question", () => {
     phone,
   }) => {
     const other = await askTwice(page, student.email)
-    await answer(other, "Annuler")
+    await answer(other, "Fermer")
     await expect(question(other)).toHaveCount(0)
     await expect(question(page)).toHaveCount(0)
     await expectSessionEnded(context, site)

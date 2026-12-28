@@ -91,7 +91,7 @@ test("another sign-in after an empty account: signs out first, asks how, once", 
     .getByRole("button", { name: "Essayer une autre connexion" })
     .click()
   const byEmail = accountSheet(page).getByRole("link", {
-    name: /une adresse e-mail/,
+    name: /par e-mail/,
   })
   await expect(byEmail).toBeVisible()
   expect(await cookieOf(context, PERSON_COOKIE)).toBeUndefined()
@@ -116,7 +116,7 @@ test("a login page left open for an hour ends on the calendar", async ({
   await page.goto("/app")
   await openAccountSheet(page)
   await accountSheet(page)
-    .getByRole("link", { name: /une adresse e-mail/ })
+    .getByRole("link", { name: /par e-mail/ })
     .click()
   await expect(page.locator("input[name=password]")).toBeVisible()
   await site.setClock(HOUR + 1000)
@@ -137,11 +137,10 @@ test("1: a new account gets what the browser holds, while nobody touches the pag
   await signInHere(page, student.email, { stays: true })
   // 4: the names and the numbers say whose data it is.
   await expect(question(page)).toContainText(
-    "Mon emploi du temps 1 événement personnel, 1 tâche",
+    "Ce navigateurMon emploi du temps 1 événement personnel, 1 tâche",
   )
-  await expect(question(page)).toContainText("Vous partagez cet appareil ?")
   await expect(question(page)).toContainText(student.email)
-  await answer(page, "Ajouter")
+  await answer(page, "Ajouter à mon compte")
   await expect(page.getByText(JOINED)).toBeVisible()
 
   // No edit and no return to the page: the last screen is still there.
@@ -173,7 +172,7 @@ for (const [how, leave] of [
       "requestLost",
       hasChanges,
     )
-    await answer(page, "Ajouter")
+    await answer(page, "Ajouter à mon compte")
     await expect(page.getByText(JOINED)).toBeVisible()
     await first.arrival
     expect((await phone.read()).of("personalEvent")).toEqual([])
@@ -207,9 +206,9 @@ test("3, 5, 11, 12: two full sides make one, and the account keeps its values", 
   await renameSubject(page, MATHS, { to: "Analyse", color: "Vert" })
   await signInHere(page, student.email, { stays: true })
   await expect(question(page)).toContainText(
-    "Dans votre compte : L3 Info 1 événement personnel, 1 tâche",
+    "Votre compteL3 Info 1 événement personnel, 1 tâche",
   )
-  await answer(page, "Ajouter")
+  await answer(page, "Ajouter à mon compte")
   // The names of the calendar and of the subject, and the colour of the event.
   await expect(page.getByText(/^3 éléments étaient différents\./)).toBeVisible()
   await page.getByRole("button", { name: "Comparer" }).click()
@@ -259,7 +258,7 @@ test("8: two browsers that join at the same moment make one account with one cal
       await expect(question(one)).toBeVisible()
     }),
   )
-  await Promise.all(both.map((one) => answer(one, "Ajouter")))
+  await Promise.all(both.map((one) => answer(one, "Ajouter à mon compte")))
   await Promise.all(both.map(finishJoining))
   for (const one of both)
     await expect(async () => {
@@ -293,7 +292,7 @@ test("9: a page closed in the middle of joining changed nothing, and starts agai
 
   const next = await context.newPage()
   await next.goto("/app")
-  await answer(next, "Ajouter")
+  await answer(next, "Ajouter à mon compte")
   await finishJoining(next)
   await expect(tile(next, "Dentiste")).toBeVisible()
   await expect(tile(next, "Révisions")).toBeVisible()
@@ -314,19 +313,19 @@ test("10: what another tab adds during the sign-in goes with the rest", async ({
     .getByRole("checkbox", { name: /^Rester/ })
     .check()
   await accountSheet(page)
-    .getByRole("link", { name: /une adresse/ })
+    .getByRole("link", { name: /par e-mail/ })
     .click()
   await createEvent(other, "Coiffeur")
   await fillPassword(page, student.email)
   await expect(question(page)).toContainText("2 événements personnels")
-  await answer(page, "Ajouter")
+  await answer(page, "Ajouter à mon compte")
   await finishJoining(page)
   await expect
     .poll(async () => (await phone.read()).of("personalEvent").length)
     .toBe(2)
 })
 
-test("[Annuler] changes nothing here, nor in the account", async ({
+test("[Fermer] changes nothing here, nor in the account", async ({
   page,
   context,
   site,
@@ -340,7 +339,7 @@ test("[Annuler] changes nothing here, nor in the account", async ({
   await page.goto("/app")
   await createEvent(page, "Dentiste")
   await signInHere(page, student.email, { stays: true })
-  await answer(page, "Annuler")
+  await answer(page, "Fermer")
   await expect(page.getByRole("heading", { name: SIGNED_OUT })).toBeVisible()
   await loadAgain(page)
   await expect(tile(page, "Dentiste")).toBeVisible()
@@ -356,7 +355,7 @@ test("[Annuler] changes nothing here, nor in the account", async ({
   await expect(tile(page, "Coiffeur")).toBeVisible()
 })
 
-test("[Annuler] before an account exists starts none", async ({
+test("[Fermer] before an account exists starts none", async ({
   page,
   site,
   student,
@@ -365,7 +364,7 @@ test("[Annuler] before an account exists starts none", async ({
   await page.goto("/app")
   await createEvent(page, "Dentiste")
   await signInHere(page, student.email, { stays: true })
-  await answer(page, "Annuler")
+  await answer(page, "Fermer")
   await expect(page.getByRole("heading", { name: SIGNED_OUT })).toBeVisible()
   expect(site.server.way.passed("POST /v1/account")).toHaveLength(starts)
 })
