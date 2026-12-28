@@ -35,6 +35,7 @@ import {
 } from "./refusedCalendarCases"
 import { REMOVED_CALENDARS } from "./removedCalendarCases"
 import { RESTORED_CALENDARS } from "./restoredCalendarCases"
+import { RESTORED_SEED_CASES } from "./restoredSeedCases"
 import { RESTORED_VALUES } from "./restoredValueCases"
 import { SEED_CASES } from "./seedCases"
 import { LATER_SEED_CASES } from "./laterSeedCases"
@@ -86,6 +87,7 @@ export const ALL_CASES = [
   ...REMOVED_CALENDARS,
   ...RESTORED_CALENDARS,
   ...RESTORED_VALUES,
+  ...RESTORED_SEED_CASES,
   ...SEED_CASES,
   ...LATER_SEED_CASES,
   ...SERIES_CASES,
