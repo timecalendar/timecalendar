@@ -51,7 +51,7 @@ import { marksOfToday } from "@/test-support/class-marks-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { createTestQueryClient } from "@/test-support/query-client"
 import { refreshAnswer } from "@/test-support/refresh-answer"
-import { applyToPhone, signIn } from "@/test-support/sync-memory"
+import { applyToPhone, readQueue, signIn } from "@/test-support/sync-memory"
 import {
   insertOldTask,
   insertPersonalEvent,
@@ -434,6 +434,60 @@ describe("two subscriptions supplying the same classes", () => {
       expect(visibleClasses().map(({ id }) => id)).toEqual(["one"])
     },
   )
+
+  it.each(["on", "kept", "deleted", null] as const)(
+    "repairs a pending copy when removing its calendar with account status %s",
+    async (status) => {
+      const [first, second] = await pair()
+      insertOldTask("t", "one")
+      hideClass("one")
+      await refresh(refreshAnswer([first], { unsaved: ["token-old"] }))
+      expect(ownerOf("t")).toBeNull()
+      if (status) await signIn({ status })
+      await applyToPhone({
+        do: "remove",
+        kind: "calendar",
+        record: subscriptionOf("new"),
+      })
+      await refresh(refreshAnswer([second]))
+      expect(ownerOf("t")).toMatchObject({ class: { title: "Class one" } })
+      expect((await readQueue()).toSorted()).toEqual(
+        !status || status === "deleted"
+          ? []
+          : [
+              "set classMark " + getIdOnlyMarkKey("one") + " class",
+              "set task t owner",
+            ],
+      )
+    },
+  )
+
+  it("retains a pending task's copy when the same account reply only knows its id", async () => {
+    const [first, second] = await pair()
+    insertOldTask("t", "one")
+    await refresh(refreshAnswer([first], { unsaved: ["token-old"] }))
+    await signIn()
+    await applyToPhone(
+      { do: "remove", kind: "calendar", record: subscriptionOf("new") },
+      {
+        do: "put",
+        kind: "task",
+        record: "t",
+        fields: { owner: { classId: "one" }, done: true },
+      },
+    )
+    await refresh(refreshAnswer([second]))
+    expect(ownerOf("t")).toMatchObject({ class: { title: "Class one" } })
+    expect(loadTasks().byEvent.get("one")).toHaveLength(1)
+    expect(db.select().from(checklistItems).get()?.isChecked).toBe(true)
+    await applyToPhone({
+      do: "put",
+      kind: "task",
+      record: "t",
+      fields: { owner: { classId: "other" } },
+    })
+    expect(ownerOf("t")).toEqual({ classId: "other" })
+  })
 
   it("keeps the target room when the account merges two imports", async () => {
     const feeds = await pair()
