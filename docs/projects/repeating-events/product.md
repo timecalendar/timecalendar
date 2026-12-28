@@ -115,8 +115,8 @@ which dates, the phone and the website together, and the sync.
 - **It never delays 4.0.0.** The code is merged as it is built, hidden, and 4.0.0 contains it if it is ready before the team
   test starts. Otherwise the feature comes in an update. Nothing unfinished is visible.
 - **The target is the end of August 2027,** because students add their activities in September.
-- **The website offers repetition once the phone version that has it is available to everyone in both stores.** Before that, a
-  student signed in on both would see only the first date on the phone.
+- **The website offers repetition first, and the phones with version 4.** Accounts are closed until version 4 is in the stores,
+  so what a student repeats on the website stays in that browser: no phone can show half of a series.
 - Works in full without an account and without a network.
 - No new permission, no school data involved, no statistics added.
 - French and English, `vous`, no exclamation mark.
@@ -203,3 +203,5 @@ Messages arrive through a new tool since December 2026, so the count of 2027 is 
   option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `f29f3ccf16bb` (without this section)
 - Product, amendment (what the built apps score, three screens behind their reference): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
   `approve` for the comparison, `revise` for what is left before the end, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `c69ca3cacfa4` (without this section)
+- Product, amendment (the website first, the phones with version 4): approved by human (owner), 2026-12-28; T3 Code thread of the project: "go ahead if you want to add repeating events to everyone
+  just know we'll launch v4 rollout in the stores in a few weeks so it will be only available on web"

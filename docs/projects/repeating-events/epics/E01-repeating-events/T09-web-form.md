@@ -13,7 +13,7 @@ confidence: high
 
 ## Outcome
 
-A student adds a series on the website, once the phone version that shows it is in both stores.
+A student adds a series on the website, once its value in the switch is open.
 
 ## Scope
 
