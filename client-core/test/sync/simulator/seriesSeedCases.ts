@@ -167,6 +167,30 @@ const RESTORED: readonly Case[] = [
     ),
     { start: plain, accepts: ["restore"] },
   ),
+  // Seed 1850013206: the phone gives back the rule first, and the student sets the day again.
+  devices(
+    "the server comes back from a backup of before Jamais, whose date then moves to another day and hour: only the hour stays",
+    [
+      save(laptop, first, "following", never),
+      sync(laptop),
+      restoreServer,
+      save(laptop, 0, 0, { days: 7, hour: ["19:00", 90] }),
+      sync(phone),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(
+      shows(
+        "10-08 19:00 Club",
+        "10-15 19:00 Club",
+        "10-22 19:00 Club",
+        "10-29 19:00 Club",
+        "11-05 19:00 Club",
+      ),
+      meets("serverRestored"),
+    ),
+    { accepts: ["restore"] },
+  ),
 ]
 
 const twoDays: Action = {

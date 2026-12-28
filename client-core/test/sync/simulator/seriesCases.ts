@@ -747,7 +747,48 @@ const goesOn = ({ requests }: End): void => {
     [typed, waited],
   )
 }
+/**
+ * Seed 449781233: after a restore, the version from before gives a part of a series back to
+ * the account as an event of one date. The part is deleted, and comes back from the line of
+ * the device that had it whole.
+ */
+const isPartBack = (end: End) => {
+  const events = itemsOf(end, "personalEvent")
+  const [parent] = events.filter(({ fields }) => !fields.partOf)
+  const part = events.find(({ fields }) => fields.repeat && fields.partOf)
+  const partOf = { event: parent?.record ?? null, day: "2026-10-08" }
+  demand(
+    toText(part?.fields.partOf ?? null) === toText(partOf),
+    "a part of the first series",
+    events,
+  )
+}
+const PART_BACK = define(
+  "series: a part comes back after a restore and the version from before, in the family that it had",
+  script(
+    [SERIES],
+    0,
+    [
+      add(0, 0, 4),
+      add(0, 0, 0),
+      sync(0),
+      sync(1),
+      restoreServer,
+      sync(1),
+      toFirst,
+      { ...remove(0, 0), n: 1 },
+      sync(0),
+      sync(1),
+      { a: "restoreOffer", d: 1, n: 0 },
+      ...syncAll,
+    ],
+    isOld,
+  ),
+  { check: isPartBack },
+)
+
 const REPAIRS: readonly Case[] = [
+  PART_BACK,
   ...[
     { again: "the same version", update: toFirst },
     { again: "a newer one", update: upgrade(1) },

@@ -184,6 +184,80 @@ const DELETED_IN_PART: readonly Case[] = [
   ),
 ]
 
+/** Seed 1850002793: to delete another date alone says nothing of this one. */
+const OTHER_DELETED: readonly Case[] = [
+  { name: "laptop", syncs: syncAll },
+  { name: "phone", syncs: syncBoth },
+].map(({ name, syncs }) =>
+  devices(
+    `a changed date is deleted here in a new part, then another date and all go there, and the ${name} syncs first: the part shows it again`,
+    [
+      exam(laptop, second),
+      judoSince,
+      remove(laptop, second, "this"),
+      remove(phone, fourth, "this"),
+      task(phone, second, "Racket"),
+      deleteAll,
+      ...syncs,
+    ],
+    all(
+      shows("10-15 18:00 Judo", "10-22 18:00 Judo", "11-05 18:00 Judo"),
+      meets("partOfDeletedSeries", "deletedDateInPart"),
+    ),
+  ),
+)
+
+/**
+ * Seed 1850004105: "Jamais" shows the first date again, which was deleted, and the end typed
+ * there gives the event its rule back. The task is on the series still: on its first date.
+ */
+const TASK_ON_FIRST: readonly Case[] = [
+  { name: "laptop", syncs: syncAll },
+  { name: "phone", syncs: syncBoth },
+].map(({ name, syncs }) =>
+  devices(
+    `the first date is deleted, Jamais and a task come on the next one here, and an end there, and the ${name} syncs first: the task is on the first date`,
+    [
+      remove(laptop, first, "this"),
+      ...syncAll,
+      save(laptop, second, "following", never),
+      task(laptop, 0, "Racket"),
+      save(phone, third, "following", never),
+      ...syncs,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club, [Racket]",
+        "10-15 18:00 Club",
+        "10-22 18:00 Club",
+      ),
+      meets("ruleReplaced", "dateKept"),
+    ),
+  ),
+)
+
+/**
+ * Seed 471010123: the phone keeps the first date with "Jamais", hears that it was deleted, and
+ * shows it still. The end typed on the laptop gives the rule back, and the date goes. The task
+ * is on the series still: on the first date that is left.
+ */
+const TASK_ON_NEXT = devices(
+  "the first date is deleted here, and Jamais there keeps it with a task, then an end is typed here: the task is on the next date",
+  [
+    remove(laptop, first, "this"),
+    sync(laptop),
+    save(phone, first, "following", never),
+    sync(phone),
+    save(laptop, third, "following", never),
+    task(phone, 0, "Racket"),
+    ...syncAll,
+  ],
+  all(
+    shows("10-15 18:00 Club, [Racket]", "10-22 18:00 Club"),
+    meets("startHidden", "jamaisKept", "dateKept"),
+  ),
+)
+
 /** Nothing is lost here, but no name of the judge tells these stories: it refuses them. */
 const WITHOUT_NAME: readonly Case[] = [
   {
@@ -654,6 +728,9 @@ export const FREED_DAY_CASES: readonly Case[] = [
   ),
   ...DELETED_DAY,
   ...DELETED_IN_PART,
+  ...OTHER_DELETED,
+  ...TASK_ON_FIRST,
+  TASK_ON_NEXT,
   ...WITHOUT_NAME,
   ...HELD_DAY,
   ...DELETED_LAST,
