@@ -14,7 +14,7 @@ import {
 } from "@/design/list/list-row-position"
 import { joinRowName } from "@/design/list/row-name"
 import { ThemedText } from "@/design/text/themed-text"
-import { ListGeometry, PageRhythm } from "@/theme"
+import { ListGeometry, PageRhythm, useLineLimit } from "@/theme"
 
 /**
  * Each row is a direct child. A fragment counts as one row: the rows inside would
@@ -80,11 +80,12 @@ export type ListSectionFooterProps = {
 // The footnote under a card. ListSection draws it from `footer`; a SectionList
 // draws it from renderSectionFooter so its footers match.
 export function ListSectionFooter({ text, testID }: ListSectionFooterProps) {
+  const lines = useLineLimit(8)
   return (
     <ThemedText
       type="footnote"
       tone="secondary"
-      numberOfLines={8}
+      numberOfLines={lines}
       style={styles.footer}
       {...(testID ? { testID } : {})}
     >
@@ -121,6 +122,7 @@ export function ListSectionHeader({
   style,
 }: ListSectionHeaderProps) {
   const palette = useListPalette()
+  const lines = useLineLimit(4)
   const ios = Platform.OS === "ios"
   const titleType = ios ? "footnote" : "label"
   const titleTone = ios ? "secondary" : "action"
@@ -136,7 +138,7 @@ export function ListSectionHeader({
         accessibilityLabel={accessibilityLabel}
         type={titleType}
         tone={titleTone}
-        numberOfLines={4}
+        numberOfLines={lines}
         style={[inset, style]}
         testID={testID}
       >
@@ -152,10 +154,10 @@ export function ListSectionHeader({
       testID={testID}
       style={[inset, style]}
     >
-      <ThemedText type={titleType} tone={titleTone} numberOfLines={4}>
+      <ThemedText type={titleType} tone={titleTone} numberOfLines={lines}>
         {title}
       </ThemedText>
-      <ThemedText type="footnote" tone="secondary" numberOfLines={4}>
+      <ThemedText type="footnote" tone="secondary" numberOfLines={lines}>
         {detail}
       </ThemedText>
     </View>

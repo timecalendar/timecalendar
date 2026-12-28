@@ -45,6 +45,7 @@ export {
   AccessibilityFontScale,
   isAccessibilityTextSize,
   useIsAccessibilityTextSize,
+  useLineLimit,
 } from "@/theme/text-scale"
 export type { ThemeColor } from "@/theme/tokens"
 export {
