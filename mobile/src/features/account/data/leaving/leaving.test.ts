@@ -164,6 +164,32 @@ describe("removing the data", () => {
     setString(STORAGE_KEYS.accountLeaving, "erasing")
     expect(mustEraseAtStart()).toBe(true)
   })
+
+  it("begun while a sign-out of before still ends, is not forgotten", async () => {
+    let end = (): void => undefined
+    const slowly = () =>
+      new Promise<void>((resolve) => {
+        end = resolve
+      })
+    // The end that the start of the app finishes.
+    remember("deleted")
+    setString(STORAGE_KEYS.accountLeaving, 'signingOut "léa"')
+    jest.mocked(endPhoneSession).mockImplementationOnce(slowly)
+    expect(mustEraseAtStart()).toBe(false)
+    setString(STORAGE_KEYS.accountLeaving, "erasing")
+    end()
+    await new Promise(setImmediate)
+    expect(journal()).toBe("erasing")
+
+    // The end that the student asked for.
+    jest.mocked(endPhoneSession).mockImplementationOnce(slowly)
+    const leaving = leaveData(() => Promise.resolve({ step: "done" } as const))
+    await new Promise(setImmediate)
+    setString(STORAGE_KEYS.accountLeaving, "erasing")
+    end()
+    await leaving
+    expect(journal()).toBe("erasing")
+  })
 })
 
 describe("keeping the data", () => {

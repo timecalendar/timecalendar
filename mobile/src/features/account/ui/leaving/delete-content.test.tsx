@@ -20,6 +20,7 @@ import { Alert, BackHandler, StyleSheet, type TextStyle } from "react-native"
 
 import type { AppleConfirmation } from "@/features/account/data/leaving"
 import {
+  closeAccountDeleted,
   eraseEverything,
   getAccountHere,
   leaveData,
@@ -47,8 +48,10 @@ jest.mock("expo-router", () => ({
     .mockUseNavigation,
 }))
 jest.mock("@/features/account/data/leaving/leaving", () => ({
-  closeAccountDeleted: (client: { closeAccountDeleted: () => Promise<void> }) =>
-    client.closeAccountDeleted(),
+  closeAccountDeleted: jest.fn(
+    (client: { closeAccountDeleted: () => Promise<void> }) =>
+      client.closeAccountDeleted(),
+  ),
   eraseEverything: jest.fn(() => Promise.resolve()),
   getAccountHere: jest.fn(() => ({ status: "on", account: "of léa" })),
   mustEraseAtStart: jest.fn(() => false),
@@ -139,6 +142,7 @@ it("says it once: closing the sheet leaves no line for the other screens", async
   await act(async () => undefined)
   expect(client.calls).toEqual([["accountDeleted"], ["closeAccountDeleted"]])
   expect(client.getState().status).toBe("signedOut")
+  expect(closeAccountDeleted).toHaveBeenCalledTimes(1)
 })
 
 it("closes nothing when the student leaves without deleting", async () => {

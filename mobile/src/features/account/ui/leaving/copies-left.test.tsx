@@ -292,9 +292,11 @@ it("shows the failure when the key-value storage cannot be written again, and th
   expect(getString(STORAGE_KEYS.accountLeaving)).toBe("erasing")
 
   const rebuild = jest.spyOn(database, "execSync")
-  mockWipe.keyValues = () => undefined
+  const overwrite = jest.fn()
+  mockWipe.keyValues = overwrite
   await eraseEverything()
   expect(rebuild).toHaveBeenCalledWith("VACUUM;")
+  expect(overwrite).toHaveBeenCalledTimes(1)
   expect(getString(STORAGE_KEYS.accountLeaving)).toBeUndefined()
   expect(restartApp).toHaveBeenCalledTimes(1)
 })

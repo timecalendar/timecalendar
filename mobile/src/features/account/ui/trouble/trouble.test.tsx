@@ -18,6 +18,7 @@ import { AccessibilityInfo, Alert } from "react-native"
 
 import { type AccountSession, AccountProvider } from "@/features/account/data"
 import type { MarkedDay } from "@/features/personal-events/data"
+import { getString, setString, STORAGE_KEYS } from "@/storage"
 import { readTexts } from "@/test-support/read-texts"
 import { setSignInHere } from "@/test-support/sign-in-here"
 import { BASKET_RULE } from "@/test-support/weekly-series"
@@ -464,6 +465,13 @@ describe("the line of Home about an account deleted from another device", () => 
     await open(<Home />, client, null)
     await press("home-account-deleted-close")
     expect(client.getState().status).toBe("signedOut")
+  })
+
+  it("takes away the word of a removal that did not happen", async () => {
+    setString(STORAGE_KEYS.accountLeaving, "removing")
+    await open(<Home />, homeWith(STATES.accountDeleted), null)
+    await press("home-account-deleted-close")
+    expect(getString(STORAGE_KEYS.accountLeaving)).toBeUndefined()
   })
 
   it("stays when the phone refuses to write", async () => {

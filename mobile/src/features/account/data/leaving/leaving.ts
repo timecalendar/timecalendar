@@ -29,6 +29,10 @@ const readJournal = (): string | undefined =>
 const writeJournal = (value: Journal): void =>
   setString(STORAGE_KEYS.accountLeaving, value)
 const clearJournal = (): void => remove(STORAGE_KEYS.accountLeaving)
+/** Another step can have begun since this one wrote its word: that word stays. */
+function clearOwnWord(word: string): void {
+  if (readJournal() === word) clearJournal()
+}
 /** On a full phone the word can stay, without an error. */
 function clearJournalOrThrow(): void {
   clearJournal()
@@ -83,11 +87,11 @@ export async function removeData<Answer extends Step>(
   try {
     answer = await askEngine()
   } catch (error) {
-    clearJournal()
+    clearOwnWord("removing")
     throw error
   }
   if (answer.step === "done") await eraseEverything()
-  else clearJournal()
+  else clearOwnWord("removing")
   return answer
 }
 
@@ -96,12 +100,13 @@ export async function leaveData<Answer extends Step>(
   askEngine: () => Promise<Answer>,
 ): Promise<Answer> {
   const signIn = getSignIn()
-  writeJournal(toSigningOut(signIn))
+  const word = toSigningOut(signIn)
+  writeJournal(word)
   let answer: Answer
   try {
     answer = await askEngine()
   } catch (error) {
-    clearJournal()
+    clearOwnWord(word)
     throw error
   }
   // Whoever signed in meanwhile stays: this end is not theirs.
@@ -114,7 +119,7 @@ export async function leaveData<Answer extends Step>(
       return answer
     }
   }
-  clearJournal()
+  clearOwnWord(word)
   return answer
 }
 
@@ -149,7 +154,7 @@ export function mustEraseAtStart(): boolean {
     journal === "signingOut"
   if (isSigningOut && account?.status !== "on")
     void endPhoneSession()
-      .then(clearJournal)
+      .then(() => clearOwnWord(journal))
       .catch((error: unknown) =>
         recordUnknownError(error, "account/sign-out-at-start"),
       )
