@@ -3,7 +3,7 @@
 import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 
-import { calendarEvents, db, sql } from "@/db"
+import { db } from "@/db"
 import migrations from "@/db/migrations/migrations"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { getString, STORAGE_KEYS } from "@/storage"
@@ -23,6 +23,7 @@ import {
   classRow,
   insertCalendars,
   insertPersonalEvent,
+  refreshAsBefore,
 } from "@/test-support/task-database"
 
 import { setClassExam, showAgain } from "./actions"
@@ -78,18 +79,6 @@ const classRows = (prefix: string, hours = 0) =>
       start: new Date(Date.UTC(2026, 9, 5 + index, 6 + hours)).toISOString(),
     }),
   )
-
-function refreshAsBefore(rows: ReturnType<typeof classRow>[]): void {
-  db.transaction((tx) => {
-    tx.delete(calendarEvents)
-      .where(sql`1 = 1`)
-      .run()
-    for (let index = 0; index < rows.length; index += 50)
-      tx.insert(calendarEvents)
-        .values(rows.slice(index, index + 50))
-        .run()
-  })
-}
 
 const texts = () => [
   getString(STORAGE_KEYS.hiddenEvents),

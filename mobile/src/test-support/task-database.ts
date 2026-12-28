@@ -72,6 +72,36 @@ export const classRow = ({
 // The rows below are written in SQL, with the columns that every version has: Drizzle
 // names those of today.
 
+/** Refresh as an older build would, both before the migration and on rollback. */
+export function refreshAsBefore(rows: readonly ClassRow[]): void {
+  const database = clientOf(db)
+  db.transaction(() => {
+    database.runSync("DELETE FROM calendar_events WHERE 1 = 1")
+    for (const row of rows)
+      database.runSync(
+        `INSERT INTO calendar_events
+         (uid, title, color, group_color, starts_at, ends_at, exported_at,
+          location, description, all_day, teachers, tags, fields, type, user_calendar_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        row.uid,
+        row.title,
+        row.color,
+        row.groupColor,
+        row.startsAt,
+        row.endsAt,
+        row.exportedAt,
+        row.location ?? null,
+        row.description ?? null,
+        Number(row.allDay),
+        row.teachers,
+        row.tags,
+        row.fields ?? null,
+        row.type,
+        row.userCalendarId,
+      )
+  })
+}
+
 export function insertCalendars(...ids: string[]): void {
   for (const id of ids)
     clientOf(db).runSync(
