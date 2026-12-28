@@ -260,14 +260,19 @@ function StatusContainer({
 }) {
   if (presentation === "screen") {
     return (
-      <ScrollView
-        testID={testID}
-        {...headerScrollProps(false)}
-        style={StyleSheet.flatten([styles.screen, style])}
-        contentContainerStyle={styles.screenContent}
-      >
-        {children}
-      </ScrollView>
+      <>
+        {/* An iOS sheet follows first children down to a scroll view, and stretches it
+            over the whole sheet: past the gutters of the page, so off centre. */}
+        <View collapsable={false} style={styles.notFirst} />
+        <ScrollView
+          testID={testID}
+          {...headerScrollProps(false)}
+          style={StyleSheet.flatten([styles.screen, style])}
+          contentContainerStyle={styles.screenContent}
+        >
+          {children}
+        </ScrollView>
+      </>
     )
   }
   return (
@@ -306,6 +311,7 @@ export function StatusView(props: StatusViewProps) {
 }
 
 const styles = StyleSheet.create({
+  notFirst: { position: "absolute" },
   screen: { flex: 1 },
   screenContent: {
     flexGrow: 1,

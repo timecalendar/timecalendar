@@ -4,7 +4,7 @@ import {
   screen,
   within,
 } from "@testing-library/react-native"
-import { AccessibilityInfo, StyleSheet } from "react-native"
+import { AccessibilityInfo, StyleSheet, View } from "react-native"
 
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { usePlatform } from "@/test-support/platform"
@@ -63,6 +63,27 @@ const isScrollView = (testID: string) =>
 function textOrder() {
   return screen.getAllByText(/./).map((node) => node.props.children as string)
 }
+
+// An iOS sheet stretches the scroll view that it reaches by first children.
+it("does not start with its scroll view, which a sheet would stretch", async () => {
+  await render(
+    <View testID="page">
+      <StatusView
+        kind="loading"
+        presentation="screen"
+        title="Loading schools"
+        testID="status"
+      />
+    </View>,
+  )
+  expect(screen.getByTestId("page").children[0]).toHaveProp(
+    "collapsable",
+    false,
+  )
+  expect(screen.getByTestId("page").children[1]).toBe(
+    screen.getByTestId("status"),
+  )
+})
 
 describe.each(["ios", "android"] as const)("StatusView on %s", (os) => {
   usePlatform(os)
