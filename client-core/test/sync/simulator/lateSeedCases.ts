@@ -44,7 +44,11 @@ const move = (d: number, n: number, to: number): Action => ({
   to,
 })
 const kill = (d: number, after: number): Action => ({ a: "kill", d, after })
-const leave = (d: number): Action => ({ ...signOut(d), mode: "remove" })
+const leave = (d: number, online = false): Action => ({
+  ...signOut(d),
+  mode: "remove",
+  online,
+})
 const wipe = (d: number): Action => ({ a: "wipe", d })
 const replay: Action = { a: "replay", n: 0 }
 const FORGET: Action = { a: "forget" }
@@ -218,14 +222,7 @@ const ACCEPTED: readonly Case[] = [
     script(
       [EVENT],
       1,
-      [
-        signIn(A),
-        { ...leave(A), online: true },
-        kill(A, 11),
-        signIn(A),
-        kill(A, 0),
-        offline,
-      ],
+      [signIn(A), leave(A, true), kill(A, 11), signIn(A), kill(A, 0), offline],
       { devices: 1, signedIn: false },
     ),
   ),
@@ -359,13 +356,7 @@ export const LATE_SEED_SPOTS: readonly { bug: string; one: Case }[] = [
       script(
         [EVENT],
         1,
-        [
-          signIn(A),
-          { ...leave(A), online: true },
-          kill(A, 11),
-          signIn(A),
-          offline,
-        ],
+        [signIn(A), leave(A, true), kill(A, 11), signIn(A), offline],
         { devices: 1, signedIn: false },
       ),
     ),
