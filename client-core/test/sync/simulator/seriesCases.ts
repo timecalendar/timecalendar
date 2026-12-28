@@ -786,9 +786,42 @@ const PART_BACK = define(
   ),
   { check: isPartBack },
 )
+/** A changed date does not repeat, and says so: both fields are always together. */
+const isDateBack = (end: End) => {
+  const events = itemsOf(end, "personalEvent")
+  demand(
+    events.some(({ fields }) => fields.partOf && fields.repeat === null),
+    "a changed date that says that it does not repeat",
+    events,
+  )
+}
+const DATE_BACK = define(
+  "series: a changed date comes back on the version from before after a restore, and says that it does not repeat",
+  devices(
+    [
+      add(0, series, 0),
+      add(0, changed, first),
+      sync(0),
+      sync(1),
+      restoreServer,
+      sync(1),
+      remove(0, changed, 0),
+      sync(0),
+      sync(1),
+      { a: "restoreOffer", d: 1, n: 0 },
+      sync(1),
+      toFirst,
+      ...syncAll,
+    ],
+    0,
+    isOld,
+  ),
+  { check: isDateBack },
+)
 
 const REPAIRS: readonly Case[] = [
   PART_BACK,
+  DATE_BACK,
   ...[
     { again: "the same version", update: toFirst },
     { again: "a newer one", update: upgrade(1) },

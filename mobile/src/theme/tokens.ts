@@ -468,6 +468,22 @@ export const StateOpacity = {
   disabled: 0.55,
 } as const
 
+// The buttons of a number on iPhone, as iOS 26 draws a stepper.
+export const StepperStyle = {
+  width: 94,
+  height: 32,
+  // Before iOS 26 a stepper is a rounded rectangle.
+  radius: { glass: 16, legacy: 8 },
+  glyph: { length: 13.33, thickness: 2 },
+  dividerHeight: 24,
+  // Of the sign that can go no further.
+  disabledOpacity: 0.3,
+  fill: { light: "rgba(118,118,128,0.12)", dark: "rgba(255,255,255,0.07)" },
+  // Over the fill, on the half under the finger: iOS makes it darker in dark too.
+  pressed: { light: "rgba(0,0,0,0.09)", dark: "rgba(0,0,0,0.41)" },
+  divider: { light: "#B9B9BC", dark: "#6F6F74" },
+} as const
+
 export const Elevation = {
   raised: {
     light: "0 2px 6px rgba(0,0,0,0.16)",

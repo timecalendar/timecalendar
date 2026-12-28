@@ -110,13 +110,28 @@ function isCheckedControl(node: TestInstance): boolean {
   )
 }
 
+// The buttons inside an adjustable element are for the finger only: a screen
+// reader changes the value on the element itself, with swipes up and down.
+function isInsideAdjustable(node: TestInstance): boolean {
+  let parent = node.parent
+  while (parent && parent.props.accessibilityRole !== "adjustable")
+    parent = parent.parent
+  return (
+    parent?.props.accessible === true &&
+    typeof parent.props.onAccessibilityAction === "function" &&
+    Boolean(parent.props.accessibilityLabel) &&
+    Boolean(parent.props.accessibilityValue)
+  )
+}
+
 // An accessible={false} control is no accessibility node (Expo UI's Android
 // MenuView anchor); it passes only when a descendant control carries the
-// semantics, otherwise its activation is unreachable to VoiceOver/TalkBack.
+// semantics, or an adjustable element around it, otherwise its activation is
+// unreachable to VoiceOver/TalkBack.
 function accessibilityViolations(root: TestInstance): string[] {
   const controls = root.queryAll(isActivatable).flatMap((node) => {
     if (node.props.accessible === false) {
-      return node.queryAll(isCheckedControl).length
+      return node.queryAll(isCheckedControl).length || isInsideAdjustable(node)
         ? []
         : [
             `${elementIdentifier(node)} accessible={false} control has no accessible control inside`,

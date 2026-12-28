@@ -369,7 +369,6 @@ const DELETED_ITEM = periodOf("deletedItems", "day")
 const DELETION_PROOF = periodOf("deletionProof", "day")
 const CLOSED_ACCOUNT = periodOf("closedAccount", "day")
 const UNUSED_SIGN_IN = periodOf("unusedSignIn", "day")
-const SHORT_BROWSER_SESSION = periodOf("sessions", "hour")
 
 /** In the unit of the constant: a month has no fixed number of days. */
 const inUnitOf = (constant: string, { amount, unit }: Period) => {
@@ -546,7 +545,6 @@ describe("the retention periods of the privacy policy", () => {
             "effect.items.backups": [BACKUPS],
             "effect.items.timetable": [TIMETABLE],
             "effect.items.proof": [DELETION_PROOF, CLOSED_ACCOUNT],
-            "action.session": [SHORT_BROWSER_SESSION],
           },
         },
       ])

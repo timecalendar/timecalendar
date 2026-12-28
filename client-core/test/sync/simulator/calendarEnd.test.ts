@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import type { Fields, LocalRecord } from "../../../src/sync/contract"
+import type {
+  Fields,
+  LocalRecord,
+  OfferedText,
+} from "../../../src/sync/contract"
 import { keyOfDate } from "./calendar"
 import { checkDates, type Met } from "./calendarEnd"
 import type { Did, Log } from "./calendarJudge"
@@ -136,7 +140,8 @@ const RULE = {
   name: "repeat",
   values: [toText(club(LAST).fields.repeat)],
 }
-/** `contested`: the first steps, whose rule a restore can have taken back. */
+const TITLE = { ...RULE, name: "title", values: [toText("Yoga")] }
+/** `contested`: the first steps, whose rule, or `lost`, a restore can have taken back. */
 function read(
   steps: readonly Step[],
   end: Records,
@@ -144,6 +149,8 @@ function read(
   nameOf = keyOf,
   /** How many steps came before the last restore. */
   forgotten = contested.length,
+  /** `offers`: the lines of deleted texts that the device shows. */
+  { offers = [] as readonly OfferedText[], lost = RULE } = {},
 ) {
   const logs = steps.map(({ did, before, after, seen = [], on }, id): Log => {
     const was = screenOf(before)
@@ -165,10 +172,10 @@ function read(
   const story = {
     logs,
     forgotten,
-    contested: new Map(contested.map((id) => [id, [RULE]])),
+    contested: new Map(contested.map((id) => [id, [lost]])),
     wasFull: false,
   }
-  const devices = [{ id: 0, records: end, offers: [] }]
+  const devices = [{ id: 0, records: end, offers }]
   const met: Met = new Map()
   const { faults, accepted } = checkTexts(story, devices, nameOf, met)
   const args = [screenOf(end), nameOf, met, accepted] as const
@@ -761,4 +768,86 @@ describe("an event shows once, though its date was deleted, and has a rule again
     const elsewhere = recordsOf(club(THIRD), hide(FIRST), ...there)
     expect(play([0, 1, 2], elsewhere).faults.join()).toContain(wrong)
   })
+})
+
+describe("two titles are missing on a date that became an event of its own", () => {
+  const series = recordsOf(club(LAST))
+  const own = [changed(SECOND), racket(`changed ${SECOND}`)]
+  const steps: Step[] = [
+    { did: { do: "other" }, before: recordsOf(), after: series },
+    ...["Yoga", "Judo"].map((title) => ({
+      did: save(title),
+      before: series,
+      after: recordsOf(club(LAST, title)),
+      seen: [0],
+    })),
+    {
+      did: typeOn(SECOND),
+      on: SECOND,
+      before: series,
+      after: recordsOf(club(LAST), ...own),
+      seen: [0, 1],
+    },
+  ]
+  const end = recordsOf(club(LAST, "Judo"), ...own)
+  const wrong = `club ${SECOND} has title`
+  const tell = (contested: number[]) =>
+    read(steps, end, contested, keyOf, 0, { lost: TITLE })
+
+  it("accepts it when a restore took one, and the date had not seen the other", () => {
+    const { faults, met } = tell([1])
+    expect(faults).toEqual([])
+    expect(met).toEqual(
+      expect.arrayContaining(["dateMadeMeanwhile", "serverRestored"]),
+    )
+  })
+  it("refuses it when the restore took only the one that the date had not seen", () =>
+    expect(tell([2]).faults.join()).toContain(wrong))
+  it("refuses it when no server came back from a backup", () =>
+    expect(tell([]).faults.join()).toContain(wrong))
+})
+
+describe("two devices bring a deleted event back, and only one has its rule", () => {
+  const once: Item = {
+    ...club(LAST),
+    fields: { ...club(LAST).fields, repeat: null },
+  }
+  const back = recordsOf(club(LAST))
+  const end = recordsOf(once)
+  const lineOf = (item: Item, closed = false): OfferedText => ({
+    kind: "personalEvent",
+    record: "line",
+    fields: item.fields,
+    tasks: [],
+    offeredAt: `${FIRST}T10:00:00.000Z`,
+    deletedHere: false,
+    restored: false,
+    closed,
+  })
+  const tell = (offers: OfferedText[], seen: number[] = [], other = end) => {
+    const steps: Step[] = [
+      { did: { do: "other" }, before: recordsOf(), after: back },
+      { did: { do: "other" }, before: recordsOf(), after: other, seen },
+    ]
+    const { faults, met } = read(steps, end, [], keyOf, 0, { offers })
+    return { met, isAccepted: faults.length === 0 }
+  }
+
+  it("accepts it when the line with the rule is open again", () =>
+    expect(tell([lineOf(club(LAST))])).toEqual({
+      met: ["broughtBackTwice"],
+      isAccepted: true,
+    }))
+  it.each([
+    ["there is no line", []],
+    ["the line is closed", [lineOf(club(LAST), true)]],
+    ["the line has no rule", [lineOf(once)]],
+    ["the line has another title", [lineOf(club(LAST, "Yoga"))]],
+  ])("refuses it when %s", (_, offers) =>
+    expect(tell(offers).isAccepted).toBe(false),
+  )
+  it("refuses it when the other device had seen the rule", () =>
+    expect(tell([lineOf(club(LAST))], [0]).isAccepted).toBe(false))
+  it("refuses it when the other device brought it back with a rule too", () =>
+    expect(tell([lineOf(club(LAST))], [], back).isAccepted).toBe(false))
 })

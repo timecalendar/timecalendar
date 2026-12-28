@@ -281,7 +281,8 @@ code on newer data. An older website would leave the browsers already updated re
     series was deleted:** the other device had just made it. A date changed alone shows there as an ordinary one, without its own hour or its exam mark. The student deletes that part. **A date deleted alone shows again in a new part:** a device deleted a
     date that was an event of its own and made a new part, and the other one, which has seen neither, then deletes the series or the following dates. The student deletes the date once more. **A date, a part or
     the whole series shows twice:** both devices took the same date out of the series, both brought back what they had deleted, or both changed one of two parts that start on the same day. The student
-    looks at the notes and the tasks of both, and deletes one. After the server comes back from a backup, a changed date can also miss a change made for all,
+    looks at the notes and the tasks of both, and deletes one. **An event that repeated comes back once:** both devices brought it back after a deletion, and only one of them still had its rule. The first one to
+    sync decides, and the other one offers its own again, with the rule. After the server comes back from a backup, a changed date can also miss a change made for all,
     and a title or a place typed on the series can go back to the one before when the device that still has the old one syncs first.
   - None of this needs a lost network. An app or a page that stays on the screen asks for news only when it comes back to the front, after its own edit, or when the network returns: a website left open
     beside a phone can miss a change for hours. Asking for news when the student opens a personal event makes this rare. It is a pull request of its own ([T09](epics/E01-repeating-events/T09-web-form.md)),

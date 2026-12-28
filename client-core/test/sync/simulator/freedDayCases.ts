@@ -10,6 +10,7 @@ import {
   last,
   meets,
   never,
+  offersPlace,
   phone,
   plain,
   remove,
@@ -383,21 +384,21 @@ const TASK_MOVES_ALONG: readonly Case[] = [
 ]
 
 /** The phone cleared the family of the event. What the account deleted still had it. */
+/** The phone makes the changed date repeat, and has a line for it: the laptop had deleted it. */
+const leftFamily = [
+  save(laptop, third, "this", { title: "Tennis" }),
+  save(laptop, first, "following", never),
+  ...syncAll,
+  save(phone, third, 0, { place: "Court 2" }),
+  sync(phone),
+  save(phone, third, 0, weekly),
+  remove(laptop, third, 0),
+  sync(laptop),
+  sync(phone),
+]
 const LEFT_FAMILY = devices(
   "a changed date repeats and leaves its series here, is deleted there, and comes back from its line: it keeps its first date",
-  [
-    save(laptop, third, "this", { title: "Tennis" }),
-    save(laptop, first, "following", never),
-    ...syncAll,
-    save(phone, third, 0, { place: "Court 2" }),
-    sync(phone),
-    save(phone, third, 0, weekly),
-    remove(laptop, third, 0),
-    sync(laptop),
-    sync(phone),
-    bringBack(phone),
-    ...syncBoth,
-  ],
+  [...leftFamily, bringBack(phone), ...syncBoth],
   shows(
     "10-08 18:00 Club",
     "10-22 18:00 Tennis, Court 2",
@@ -405,6 +406,40 @@ const LEFT_FAMILY = devices(
     "11-05 18:00 Tennis, Court 2",
   ),
 )
+
+// The laptop never had the rule, and its event comes first. The phone offers its own again.
+const BACK_WITH_AND_WITHOUT_RULE: readonly Case[] = [
+  devices(
+    "both devices bring a deleted event back, one of them with a rule, and the one without it syncs first: the rule is in a line",
+    [...leftFamily, bringBack(laptop), bringBack(phone), ...syncAll],
+    all(
+      shows("10-08 18:00 Club", "10-22 18:00 Tennis, Court 2"),
+      meets("broughtBackTwice"),
+      offersPlace(phone, "Court 2"),
+    ),
+  ),
+  devices(
+    "both devices bring a deleted event back, one of them with a rule, and the one without it syncs first: the student brings the rule back too",
+    [
+      ...leftFamily,
+      bringBack(laptop),
+      bringBack(phone),
+      ...syncAll,
+      bringBack(phone),
+      ...syncBoth,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-22 18:00 Tennis, Court 2",
+        "10-22 18:00 Tennis, Court 2",
+        "10-29 18:00 Tennis, Court 2",
+        "11-05 18:00 Tennis, Court 2",
+      ),
+      meets(),
+    ),
+  ),
+]
 
 /** Nothing is lost here, but no name of the judge tells these stories: it refuses them. */
 const WITHOUT_NAME: readonly Case[] = [
@@ -881,6 +916,7 @@ export const FREED_DAY_CASES: readonly Case[] = [
   TASK_ON_NEXT,
   ...TASK_MOVES_ALONG,
   LEFT_FAMILY,
+  ...BACK_WITH_AND_WITHOUT_RULE,
   ...WITHOUT_NAME,
   ...HELD_DAY,
   ...DELETED_LAST,

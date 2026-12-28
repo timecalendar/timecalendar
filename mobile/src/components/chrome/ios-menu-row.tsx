@@ -56,6 +56,9 @@ export type IosMenuRowProps<Value extends string> = {
 const ICON_WIDTH = 24
 const ICON_GAP = 12
 const VALUE_GAP = 8
+// At the standard text size: the longest name, "Fin de la répétition", then the longest word
+// of a value and the arrows. The name is served first, so with less room SwiftUI cuts words.
+const ONE_LINE_ROOM = 220
 
 /**
  * Where the names of these rows start, from the padding of the row: what goes on under a
@@ -65,6 +68,16 @@ export function useIosMenuRowIndent(): number {
   const { fontScale } = useWindowDimensions()
   const isLarge = useIsAccessibilityTextSize()
   return isLarge ? 0 : ICON_WIDTH * fontScale + ICON_GAP
+}
+
+/** What is picked goes under the name when a word of it could be cut beside the name. */
+function useIsValueUnderName(hasIcon: boolean): boolean {
+  const { fontScale, width } = useWindowDimensions()
+  const isLarge = useIsAccessibilityTextSize()
+  // The page and the row have the same padding, on both sides.
+  const taken = 4 * ListGeometry.rowPaddingHorizontal + 2 * ICON_GAP + VALUE_GAP
+  const iconColumn = hasIcon ? ICON_WIDTH * fontScale + ICON_GAP : 0
+  return isLarge || (width - taken - iconColumn) / fontScale < ONE_LINE_ROOM
 }
 
 /**
@@ -84,6 +97,7 @@ export function IosMenuRow<Value extends string>({
   const theme = useTheme()
   const { rowMinHeight, rowPaddingVertical } = useRowGeometry()
   const isLarge = useIsAccessibilityTextSize()
+  const isStacked = useIsValueUnderName(icon !== undefined)
   const iconWidth = useIosMenuRowIndent() - ICON_GAP
   const name = (
     <Text
@@ -102,7 +116,7 @@ export function IosMenuRow<Value extends string>({
       modifiers={[
         font({ textStyle: "body" }),
         foregroundStyle(theme.textSecondary),
-        multilineTextAlignment(isLarge ? "leading" : "trailing"),
+        multilineTextAlignment(isStacked ? "leading" : "trailing"),
       ]}
     >
       {valueLabel}
@@ -143,7 +157,7 @@ export function IosMenuRow<Value extends string>({
                 ]}
               />
             ) : null}
-            {isLarge ? (
+            {isStacked ? (
               <VStack alignment="leading" spacing={2}>
                 {name}
                 {picked}
@@ -153,7 +167,7 @@ export function IosMenuRow<Value extends string>({
             )}
             <Spacer minLength={0} />
             <HStack spacing={VALUE_GAP}>
-              {isLarge ? null : picked}
+              {isStacked ? null : picked}
               <Image
                 systemName="chevron.up.chevron.down"
                 modifiers={[
