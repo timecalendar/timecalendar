@@ -2,6 +2,17 @@ import { getTableColumns, sql } from "drizzle-orm"
 
 import { calendarEvents } from "./schema"
 
+export const classSourceColumns = {
+  uid: calendarEvents.uid,
+  displayUid: calendarEvents.displayUid,
+  title: calendarEvents.title,
+  start: calendarEvents.startsAt,
+  end: calendarEvents.endsAt,
+  location: calendarEvents.location,
+  calendarId: calendarEvents.userCalendarId,
+  allDay: calendarEvents.allDay,
+}
+
 /** Screens, routes, reminders and filters use the same id for one meeting. */
 export const classEventId = sql<string>`coalesce(${calendarEvents.displayUid}, ${calendarEvents.uid})`
 export const classColumns = {

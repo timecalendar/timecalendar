@@ -1,6 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, renderHook, waitFor } from "@testing-library/react-native"
+import { getIdOnlyMarkKey } from "@timecalendar/client-core/classes"
 
 import { customFetch } from "@/api/mutator"
 import {
@@ -349,6 +350,90 @@ describe("two subscriptions supplying the same classes", () => {
     expect(marksOfToday().uidHiddenEvents).toEqual(["renamed"])
     expect(visibleClasses().map(({ id }) => id)).toEqual(["one"])
   })
+
+  it.each(["on phone", "from account", "on refresh"] as const)(
+    "never hides a different class after losing a candidate %s",
+    async (how) => {
+      const [first, second] = await pair()
+      second.events[0]!.title = "Something else"
+      hideClass("one")
+      await refresh(refreshAnswer([first, second]))
+      expect(visibleClasses()).toHaveLength(2)
+      if (how === "from account") {
+        await signIn()
+        await applyToPhone({
+          do: "remove",
+          kind: "calendar",
+          record: subscriptionOf("new"),
+        })
+      } else if (how === "on phone") await remove("new")
+      first.events = []
+      const reply = refreshAnswer(
+        how === "on refresh" ? [first, second] : [second],
+      )
+      await refresh(reply)
+      await refresh(reply)
+      expect(visibleClasses().map(({ id }) => id)).toEqual(["one"])
+      expect(db.select().from(classMarks).get()).toMatchObject({
+        hidden: true,
+        class: null,
+      })
+    },
+  )
+
+  it.each(["remove", "moveCalendar"] as const)(
+    "leaves an ambiguous id-only exam mark unassigned after account %s",
+    async (how) => {
+      const [first, second] = await pair()
+      second.events[0]!.title = "Something else"
+      await signIn()
+      await applyToPhone({
+        do: "put",
+        kind: "classMark",
+        record: getIdOnlyMarkKey("one")!,
+        fields: { exam: "yes" },
+      })
+      await refresh(refreshAnswer([first, second]))
+      const from = subscriptionOf("new")
+      await applyToPhone(
+        how === "remove"
+          ? { do: "remove", kind: "calendar", record: from }
+          : { do: "moveCalendar", from, to: subscriptionOf("old") },
+      )
+      await refresh(refreshAnswer([second]))
+      expect(marksOfToday().forcedUids).toEqual([])
+      expect(db.select().from(classMarks).get()).toMatchObject({
+        class: null,
+        exam: "forced",
+      })
+    },
+  )
+
+  it.each(["on phone", "from account"] as const)(
+    "remembers a pending class before its calendar goes away %s",
+    async (how) => {
+      const [first, second] = await pair()
+      second.events[0]!.title = "Something else"
+      // Same id and start would match a saved class by rule 4 after removal.
+      second.events[0]!.startsAt = "2027-01-12T10:00:00.000Z"
+      hideClass("one")
+      insertOldTask("t", "one")
+      await refresh(refreshAnswer([first], { unsaved: ["token-old"] }))
+      if (how === "on phone") await remove("new")
+      else {
+        await signIn()
+        await applyToPhone({
+          do: "remove",
+          kind: "calendar",
+          record: subscriptionOf("new"),
+        })
+      }
+      await refresh(refreshAnswer([second]))
+      expect(ownerOf("t")).toMatchObject({ class: { title: "Class one" } })
+      expect(db.select().from(classMarks).get()?.class).toContain("Class one")
+      expect(visibleClasses().map(({ id }) => id)).toEqual(["one"])
+    },
+  )
 
   it("keeps the target room when the account merges two imports", async () => {
     const feeds = await pair()

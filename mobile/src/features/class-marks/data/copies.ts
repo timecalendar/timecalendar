@@ -12,6 +12,8 @@ import {
   hasUnansweredCalendar,
   type StudentTimetable,
   loadTimetable,
+  loneAliases,
+  sourcesByUid,
 } from "@/features/event-checklists/data/timetable"
 
 import { importOldMarks } from "./import"
@@ -34,17 +36,39 @@ function saveMarkCopies(
     .from(classMarks)
     .where(isNull(classMarks.class))
     .all()
-  const ready =
+  if (waiting.length === 0) return
+  const waitForAccount =
     waiting.some(({ classUid }) => classUid === null) && hasEmptyCalendar(tx)
-      ? waiting.filter(({ classUid }) => classUid !== null)
-      : waiting
-  if (ready.length === 0) return
   const timetable = loadTimetable(tx)
   const pending = hasUnansweredCalendar(timetable, received)
-  const supplied = new Set(timetable.sources.map(({ uid }) => uid.trim()))
-  const edits = ready.flatMap((mark): StudentEdit[] => {
-    const uid = findIdOfMark(mark, timetable)
-    if (!uid || (supplied.has(uid) && !timetable.classes.has(uid))) return []
+  const supplied = sourcesByUid(timetable)
+  const former = sourcesByUid(before)
+  const survivors = loneAliases(timetable)
+  const edits = waiting.flatMap((mark): StudentEdit[] => {
+    const uid =
+      findIdOfMark(mark, timetable) ?? (before && findIdOfMark(mark, before))
+    if (!uid) return []
+    const previousSources = former.get(uid)
+    const lost =
+      previousSources &&
+      !before?.classes.has(uid) &&
+      [...previousSources].some((id) => !supplied.get(uid)?.has(id))
+    if (lost || survivors.has(uid))
+      return [
+        {
+          do: "change",
+          kind: "classMark",
+          record: mark.key,
+          fields: {},
+          details: { classUid: "" },
+          isRepair: true,
+        },
+      ]
+    if (
+      (waitForAccount && mark.classUid === null) ||
+      (supplied.has(uid) && !timetable.classes.has(uid))
+    )
+      return []
     // A deferred copy still belongs to the class before the school changed it.
     const previous =
       mark.classUid && before ? copyPresentClass(before, uid) : null

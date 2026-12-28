@@ -8,6 +8,7 @@ import {
 import { and, eq, inArray, ne, sql } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 
+import { copiesBeforeRemoval } from "./class-removal"
 import {
   type CalendarOnServer,
   canonicalJson,
@@ -485,7 +486,7 @@ function diff(
         if (
           name === "owner" &&
           row?.owner === null &&
-          (context.byStudent || !("classId" in (value as Row)))
+          (context.byStudent || edit.isRepair || !("classId" in (value as Row)))
         )
           Object.assign(patch, stored)
         continue
@@ -1008,6 +1009,11 @@ function remove(
   const found = findRows(context, kind, id)
   if (found.length === 0) return { record: id, outcome: "missing" }
   const rows = sameItem(kind, found)
+
+  if (kind === "calendar")
+    for (const row of rows)
+      for (const edit of copiesBeforeRemoval(tx, row.id as string))
+        save(context, edit)
 
   let tasks: ReturnType<typeof tasksOf> = []
   // A class can have the same id: its tasks stay. And another event with this id

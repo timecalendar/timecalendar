@@ -441,7 +441,8 @@ export const subjectOverrides = sqliteTable("subject_overrides", {
 //    from its id alone when the class was no longer known.
 //  - `class` is the copy of that class, as JSON. Written once.
 //  - `classUid` is the plain id behind a key made from an id alone: the key is a
-//    hash. Never sent to a server.
+//    hash. Empty when a candidate was lost and the id is no longer safe to use.
+//    Never sent to a server.
 export const classMarks = sqliteTable("class_marks", {
   key: text("key").primaryKey(),
   class: text("class"),

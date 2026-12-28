@@ -19,6 +19,8 @@ import {
   copyPresentClass,
   hasEmptyCalendar,
   loadTimetable,
+  loneAliases,
+  sourcesByUid,
   hasUnansweredCalendar,
   type StudentTimetable,
 } from "./timetable"
@@ -61,21 +63,9 @@ const isEvent = (tx: Transaction, uid: string): boolean =>
     .limit(1)
     .all().length > 0
 
-function sourcesByUid(timetable?: StudentTimetable) {
-  const sources = new Map<string, Set<string>>()
-  for (const { uid, calendarId } of timetable?.sources ?? []) {
-    const id = uid.trim()
-    let calendars = sources.get(id)
-    if (!calendars) sources.set(id, (calendars = new Set()))
-    calendars.add(calendarId)
-  }
-  return sources
-}
-
 interface Coverage {
   before?: StudentTimetable | undefined
   received?: ReadonlySet<string> | undefined
-  removing?: string
 }
 
 /**
@@ -83,9 +73,9 @@ interface Coverage {
  * sources converge we can take a copy. If a candidate disappears, leave the
  * task for manual assignment instead of giving it to the survivor.
  */
-export function saveTaskOwners(
+function saveTaskOwners(
   tx: Transaction,
-  { before, received, removing }: Coverage = {},
+  { before, received }: Coverage = {},
 ): StudentTimetable | undefined {
   const tasks = findTasksWithoutOwner(tx)
   if (tasks.length === 0) return
@@ -97,13 +87,7 @@ export function saveTaskOwners(
   )
   const former = sourcesByUid(before)
   const now = sourcesByUid(timetable)
-  // Account operations can remove a calendar without going through the
-  // phone's removal screen. A lone aliased meeting is a survivor of a
-  // collision. Its old school id still cannot identify the original task.
-  const aliases = new Map<string, number>()
-  for (const { uid, displayUid } of timetable.classes.values()) {
-    if (displayUid) aliases.set(uid, (aliases.get(uid) ?? 0) + 1)
-  }
+  const survivors = loneAliases(timetable)
   const edits = tasks.flatMap((task) => {
     const { eventUid } = task
     const present = timetable.classes.get(eventUid)
@@ -115,17 +99,11 @@ export function saveTaskOwners(
       !previous?.has(present.calendarId)
     const lostCandidate =
       previous && [...previous].some((id) => !current?.has(id))
-    const willLose = removing && current?.has(removing)
     // A copy delayed by a still-loading calendar belongs to the old class.
     // The school may have changed its id or reused it in this answer.
     const old = before && copyPresentClass(before, eventUid)
     if (old && (lostCandidate || present)) return [repair(task, { class: old })]
-    if (
-      isNew ||
-      lostCandidate ||
-      aliases.get(eventUid) === 1 ||
-      (willLose && !present)
-    )
+    if (isNew || lostCandidate || survivors.has(eventUid))
       return [
         repair(
           task,
@@ -134,7 +112,7 @@ export function saveTaskOwners(
             : { classId: eventUid },
         ),
       ]
-    if (waiting && !willLose && !previous) return []
+    if (waiting && !previous) return []
     const copy = copyPresentClass(timetable, eventUid)
     if (copy) return [repair(task, { class: copy })]
     return isLoaded && !current && !isEvent(tx, eventUid)

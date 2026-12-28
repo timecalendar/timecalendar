@@ -7,6 +7,7 @@ import {
 
 import {
   calendarEvents,
+  classSourceColumns,
   desc,
   preferredClass,
   db,
@@ -72,16 +73,7 @@ export function indexStudentClasses(
  */
 export function loadTimetable(reader: Reader = db): StudentTimetable {
   const events: (StudentClass & PickedClass)[] = reader
-    .select({
-      uid: calendarEvents.uid,
-      displayUid: calendarEvents.displayUid,
-      title: calendarEvents.title,
-      start: calendarEvents.startsAt,
-      end: calendarEvents.endsAt,
-      location: calendarEvents.location,
-      calendarId: calendarEvents.userCalendarId,
-      allDay: calendarEvents.allDay,
-    })
+    .select(classSourceColumns)
     .from(calendarEvents)
     .orderBy(desc(preferredClass))
     .all()
@@ -153,4 +145,25 @@ export function readTimetable(): StudentTimetable {
   if (known?.revision !== now)
     known = { revision: now, timetable: loadTimetable() }
   return known.timetable
+}
+
+export function sourcesByUid(timetable?: StudentTimetable) {
+  const sources = new Map<string, Set<string>>()
+  for (const { uid, calendarId } of timetable?.sources ?? []) {
+    const id = uid.trim()
+    let calendars = sources.get(id)
+    if (!calendars) sources.set(id, (calendars = new Set()))
+    calendars.add(calendarId)
+  }
+  return sources
+}
+
+// A merge of two subscriptions can leave just one of several meetings
+// using the same id. The survivor cannot claim an edit made by id alone.
+export function loneAliases(timetable: StudentTimetable): Set<string> {
+  const aliases = new Map<string, number>()
+  for (const { uid, displayUid } of timetable.classes.values()) {
+    if (displayUid) aliases.set(uid, (aliases.get(uid) ?? 0) + 1)
+  }
+  return new Set([...aliases].flatMap(([uid, n]) => (n === 1 ? [uid] : [])))
 }
