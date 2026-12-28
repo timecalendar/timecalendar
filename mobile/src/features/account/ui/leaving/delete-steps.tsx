@@ -99,12 +99,15 @@ export function DeleteSteps({
             onPress={actions.continueWithApple}
             testID="delete-continue-with-apple"
           />
-          <Choice
-            variant="destructive"
-            label={t("account.leaving.apple.skip")}
-            onPress={actions.skipApple}
-            testID="delete-skip-apple"
-          />
+          {/* Only once Apple did not go through: the account can still be deleted. */}
+          {state.problem ? (
+            <Choice
+              variant="destructive"
+              label={t("account.leaving.apple.skip")}
+              onPress={actions.skipApple}
+              testID="delete-skip-apple"
+            />
+          ) : null}
         </Choices>
       </StepPage>
     )

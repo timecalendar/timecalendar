@@ -299,10 +299,17 @@ describe("with an account that uses Apple", () => {
     },
   )
 
+  it("offers one way at first: with Apple", async () => {
+    await openApple()
+    expect(screen.getByTestId("delete-continue-with-apple")).toBeOnTheScreen()
+    expect(screen.queryByTestId("delete-skip-apple")).toBeNull()
+  })
+
   it("deletes without it, and gives the steps of Apple", async () => {
     const { server } = await openApple()
+    server.confirmWithApple.mockResolvedValueOnce({ status: "refused" })
+    await press("delete-continue-with-apple")
     await press("delete-skip-apple")
-    expect(server.confirmWithApple).not.toHaveBeenCalled()
     expect(server.deleteAccount).toHaveBeenCalledWith({
       account: "of léa",
       appleConfirmation: null,
@@ -467,8 +474,10 @@ describe.each(["ios", "android"] as const)(
       })
 
       it("paints the deletion without the step of Apple", async () => {
-        await open({ identity: IDENTITIES.apple })
+        const { server } = await open({ identity: IDENTITIES.apple })
         await press("delete-account")
+        server.confirmWithApple.mockResolvedValueOnce({ status: "refused" })
+        await press("delete-continue-with-apple")
         expect(colorOf("delete-skip-apple")).toBe(colors.destructive)
         expect(colorOf("delete-continue-with-apple")).toBe(colors.onPrimary)
       })

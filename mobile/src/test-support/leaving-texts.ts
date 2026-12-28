@@ -63,7 +63,6 @@ export const SCREEN_TEXTS = {
     "apple-step": [
       "Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple.",
       "Continuer avec Apple",
-      "Supprimer sans cette étape",
     ],
     "delete-problems": [
       "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
@@ -122,7 +121,6 @@ export const SCREEN_TEXTS = {
     "apple-step": [
       "Confirm with Apple so that TimeCalendar is also removed from your Apple Account.",
       "Continue with Apple",
-      "Delete without this step",
     ],
     "delete-problems": [
       "Deletion did not go through. Your account still exists. Try again.",
