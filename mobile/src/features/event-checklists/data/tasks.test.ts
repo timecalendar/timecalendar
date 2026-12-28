@@ -206,7 +206,7 @@ describe("with 5,000 classes and 500 tasks", () => {
 
     let timetableReads = 0
     database.onExecute = (source) => {
-      if (/^select [^;]* from "calendar_events"$/iu.test(source))
+      if (/^select [^;]* from "calendar_events" order by/iu.test(source))
         timetableReads += 1
     }
     const search = measure(() => readTasks())

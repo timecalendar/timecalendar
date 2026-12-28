@@ -3,6 +3,7 @@ import type { AnySQLiteSelect } from "drizzle-orm/sqlite-core"
 import { SQLiteTable } from "drizzle-orm/sqlite-core"
 import { useEffect, useState } from "react"
 
+import { calendarEvents, userCalendars } from "./schema"
 import { subscribeToTableChanges } from "./table-changes"
 
 // The seam's reactive relational read — a DROP-IN for Drizzle's `useLiveQuery`
@@ -99,7 +100,9 @@ export function useLiveQuery<
     )
 
     // A burst of changes gives one read, always after its last event.
-    const unsubscribe = subscribeToTableChanges([table], readAgain)
+    // A visibility change can select a different copy without a refresh.
+    const tables = table === calendarEvents ? [table, userCalendars] : [table]
+    const unsubscribe = subscribeToTableChanges(tables, readAgain)
 
     return () => {
       active = false

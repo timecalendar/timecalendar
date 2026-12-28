@@ -9,6 +9,11 @@ import { useSyncExternalStore } from "react"
 
 import {
   calendarEvents,
+  type CalendarClassRow,
+  and,
+  classColumns,
+  classEventId,
+  preferredClass,
   checklistItems,
   dateMarks,
   db,
@@ -34,6 +39,7 @@ import { recordUnknownError } from "@/firebase"
 
 import {
   copyPresentClass,
+  displayIdOf,
   type Reader,
   indexStudentClasses,
   loadTimetable,
@@ -81,7 +87,7 @@ export interface TaskBook {
    * The classes and the events that have tasks, read in the same moment. The tasks of an
    * event that repeats are on its first date that still shows.
    */
-  classRows: readonly (typeof calendarEvents.$inferSelect)[]
+  classRows: readonly CalendarClassRow[]
   eventRows: readonly PersonalEventRow[]
 }
 
@@ -226,7 +232,7 @@ export function loadTasks(
 
   const groups = new Map<string, Found[]>()
   for (const { events, tasks: own } of matched.classes) {
-    const uid = events[0].uid.trim()
+    const uid = displayIdOf(events[0])
     groups.set(uid, [...(groups.get(uid) ?? []), ...own])
   }
   for (const [uid, own] of matched.personalEvents)
@@ -252,12 +258,15 @@ export function loadTasks(
       byEvent.size === 0
         ? []
         : reader
-            .select()
+            .select(classColumns)
             .from(calendarEvents)
             .where(
-              inArray(sql`trim(${calendarEvents.uid}, ${ID_PADDING})`, [
-                ...byEvent.keys(),
-              ]),
+              and(
+                preferredClass,
+                inArray(sql`trim(${classEventId}, ${ID_PADDING})`, [
+                  ...byEvent.keys(),
+                ]),
+              ),
             )
             .all(),
     eventRows: first.rows.filter(({ uid }) => byEvent.has(uid.trim())),
@@ -301,7 +310,7 @@ export function loadTasksOfNow(): TaskBook {
  */
 export function countTasksOnlyOn(calendarId: string): number {
   try {
-    const { classes, calendars } = readTimetable()
+    const { classes, calendars, sources } = readTimetable()
     const onIt = readTasks().tasks.filter(
       ({ place, item }) =>
         (place === "id" || typeof place === "number") &&
@@ -309,7 +318,7 @@ export function countTasksOnlyOn(calendarId: string): number {
     )
     if (onIt.length === 0) return 0
     const others = indexStudentClasses(
-      [...classes.values()].filter((one) => one.calendarId !== calendarId),
+      sources.filter((one) => one.calendarId !== calendarId),
       calendars.filter(({ id }) => id !== calendarId),
     )
     return onIt.filter(({ savedClass }) => !findClass(savedClass, others))

@@ -4,6 +4,7 @@ import {
   type SubjectKey,
 } from "@timecalendar/client-core/subjects"
 
+import { displayIdOf } from "@/features/event-checklists/data/timetable"
 import type { DateToHold } from "@/features/personal-events/data"
 
 import { clearLostMarks, findTitle, markSubject, markUid } from "./edits"
@@ -28,13 +29,16 @@ export type ExamTarget = ClassToMark | DateToHold
  * is not the class the student saw, even with the same id and start.
  */
 function uidOf(
-  { timetable: { index } }: PlacedMarks,
+  { timetable: { index, classes } }: PlacedMarks,
   target: ClassToMark,
 ): string | undefined {
   if (typeof target === "string") return target
-  const found = findClass(target, index)?.events[0]
+  const current = target.uid && classes.get(target.uid)
+  const saved =
+    current && current.displayUid ? { ...target, uid: current.uid } : target
+  const found = findClass(saved, index)?.events[0]
   return found && index.keyOf(found.title) === index.keyOf(target.title)
-    ? found.uid
+    ? displayIdOf(found)
     : undefined
 }
 

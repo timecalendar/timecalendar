@@ -9,6 +9,8 @@ import {
 import {
   copyPresentClass,
   hasEmptyCalendar,
+  hasUnansweredCalendar,
+  type StudentTimetable,
   loadTimetable,
 } from "@/features/event-checklists/data/timetable"
 
@@ -22,7 +24,11 @@ import { findIdOfMark } from "./match"
  * A mark of an account can be on a class of a calendar that still loads, while another
  * calendar uses the same id: its copy, which is for ever, waits until all have classes.
  */
-function saveMarkCopies(tx: Transaction): void {
+function saveMarkCopies(
+  tx: Transaction,
+  received?: ReadonlySet<string>,
+  before?: StudentTimetable,
+): StudentTimetable | undefined {
   const waiting = tx
     .select({ key: classMarks.key, classUid: classMarks.classUid })
     .from(classMarks)
@@ -34,9 +40,11 @@ function saveMarkCopies(tx: Transaction): void {
       : waiting
   if (ready.length === 0) return
   const timetable = loadTimetable(tx)
+  const pending = hasUnansweredCalendar(timetable, received)
   const edits = ready.flatMap((mark): StudentEdit[] => {
     const uid = findIdOfMark(mark, timetable)
-    const copy = uid === null ? null : copyPresentClass(timetable, uid)
+    if (!uid || (pending && !before?.classes.has(uid))) return []
+    const copy = copyPresentClass(timetable, uid)
     return copy
       ? [
           {
@@ -50,22 +58,27 @@ function saveMarkCopies(tx: Transaction): void {
       : []
   })
   writeStudentEdits(edits, { tx })
+  return timetable
 }
 
 /** Turns the old texts into rows, and gives a copy to the marks that lack one. */
-export function saveMarks(tx: Transaction): void {
+export function saveMarks(tx: Transaction): StudentTimetable | undefined {
   placeLearned(tx)
   importOldMarks(tx)
-  saveMarkCopies(tx)
+  return saveMarkCopies(tx)
 }
 
 /**
  * Every replacement of the timetable goes through here: the marks take a copy of the
  * old classes before they go, then of those that just arrived.
  */
-export function replaceMarkedClasses<T>(tx: Transaction, replace: () => T): T {
-  saveMarks(tx)
+export function replaceMarkedClasses<T>(
+  tx: Transaction,
+  replace: () => T,
+  received?: ReadonlySet<string>,
+): T {
+  const before = saveMarks(tx)
   const result = replace()
-  saveMarkCopies(tx)
+  saveMarkCopies(tx, received, before)
   return result
 }

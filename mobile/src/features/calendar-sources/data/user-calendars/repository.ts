@@ -13,6 +13,7 @@ import {
   writeDeviceData,
   writeStudentEdits,
 } from "@/db"
+import { saveTaskOwners } from "@/features/event-checklists/data/class-copies"
 import { saveReplacedCalendar } from "@/features/event-checklists/data/replaced-calendars"
 import { recordUnknownError } from "@/firebase"
 
@@ -115,7 +116,9 @@ function edit(
         [describe(id, { subscriptionId, ...(facts && { calendar: facts }) })],
         { tx },
       )
-    writeStudentEdits([toEdit(subscriptionId)], { tx })
+    const change = toEdit(subscriptionId)
+    if (change.do === "delete") saveTaskOwners(tx, { removing: id })
+    writeStudentEdits([change], { tx })
   })
 }
 

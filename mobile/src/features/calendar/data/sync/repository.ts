@@ -1,9 +1,11 @@
+import { getClassMarkKey } from "@timecalendar/client-core/classes"
+
 import {
   calendarEvents,
   db,
   type DeviceWrite,
   inArray,
-  notInArray,
+  asc,
   placeLearned,
   sql,
   type Transaction,
@@ -28,7 +30,7 @@ type CalendarEventInsert = typeof calendarEvents.$inferInsert
 // manual pass — there is no list-after-restart Maestro target this ship).
 
 // SQLite caps the number of bound variables per statement (~999); chunk the bulk
-// insert well under that. 15 columns × ~60 rows ≈ 900 binds, so 50 rows/chunk is
+// insert well under that. 17 columns × 50 rows = 850 binds, so 50 rows/chunk is
 // a safe, simple bound that never trips the limit.
 const INSERT_CHUNK_SIZE = 50
 
@@ -107,29 +109,6 @@ function saveMissing(
 }
 
 /**
- * The classes that the student sees through these calendars, each with its calendar.
- * They stay there when another calendar comes with one of them, which only brings its
- * newest content. Else it would leave the screen when that one is hidden, and the phone
- * when that one no longer has it.
- */
-const readClassesShownBy = (
-  tx: Transaction,
-  calendars: readonly { id: string; visible: boolean }[],
-): ReadonlyMap<string, string> => {
-  const shown = calendars.flatMap(({ id, visible }) => (visible ? [id] : []))
-  if (shown.length === 0) return new Map()
-  const rows = tx
-    .select({
-      uid: calendarEvents.uid,
-      userCalendarId: calendarEvents.userCalendarId,
-    })
-    .from(calendarEvents)
-    .where(inArray(calendarEvents.userCalendarId, shown))
-    .all()
-  return new Map(rows.map(({ uid, userCalendarId }) => [uid, userCalendarId]))
-}
-
-/**
  * The sync's local commit. The classes of the calendars that came back replace those
  * of the phone, and every other calendar keeps its own: no answer can empty a calendar
  * that is not in it. Without `answer`, the rows are the whole timetable.
@@ -151,7 +130,6 @@ export async function commitSync(
         id: userCalendars.id,
         token: userCalendars.token,
         unavailableSince: userCalendars.unavailableSince,
-        visible: userCalendars.visible,
       })
       .from(userCalendars)
       .all()
@@ -165,16 +143,12 @@ export async function commitSync(
     const kept = held.filter(({ id }) => !replaced.has(id))
     const keptIds = new Set(kept.map(({ id }) => id))
     if (answer) saveMissing(tx, held, answer)
-    const shownClasses = readClassesShownBy(tx, kept)
     return {
       written: writeRows(
         tx,
-        rows.flatMap((row) => {
-          if (!replaced.has(row.userCalendarId)) return []
-          const userCalendarId = shownClasses.get(row.uid) ?? row.userCalendarId
-          return [{ ...row, userCalendarId }]
-        }),
+        rows.filter((row) => replaced.has(row.userCalendarId)),
         [...keptIds],
+        replaced,
       ),
       received: answer
         ? new Set([...answer.received].filter((id) => !keptIds.has(id)))
@@ -186,67 +160,107 @@ export async function commitSync(
   return commit
 }
 
-// Two calendars may carry the SAME iCal UID (two student groups sharing one
-// lecture or a public holiday). `uid` is the table's primary key — and the key
-// of event details, hidden events and checklists — so one row per uid is kept:
-// the first occurrence, in the server's calendar order, which makes the result
-// deterministic across syncs. Without it the batch insert fails with
-// SQLITE_CONSTRAINT_PRIMARYKEY and the whole sync is lost, permanently.
-export function dedupeByUid(
+/** The first occurrence of each trimmed school id *within its calendar*. */
+function dedupeByUid(
   rows: readonly CalendarEventInsert[],
 ): CalendarEventInsert[] {
-  const seen = new Set<string>()
+  const calendars = new Map<string, Set<string>>()
   const unique: CalendarEventInsert[] = []
   for (const row of rows) {
-    // Trimmed, as `dtoToRow` stores it: a padded duplicate is the same event,
-    // and a blank uid is no identity at all.
     const uid = row.uid.trim()
-    if (uid.length === 0 || seen.has(uid)) continue
+    if (!uid) continue
+    let seen = calendars.get(row.userCalendarId)
+    if (!seen) calendars.set(row.userCalendarId, (seen = new Set()))
+    if (seen.has(uid)) continue
     seen.add(uid)
-    unique.push(uid === row.uid ? row : { ...row, uid })
+    unique.push({ ...row, uid })
   }
   return unique
+}
+
+/**
+ * Most classes keep their school id everywhere. When different meetings reuse it,
+ * give *each* meeting its own local route, leaving the ambiguous id unclaimed.
+ * Use the shared class identity (id, school title and UTC second), never the room.
+ * Unusable identities cannot be matched safely across calendars.
+ */
+function assignDisplayIds(rows: CalendarEventInsert[]): void {
+  const groups = new Map<string, CalendarEventInsert[]>()
+  for (const [sourceOrder, row] of rows.entries()) {
+    row.sourceOrder = sourceOrder
+    row.displayUid = null
+    const group = groups.get(row.uid)
+    if (group) group.push(row)
+    else groups.set(row.uid, [row])
+  }
+  const taken = new Set(groups.keys())
+  for (const group of groups.values()) {
+    if (group.length === 1) continue
+    // Identical school payloads need no hashing, even for large shared feeds.
+    const first = group[0]!
+    if (
+      group.every(
+        (row) => row.title === first.title && row.startsAt === first.startsAt,
+      )
+    )
+      continue
+    const meetings = new Map<string, CalendarEventInsert[]>()
+    for (const row of group) {
+      const key =
+        getClassMarkKey({
+          uid: row.uid,
+          title: row.title,
+          start: row.startsAt,
+        }) ?? JSON.stringify([row.uid, row.userCalendarId])
+      const meeting = meetings.get(key)
+      if (meeting) meeting.push(row)
+      else meetings.set(key, [row])
+    }
+    if (meetings.size === 1) continue
+    for (const [key, meeting] of meetings) {
+      let id = `class-${key}`
+      while (taken.has(id)) id = `_${id}`
+      taken.add(id)
+      for (const row of meeting) row.displayUid = id
+    }
+  }
 }
 
 function writeRows(
   tx: Transaction,
   rows: readonly CalendarEventInsert[],
   keptCalendars: readonly string[] = [],
+  received?: ReadonlySet<string>,
 ): number {
-  return replaceTimetable(tx, () =>
-    replaceMarkedClasses(tx, () =>
-      replaceRows(tx, dedupeByUid(rows), keptCalendars),
-    ),
-  )
-}
-
-function replaceRows(
-  tx: Transaction,
-  unique: readonly CalendarEventInsert[],
-  keptCalendars: readonly string[],
-): number {
-  tx.delete(calendarEvents)
-    .where(
-      keptCalendars.length > 0
-        ? notInArray(calendarEvents.userCalendarId, [...keptCalendars])
-        : // `1 = 1` keeps SQLite off its truncate optimization, which skips the
-          // update hook the calendar window store listens to.
-          sql`1 = 1`,
-    )
-    .run()
-  for (let i = 0; i < unique.length; i += INSERT_CHUNK_SIZE) {
-    const chunk = unique.slice(i, i + INSERT_CHUNK_SIZE)
-    // A class that a kept calendar shares with one that came: the new content wins.
-    if (keptCalendars.length > 0)
-      tx.delete(calendarEvents)
-        .where(
-          inArray(
-            calendarEvents.uid,
-            chunk.map(({ uid }) => uid),
-          ),
-        )
+  function replace() {
+    const next = dedupeByUid(rows)
+    const written = next.length
+    // An omitted source can share a class (or just its uid) with a new one.
+    // Keep its entire payload, after the fresh ones in its previous order.
+    if (keptCalendars.length > 0) {
+      const kept = tx
+        .select()
+        .from(calendarEvents)
+        .where(inArray(calendarEvents.userCalendarId, [...keptCalendars]))
+        .orderBy(asc(calendarEvents.sourceOrder))
+        .all()
+      for (const row of kept) next.push(row)
+    }
+    assignDisplayIds(next)
+    // A WHERE keeps SQLite from skipping the update hook on a truncate.
+    tx.delete(calendarEvents)
+      .where(sql`1 = 1`)
+      .run()
+    for (let i = 0; i < next.length; i += INSERT_CHUNK_SIZE) {
+      tx.insert(calendarEvents)
+        .values(next.slice(i, i + INSERT_CHUNK_SIZE))
         .run()
-    tx.insert(calendarEvents).values(chunk).run()
+    }
+    return written
   }
-  return unique.length
+  return replaceTimetable(
+    tx,
+    () => replaceMarkedClasses(tx, replace, received),
+    received,
+  )
 }

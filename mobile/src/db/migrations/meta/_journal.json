@@ -78,6 +78,13 @@
       "when": 1798232681128,
       "tag": "0010_repeating_events",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798497075956,
+      "tag": "0011_shared_classes",
+      "breakpoints": true
     }
   ]
 }

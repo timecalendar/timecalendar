@@ -2,6 +2,7 @@ import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
 
 import {
   calendarEvents,
+  classEventId,
   classMarks,
   db,
   importedTexts,
@@ -55,7 +56,7 @@ export function marksOfToday(): HiddenEventsSet & ExamOverridesSet {
   const { hidden, exams } = getMarkBook()
   const present = new Set(
     [
-      ...db.select({ uid: calendarEvents.uid }).from(calendarEvents).all(),
+      ...db.select({ uid: classEventId }).from(calendarEvents).all(),
       ...db.select({ uid: personalEvents.uid }).from(personalEvents).all(),
     ].map(({ uid }) => uid.trim()),
   )

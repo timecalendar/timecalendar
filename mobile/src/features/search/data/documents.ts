@@ -3,7 +3,7 @@ import {
   toExamOverridesLookup,
 } from "@timecalendar/client-core/exams"
 
-import type { calendarEvents } from "@/db"
+import type { CalendarClassRow } from "@/db"
 import {
   type CalendarEvent,
   decodePersonalEventRows,
@@ -26,7 +26,7 @@ import {
 import { isExamEvent } from "./exam"
 import { type FoldedText, foldText } from "./fold"
 
-export type SyncedEventRow = typeof calendarEvents.$inferSelect
+export type SyncedEventRow = CalendarClassRow
 export type SearchTask = Pick<ChecklistItem, "content" | "isChecked">
 
 export interface SearchChecklistItem {

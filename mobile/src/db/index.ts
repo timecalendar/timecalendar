@@ -231,3 +231,10 @@ export { newId } from "./id"
 // The four pure row↔domain mapper primitives (TEXT-ISO dates + null↔undefined
 // passthroughs) the feature data mappers share — see mappers.ts.
 export { dateToIso, isoToDate, nullToUndef, undefToNull } from "./mappers"
+
+export {
+  type CalendarClassRow,
+  classColumns,
+  classEventId,
+  preferredClass,
+} from "./class-rows"

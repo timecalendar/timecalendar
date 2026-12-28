@@ -1,4 +1,10 @@
-import { calendarEvents, db, useLiveQuery } from "@/db"
+import {
+  calendarEvents,
+  classColumns,
+  preferredClass,
+  db,
+  useLiveQuery,
+} from "@/db"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   encodeExamOverrides,
@@ -34,7 +40,9 @@ export interface SearchIndex {
  * in memory, with no SQL on the typing path.
  */
 export function useSearchIndex(now: Date): SearchIndex {
-  const synced = useLiveQuery(db.select().from(calendarEvents))
+  const synced = useLiveQuery(
+    db.select(classColumns).from(calendarEvents).where(preferredClass),
+  )
   const personal = usePersonalEventRows(now)
   const tasks = useTasks()
   // The hidden set is re-parsed on every render; its encoded form is the

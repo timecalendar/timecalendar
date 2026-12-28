@@ -1,8 +1,8 @@
-import type { calendarEvents, personalEvents } from "@/db"
+import type { CalendarClassRow, personalEvents } from "@/db"
 
 import { decodePersonalEventRows, decodeSyncedEventRows } from "./event-decoder"
 
-type SyncedRow = typeof calendarEvents.$inferSelect
+type SyncedRow = CalendarClassRow
 type PersonalRow = typeof personalEvents.$inferSelect
 
 function synced(overrides: Partial<SyncedRow> = {}): SyncedRow {

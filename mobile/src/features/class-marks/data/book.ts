@@ -5,7 +5,10 @@ import {
 } from "@timecalendar/client-core/exams"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 
-import type { StudentClass } from "@/features/event-checklists/data/timetable"
+import {
+  displayIdOf,
+  type StudentClass,
+} from "@/features/event-checklists/data/timetable"
 
 import type { MarkRows, PlacedMarks } from "./match"
 import { emptyHiddenEvents, type HiddenEventsSet } from "./types"
@@ -77,13 +80,14 @@ export function buildMarkBook(
 
   const hiddenClasses: StudentClass[] = []
   for (const marked of placed?.matched.marked ?? []) {
-    const uids = marked.events.map(({ uid }) => uid.trim())
+    const first = marked.events[0]
+    const uid = displayIdOf(first)
     if (marked.hidden) {
-      hidden.uidHiddenEvents.push(...uids)
-      hiddenClasses.push(marked.events[0])
+      hidden.uidHiddenEvents.push(uid)
+      hiddenClasses.push({ ...first, uid })
     }
-    if (marked.exam === "forced") exams.forcedUids.push(...uids)
-    if (marked.exam === "dismissed") exams.dismissedUids.push(...uids)
+    if (marked.exam === "forced") exams.forcedUids.push(uid)
+    if (marked.exam === "dismissed") exams.dismissedUids.push(uid)
   }
 
   const notFound = placed?.matched.notFound ?? []

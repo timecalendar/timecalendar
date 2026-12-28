@@ -88,7 +88,7 @@ export function findIdOfMark(
   let uids = uidsByKey.get(timetable)
   if (!uids) {
     uids = new Map(
-      [...timetable.classes.keys()].map((uid) => [idOnlyKeyOf(uid), uid]),
+      timetable.sources.map(({ uid }) => [idOnlyKeyOf(uid.trim()), uid.trim()]),
     )
     uidsByKey.set(timetable, uids)
   }

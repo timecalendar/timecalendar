@@ -2,7 +2,7 @@ import type {
   CalendarEventCustomFields,
   CalendarEventForPublic,
 } from "@/api/generated/timeCalendar.schemas"
-import { calendarEvents } from "@/db"
+import type { CalendarClassRow } from "@/db"
 import { decodeSyncedEventRows } from "@/features/calendar/data/event-decoder"
 import type { CalendarEvent } from "@/features/calendar/data/types"
 
@@ -30,7 +30,7 @@ import type { CalendarEvent } from "@/features/calendar/data/types"
 // dtoToRow is the ONLY place the generated CalendarEventForPublic DTO type touches
 // the data layer, and it lives in data/ (B-1, the data/-only-seam rule).
 
-type CalendarEventRow = typeof calendarEvents.$inferSelect
+type CalendarEventRow = CalendarClassRow
 
 export function decodeFields(
   raw: string | null,

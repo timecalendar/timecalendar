@@ -1,6 +1,15 @@
 import { type Day, lastClassStart } from "@timecalendar/client-core/events"
 
-import { and, calendarEvents, db, desc, eq, inArray } from "@/db"
+import {
+  and,
+  calendarEvents,
+  classColumns,
+  preferredClass,
+  db,
+  desc,
+  eq,
+  inArray,
+} from "@/db"
 import { readUserCalendars } from "@/features/calendar-sources/data"
 import { getMarkBook } from "@/features/class-marks/data"
 import { recordUnknownError } from "@/firebase"
@@ -15,10 +24,11 @@ const ROWS_AT_ONCE = 50
 /** The newest classes first, from the index: the others are not read. */
 const selectNewestClasses = (calendarIds: string[], skipped: number) =>
   db
-    .select()
+    .select(classColumns)
     .from(calendarEvents)
     .where(
       and(
+        preferredClass,
         eq(calendarEvents.allDay, false),
         inArray(calendarEvents.userCalendarId, calendarIds),
       ),

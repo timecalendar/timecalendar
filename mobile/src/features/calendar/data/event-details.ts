@@ -4,7 +4,19 @@ import type {
   EventTypeEnum,
 } from "@/api/generated/timeCalendar.schemas"
 import { EventTypeEnum as EventTypeEnumValues } from "@/api/generated/timeCalendar.schemas"
-import { calendarEvents, db, eq, isoToDate, sql, useLiveQuery } from "@/db"
+import {
+  calendarEvents,
+  type CalendarClassRow,
+  and,
+  classColumns,
+  classEventId,
+  preferredClass,
+  db,
+  eq,
+  isoToDate,
+  sql,
+  useLiveQuery,
+} from "@/db"
 import {
   type EventSeries,
   type PersonalEventRow,
@@ -32,7 +44,7 @@ import { decodeFields } from "./sync/types"
 // title/date/lines/footer for both. The uid is unique across the two tables, so
 // at most one query resolves a row.
 
-type CalendarEventRow = typeof calendarEvents.$inferSelect
+type CalendarEventRow = CalendarClassRow
 
 // The full tag shape (mirrors the generated EventTag) — the lossy domain projects
 // tags to names only; the details surface needs color + icon too.
@@ -198,9 +210,9 @@ export function useEventDetails(
 ): UseEventDetails {
   const synced = useLiveQuery(
     db
-      .select()
+      .select(classColumns)
       .from(calendarEvents)
-      .where(eq(calendarEvents.uid, uid ?? "")),
+      .where(and(preferredClass, eq(classEventId, uid ?? ""))),
     [uid],
   )
   const personal = usePersonalEventRow(uid, day)
@@ -244,12 +256,15 @@ export function useSubjectOccurrenceCount(
   const trimmed = rawTitle?.trim() ?? ""
   const matching = useLiveQuery(
     db
-      .select({ uid: calendarEvents.uid })
+      .select({ uid: classEventId })
       .from(calendarEvents)
       .where(
-        trimmed === "" || rawTitle === undefined
-          ? sql`0`
-          : eq(calendarEvents.title, rawTitle),
+        and(
+          preferredClass,
+          trimmed === "" || rawTitle === undefined
+            ? sql`0`
+            : eq(calendarEvents.title, rawTitle),
+        ),
       ),
     [rawTitle ?? ""],
   )

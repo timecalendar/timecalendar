@@ -149,8 +149,9 @@ describe("the last class", () => {
     const plan = database.sqlite
       .prepare(`EXPLAIN QUERY PLAN ${reads[0]}`)
       .all(0, "cal-1", 50) as { detail: string }[]
-    expect(plan.map(({ detail }) => detail)).toEqual([
-      expect.stringContaining("USING INDEX calendar_events_range_idx"),
-    ])
+    const steps = plan.map(({ detail }) => detail).join("\n")
+    expect(steps).toContain("USING INDEX calendar_events_range_idx")
+    expect(steps).toMatch(/SEARCH candidate USING INDEX .* \(uid=\?\)/u)
+    expect(steps).not.toMatch(/SCAN |TEMP B-TREE/u)
   })
 })
