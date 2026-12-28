@@ -201,6 +201,8 @@ type Carrier = {
   readonly isRefused: boolean
   /** The deletion of its item had taken it along: a copy of the device sends it later. */
   readonly isGone: boolean
+  /** The account took this text, and the same request deleted the item after it. */
+  readonly isBeforeDeath: boolean
 }
 type Arrival = { readonly write: Write; readonly carrier: Carrier }
 /** A text that a line offers. */
@@ -722,7 +724,10 @@ export class Judge {
   /** What `#findWaitingAlone` said when its data left the account. */
   readonly #leftAlone = new Map<number, readonly [string, string][]>()
   /** The devices that stopped holding their data, with what they had by then. */
-  readonly #left = new Map<number, { holding: Holding; reason: Exception }>()
+  readonly #left = new Map<
+    number,
+    { holding: Holding; reason: Exception; at: number }
+  >()
   /** What waited with such a link: a restore may bring the calendar back. */
   #noLongerWaiting: readonly {
     readonly writes: Map<string, Write>
@@ -2270,6 +2275,10 @@ export class Judge {
     }
     const { live } = this.#side(account)
     const isIn = (one: Write) => this.#holds(dump, one)
+    const { deaths } = this.#side(account)
+    const isLastText = ({ key, what, value }: Write) =>
+      deaths.get(key)?.at === this.#now() &&
+      encode(this.#textsBeforeDeath(key, settled)[fieldOf({ what })]) === value
     for (const [index, answered] of settled.entries()) {
       const { change, result } = answered
       const { id, kind, record, link, at } = change
@@ -2317,6 +2326,7 @@ export class Judge {
             isWritten: isApplied && (isIn(write) || next.some(isIn)),
             isRefused: result?.status === "refused",
             isGone: result?.status === "gone",
+            isBeforeDeath: isApplied && isLastText(write),
           },
         ]
         if (result?.status === "gone" && write.device === device)
@@ -3002,7 +3012,11 @@ export class Judge {
       this.#findWaitingAlone(device, dump, this.#side(account)),
     )
     const { writes, deletions } = this.#pendingOf(device)
-    this.#left.set(device, { holding: { dump, offers }, reason })
+    this.#left.set(device, {
+      holding: { dump, offers },
+      reason,
+      at: this.#now(),
+    })
     // Two phones may hold one school link under two ids.
     const told = new Set(
       [...(said?.told ?? [])].map((key) => this.#names.get(key) ?? key),
@@ -3099,6 +3113,9 @@ export class Judge {
     // Yes and no come again: the other device may hold an earlier one.
     const isStillIn = (one: Dump, write: Write) =>
       this.#holds(one, write) && !this.#isTypedAgain(write)
+    // Typed elsewhere and never sent: what this device shows is an earlier equal value.
+    const isOnlyElsewhere = ({ arrivedAt, enteredAt, holders }: Write) =>
+      arrivedAt.length + enteredAt.length === 0 && !holders.has(device)
     // The only device that could give back what the server forgot.
     if (this.#restored.has(account))
       excuseTaken(
@@ -3108,6 +3125,7 @@ export class Judge {
             // What waits is in the list of this device, restore or not.
             writes.get(write.what) !== write &&
             this.#holds(dump, write) &&
+            !isOnlyElsewhere(write) &&
             !isElsewhere(write) &&
             !isStillIn(this.#side(account).live, write) &&
             !others.some((other) => isStillIn(other.dump, write)),
@@ -3609,7 +3627,11 @@ export class Judge {
   stillOut(device: number, account: number | null, holding: Holding): void {
     const { dump } = holding
     if (account === null) return
-    this.#left.set(device, { holding, reason: "notSentYet" })
+    this.#left.set(device, {
+      holding,
+      reason: "notSentYet",
+      at: this.#now(),
+    })
     for (const name of this.#itemsOf(dump))
       this.#side(account).givenUp.add(name)
     const { writes, deletions } = this.#pendingOf(device)
@@ -3825,8 +3847,13 @@ export class Judge {
     )
     const typed =
       move.at + death.delay - this.#movedBy(device, move.at, death.at)
+    // A request that arrives once more changes nothing, whatever its time looks like.
     const isLater = (one: Write) =>
-      one.carriers.some((carrier) => this.#typedForServer(one, carrier) > typed)
+      one.carriers.some(
+        (carrier) =>
+          this.#isNew(one, carrier) &&
+          this.#typedForServer(one, carrier) > typed,
+      )
     return owners.some(
       (one) =>
         one.account === account &&
@@ -4335,7 +4362,17 @@ export class Judge {
     if (cameBack(source, brought) || cameBack(brought, brought)) return []
     // Two copies of one calendar came together: the one that stays keeps its values (D05).
     if (source.broughtAt === broughtAt) return []
-    const why = this.#whyFillStays(source, brought)
+    // The restore took the value that this device brings, which had taken the place of the
+    // one that is back (D02, 3 and 5).
+    const isBackUnder =
+      brought.previous === source.value &&
+      this.#isGivenBack(
+        source,
+        brought,
+        ({ at, before }) => brought.at <= at && this.#holds(before, brought),
+      )
+    const why =
+      this.#whyFillStays(source, brought) ?? (isBackUnder ? "restore" : null)
     return why
       ? [why]
       : new Violation(
@@ -4344,23 +4381,36 @@ export class Judge {
         )
   }
 
+  /** A restore took one of the two, and this one came back since the other was brought. */
+  #isGivenBack(
+    source: Write,
+    { broughtAt, account, key }: Write,
+    isTakenBy: (restore: Restored) => boolean,
+  ): boolean {
+    if (broughtAt === null || account === null) return false
+    return (
+      source.account === account &&
+      this.#itemOf(source.key) === this.#itemOf(key) &&
+      source.enteredAt.some((at) => at >= broughtAt) &&
+      this.#side(account).restores.some(
+        (restore) =>
+          restore.at <= broughtAt &&
+          isTakenBy(restore) &&
+          !this.#holds(restore.backUp.live, source),
+      )
+    )
+  }
+
   /** Why the value that a device brought did not fill the field (D02, 3 and 5). */
-  #whyFillStays(source: Write, { broughtAt, account, key }: Write) {
+  #whyFillStays(source: Write, brought: Write) {
+    const { broughtAt, account, key } = brought
     if (broughtAt === null || account === null) return null
     // The same value in another account explains nothing here.
     if (source.account !== account) return null
     if (source.acceptedAt.some((at) => at >= broughtAt)) return "overtaken"
     // A restore had taken it, and its device gave it back after that (D02, 3).
-    const isTaken =
-      this.#itemOf(source.key) === this.#itemOf(key) &&
-      source.enteredAt.some((at) => at >= broughtAt) &&
-      this.#side(account).restores.some(
-        ({ at, backUp, before }) =>
-          at <= broughtAt &&
-          this.#holds(before, source) &&
-          !this.#holds(backUp.live, source),
-      )
-    if (isTaken) return "restore"
+    const isTakenBy = ({ before }: Restored) => this.#holds(before, source)
+    if (this.#isGivenBack(source, brought, isTakenBy)) return "restore"
     // The device had compared with an older backup, which did not have this value.
     // A newer one has it, and "the value of the newer backup stays" (D02, 3). It
     // was made before that restore: one made later has what the account had since.
@@ -4562,7 +4612,9 @@ export class Judge {
     // takes their time over.
     const written = write.carriers.filter(
       (one) =>
-        isIn(spans, one.at) && one.isWritten && this.#isNew(write, one, spans),
+        isIn(spans, one.at) &&
+        (one.isWritten || one.isBeforeDeath) &&
+        this.#isNew(write, one, spans),
     )
     for (const carrier of written) {
       const { time, from } = this.#timeOf(write, carrier)
@@ -5092,6 +5144,28 @@ export class Judge {
   }
 
   /**
+   * The device that typed it left the account, was lost or had its tables emptied, before
+   * it could send it. Only its copies still had the text, and on each of them the student
+   * typed another one in its place.
+   */
+  #isLeftToCopies(text: Write, later: readonly Write[]): boolean {
+    const hasLeft = (device: number) =>
+      (this.#left.get(device)?.at ?? 0) > text.at
+    const isTypedOver = (device: number) =>
+      later.some(
+        (one) =>
+          one.device === device && !one.isFill && this.#hasReplaced(one, text),
+      )
+    return (
+      text.arrivedAt.length === 0 &&
+      hasLeft(text.device) &&
+      [...text.holders].every(
+        (device) => device === text.device || isTypedOver(device),
+      )
+    )
+  }
+
+  /**
    * The task came back by itself, with the event that a student restored. Somebody saw
    * this text in it and typed another one, which the account took: a change as any other.
    */
@@ -5212,6 +5286,7 @@ export class Judge {
         this.#use(beaten)
         continue
       }
+      if (last !== latest && this.#isLeftToCopies(last, since)) continue
       // Typed a second time, and a restore took that one: the account has the
       // first, which the deletion saw.
       if (last.isTakenAway && this.#isTypedAgain(last)) {

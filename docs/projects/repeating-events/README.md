@@ -29,7 +29,7 @@ every date, on the phone and on the website. Today they type it again every week
   T08 (#974), T09 (#982, #985, #992, #1035), the forms of both apps (#1047, #1055), small repairs of the website (#1057) and of the phone (#1061), T10 (#970, #1018, #1027), T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959),
   its date dialog on Android (#1038), what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
 - Last checked commit of `main`: `e04fd95f4`. Commits after it (#1054, #1063) touch the phone and were not played with a series
-- Shipped means built and on `main`, hidden. No student sees "Répéter" before the owner opens it.
+- "Répéter" is open on the website in production since 2026-12-28. On the phones it stays hidden until version 4 is in the stores.
 - Next: the owner's list under [After delivery](roadmap.md#after-delivery)
 
 ## Approval log
@@ -189,3 +189,5 @@ every date, on the phone and on the website. Today they type it again every week
 - D05, amendment (the two buttons of a number are drawn by the app on iPhone): approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-adv-d05-r1, round 1), 2026-12-28, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence e2b4d127b
 - Autonomy mandate `end`: finished on 2026-12-27. Opening "Répéter" in production stays with the owner
+- Opening on the website, with the amendments of the product and of D04: approved by human (owner), 2026-12-28; T3 Code thread of the project: "go ahead if you want to add repeating events to everyone
+  just know we'll launch v4 rollout in the stores in a few weeks so it will be only available on web"

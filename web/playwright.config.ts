@@ -9,7 +9,7 @@ const BASE_URL = `http://127.0.0.1:${APP_PORT}`
 // screenshots, timezone). This site has no sign-in setup project, so the
 // chromium project drops the preset's `setup` dependency. Firefox and WebKit
 // run what each browser does its own way: keeping the student's data, the focus
-// of a date, and a download that failed.
+// of a date, the form that repeats an event, and a download that failed.
 export default defineConfig(lyrolabPlaywright, {
   testDir: "./e2e",
   // They need our real server: playwright.account.config.ts.
@@ -37,6 +37,7 @@ export default defineConfig(lyrolabPlaywright, {
         "workspace-storage.spec.ts",
         "account-storage.spec.ts",
         "fields.spec.ts",
+        "repeat-form.spec.ts",
         "without-network.spec.ts",
       ],
       use: {

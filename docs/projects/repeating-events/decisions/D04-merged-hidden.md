@@ -42,9 +42,9 @@ applies, and the last part of [T10](../epics/E01-repeating-events/T10-joining-an
 and the server never refuses a series because of it. It has one value for the phone, with the lowest version that may offer it, and one for the website.
 Both are off when nothing is known.
 
-**It opens** in production on the phone when the QA of the epic is green, and on the website when a phone version with T05 and T10 is available to
-everyone in both stores. The lowest version of the phone contains T04, T05, T06 and T10. 4.0.0 can be that version. If 4.0.0 is reviewed by Apple with the switch closed, the lowest version is the first one reviewed with
-"Répéter" visible. The owner opens it. Until then no student has a series, and the contract can still be taken back.
+**It opens** in production on the website first, while accounts are closed there: a series then lives in one browser, and no phone can receive it. Accounts
+open in production only with a phone version that has T05 and T10. On the phone it opens with that version, when the QA of the epic is green. The lowest version of the phone contains T04, T05, T06 and T10. 4.0.0 can be that version. If 4.0.0 is reviewed by Apple with the switch closed, the lowest version is the first one reviewed with
+"Répéter" visible. The owner decides each opening. From the first one, students have series, and the contract only goes forward.
 
 ## Only if 4.0.0 leaves without series
 
@@ -73,7 +73,7 @@ the open tabs.
 | Only the fields in 4.0.0 | An app that knows a series and cannot change it is as limited as one that does not know it |
 | Make 4.0.0 wait for the feature | Delays the launch |
 | Require the update to sync | Pauses the sync of every student who did not update, for a feature most of them do not use |
-| The website as soon as it is ready | A student signed in on both would see one practice on the phone, and could delete the series from there |
+| The website only once the phones have it | Accounts are closed until then, so no phone can receive a series. Students of the website would wait for nothing |
 
 ## Tradeoffs and consequences
 
@@ -88,3 +88,5 @@ the open tabs.
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `a015dc845914` (without this section)
 - D04, amendment (format 2 with the migration, store versions): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `3efe43abee4f` (without this section)
+- D04, amendment (the website opens first, while accounts are closed): approved by human (owner), 2026-12-28; T3 Code thread of the project: "go ahead if you want to add repeating events to everyone
+  just know we'll launch v4 rollout in the stores in a few weeks so it will be only available on web"

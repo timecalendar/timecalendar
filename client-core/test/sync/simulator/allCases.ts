@@ -39,6 +39,7 @@ import { RESTORED_SEED_CASES } from "./restoredSeedCases"
 import { RESTORED_VALUES } from "./restoredValueCases"
 import { SEED_CASES } from "./seedCases"
 import { LATER_SEED_CASES } from "./laterSeedCases"
+import { LATE_SEED_CASES } from "./lateSeedCases"
 import { SERIES_CASES } from "./seriesCases"
 import { SERIES_CUT_CASES } from "./seriesCutCases"
 import { SERIES_EDIT_CASES } from "./seriesEditCases"
@@ -90,6 +91,7 @@ export const ALL_CASES = [
   ...RESTORED_SEED_CASES,
   ...SEED_CASES,
   ...LATER_SEED_CASES,
+  ...LATE_SEED_CASES,
   ...SERIES_CASES,
   ...SERIES_EDIT_CASES,
   ...SERIES_HIDDEN_CASES,
