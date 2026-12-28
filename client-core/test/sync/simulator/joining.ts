@@ -499,7 +499,10 @@ export function checkQuestion(
   }
   const all = [...joined].filter(([key]) => !joining.deleted.has(key))
   const added = [...joined].filter(
-    ([key, item]) => lacked.has(key) && item.calendar !== null,
+    ([key, item]) =>
+      // One that the server lost stays on the device, unless the account has it too: then
+      // the joining gives it what it lacks.
+      lacked.has(key) && (item.calendar !== null || account.has(key)),
   )
   const itemsOf = (entries: typeof all) => entries.map(([, item]) => item)
   check(
