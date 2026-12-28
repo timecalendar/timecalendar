@@ -119,9 +119,10 @@ function contestedIn({ before, after }: Log, held: readonly Held[]): Contest[] {
     Object.keys(fields).flatMap((name) => {
       const written = wrote(key, name)
       if (written === undefined) return []
-      const values = held
-        .map((valueIn) => valueIn(key, name))
-        .filter((value) => value !== undefined && value !== written)
+      const values = held.flatMap((valueIn) => {
+        const value = valueIn(key, name)
+        return value === undefined || value === written ? [] : [value]
+      })
       return values.length > 0 ? [{ key, name, values }] : []
     }),
   )
