@@ -476,7 +476,7 @@ class End {
           )
         })
       const isRight = isAlong || this.#isFirstNow(date, { from, start, task })
-      return isRight && !this.#isLeftBehind(task)
+      return isRight
         ? []
         : [`"${task}", typed by ${edit.id} on ${from}, is on ${to}`]
     })
@@ -494,7 +494,7 @@ class End {
     const key = this.#keyOf(date)
     const startsIn = (dates: Dates) =>
       (dates.get(key) ?? NONE).map(({ startsAt }) => startsAt)
-    // It goes to another event only with the date that it is on.
+    // It goes to another event only with the date that it is on, when that date changes alone.
     const movers = this.#logs.filter(
       (one) =>
         one.id !== start.id &&
@@ -505,17 +505,21 @@ class End {
       [start, ...movers].some(
         ({ after }) => ownerOf(after, task) === ownerOf(this.#now, task),
       ) &&
-      movers.every(
-        ({ before, after }) =>
-          this.#dateOf(before, task) === this.#dateOf(after, task),
+      movers.every(({ before, after }) =>
+        [before, after].every((screen) => this.#dateOf(screen, task) === key),
       )
+    // It was the first one until it changed alone, and can be anywhere since.
+    const dates = movers[0]?.was ?? this.#dates
+    const isBefore = (dates.get(from) ?? NONE).some(({ series, startsAt }) =>
+      (dates.get(key) ?? NONE).some(
+        (one) =>
+          series.some((event) => one.series.includes(event)) &&
+          one.startsAt < startsAt,
+      ),
+    )
     return (
       isKept &&
-      (this.#dates.get(from) ?? NONE).some(
-        ({ series, startsAt }) =>
-          series.some((one) => date.series.includes(one)) &&
-          date.startsAt < startsAt,
-      ) &&
+      isBefore &&
       this.#logs.some((one) => {
         const [was, is] = [startsIn(one.was), startsIn(one.is)]
         const isMoved =
@@ -1216,34 +1220,28 @@ class End {
 
   /**
    * The backup of the server had the rule that "Jamais" took away. So had another device just
-   * then: with "Jamais" on all of them, they give it back to the account.
+   * then, this very one: with "Jamais" on all of them, they give it back to the account.
    */
   #isRuleBack(event: string): boolean {
+    const rule = fieldsIn(this.#now, event)?.repeat
+    const isHeld = ({ id }: Entry) =>
+      this.#contested
+        .get(id)
+        ?.some(
+          ({ key, name, values }) =>
+            key === `personalEvent/${event}` &&
+            name === "repeat" &&
+            values.includes(toText(rule)),
+        )
     return (
-      Boolean(fieldsIn(this.#now, event)?.repeat) &&
+      Boolean(rule) &&
       this.#logs.some(
         (one) =>
           one.id < this.#forgotten &&
           isEnded(one.before, one.after, event) &&
-          this.#isContested(one, event, "repeat"),
+          isHeld(one),
       )
     )
-  }
-
-  /**
-   * To change a date alone makes it an event of its own, which takes the tasks that it shows
-   * (D02). This edit left the task behind.
-   */
-  #isLeftBehind(task: string): boolean {
-    return this.#logs.some(({ did, open, before, after }) => {
-      const isAlone =
-        did.do === "edit" && did.answer === "this" && did.edit.do !== "delete"
-      if (!isAlone || !open || !hasTask(before, task)) return false
-      const on = this.#keyOf(open)
-      return (
-        this.#dateOf(before, task) === on && this.#dateOf(after, task) !== on
-      )
-    })
   }
 
   /** The date where this task shows. */

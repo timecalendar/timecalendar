@@ -45,7 +45,12 @@ export type Log = {
 }
 
 /** A field that two devices hold with other values. Without a name, the whole item. */
-export type Contest = { readonly key: string; readonly name: string | null }
+export type Contest = {
+  readonly key: string
+  readonly name: string | null
+  /** What the other devices held, as `toText` writes it. */
+  readonly values: readonly string[]
+}
 
 /** All that the students did, and how many of the first ones were before a restore. */
 export type Story = {
@@ -109,18 +114,16 @@ function contestedIn({ before, after }: Log, held: readonly Held[]): Contest[] {
   const wrote = writtenIn({ before: before.records, after: after.records })
   const deleted = [...before.records.keys()]
     .filter((key) => !after.records.has(key))
-    .map((key) => ({ key, name: null }))
+    .map((key) => ({ key, name: null, values: [] }))
   const changed = [...after.records].flatMap(([key, { fields }]) =>
-    Object.keys(fields)
-      .filter((name) => {
-        const written = wrote(key, name)
-        const others = held.map((valueIn) => valueIn(key, name))
-        return (
-          written !== undefined &&
-          others.some((value) => value !== undefined && value !== written)
-        )
-      })
-      .map((name) => ({ key, name })),
+    Object.keys(fields).flatMap((name) => {
+      const written = wrote(key, name)
+      if (written === undefined) return []
+      const values = held
+        .map((valueIn) => valueIn(key, name))
+        .filter((value) => value !== undefined && value !== written)
+      return values.length > 0 ? [{ key, name, values }] : []
+    }),
   )
   return [...deleted, ...changed]
 }

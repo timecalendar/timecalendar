@@ -261,6 +261,44 @@ const TASK_ON_NEXT = devices(
 /** The first date that shows then moves alone, and the task goes with it. */
 const TASK_MOVES_ALONG: readonly Case[] = [
   devices(
+    "the first date is deleted, Jamais and a task come on the next one here, and an end there, then the first one moves alone: the task goes along",
+    [
+      remove(laptop, first, "this"),
+      ...syncAll,
+      save(laptop, second, "following", never),
+      task(laptop, 0, "Racket"),
+      save(phone, third, "following", never),
+      ...syncAll,
+      save(laptop, first, "this", { days: 9 }),
+      ...syncAll,
+    ],
+    shows("10-15 18:00 Club", "10-17 18:00 Club, [Racket]", "10-22 18:00 Club"),
+  ),
+  devices(
+    "a date that holds the task of its series becomes an exam, and an earlier one shows again: the task stays on the exam",
+    [
+      remove(laptop, first, "this"),
+      ...syncAll,
+      save(laptop, second, "following", never),
+      sync(laptop),
+      task(laptop, 0, "Racket"),
+      save(phone, fourth, "following", never),
+      sync(phone),
+      remove(phone, first, "this"),
+      sync(phone),
+      sync(laptop),
+      exam(laptop, second),
+      undo(phone),
+      ...syncBoth,
+    ],
+    shows(
+      "10-08 18:00 Club",
+      "10-15 18:00 Club, [Racket]",
+      "10-22 18:00 Club",
+      "10-29 18:00 Club",
+    ),
+  ),
+  devices(
     "two deleted dates show again after Jamais on both, and the first one moves alone: the task goes along",
     [
       remove(laptop, first, "this"),

@@ -5,6 +5,7 @@ import { checkDates, type Met } from "./calendarEnd"
 import type { Did, Log } from "./calendarJudge"
 import { type Records, screenOf } from "./calendarStep"
 import { checkTexts } from "./calendarTexts"
+import { toText } from "./toText"
 
 // "endedMeanwhile": an undo gives a date back, and another device had ended the series
 // before it. Each time one fact is missing, the judge refuses what the devices show.
@@ -130,7 +131,11 @@ type Step = {
 const keyOf: typeof keyOfDate = (date) =>
   keyOfDate(date).replace(/^club$/, `club ${FIRST}`)
 
-const RULE = { key: "personalEvent/club", name: "repeat" }
+const RULE = {
+  key: "personalEvent/club",
+  name: "repeat",
+  values: [toText(club(LAST).fields.repeat)],
+}
 /** `contested`: the first steps, whose rule a restore can have taken back. */
 function read(
   steps: readonly Step[],
@@ -692,6 +697,13 @@ describe("an event that Jamais kept moves, and has its rule back", () => {
     expect(read(steps, end).faults.join()).toContain(wrong))
   it("refuses it when every device had Jamais already at the restore", () =>
     expect(read(steps, end, [], keyOf, 1).faults.join()).toContain(wrong))
+  it("refuses another rule than the one that a device had then", () => {
+    const shorter = recordsOf({
+      ...club(THIRD),
+      fields: { ...club(THIRD).fields, time: timeOf(SECOND, "17") },
+    })
+    expect(read(steps, shorter, [0]).faults.join()).toContain(wrong)
+  })
   it("refuses another hour than the one that the student gave", () => {
     const late = recordsOf({
       ...club(LAST),

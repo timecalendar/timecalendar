@@ -372,6 +372,20 @@ class Step {
     }
   }
 
+  /**
+   * A date that becomes an event of its own takes the tasks that it shows (D02). Left on the
+   * series, they still show there, until another date is the first one.
+   */
+  takesTasks(date: ShownDate) {
+    const now = this.find(date)
+    if (!now || now.isRepeated) return
+    for (const task of date.tasks) {
+      const left = this.after.records.get(`task/${task}`)
+      if (left && ownerIn(left.fields) !== now.event)
+        this.faults.push(`${say(now)} left task ${task} on its series`)
+    }
+  }
+
   /** One tap writes a task once, whichever date shows it. */
   addsTasks(expected: number) {
     const added = [...this.after.records].filter(
@@ -752,6 +766,7 @@ export function checkEdit(
       ? { ...change, form: formNow(before, change, opened) }
       : change
   checkIn(step, { ...edit, edit: now }, { opened, part, scope, answer })
+  if (answer === "this" && change.do !== "delete") step.takesTasks(opened)
   return step.faults
 }
 
