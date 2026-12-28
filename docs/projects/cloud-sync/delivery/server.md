@@ -61,12 +61,13 @@ merge. Changes of tests only were read by the orchestrator.
 
 | What | Who | State |
 | --- | --- | --- |
-| The production **server** runs `af39a0b0f` or later (#1026, #1034 and #1036), **before** the apps | Setup thread | open |
+| The production **server** runs `af39a0b0f` or later (#1026, #1034 and #1036), **before** the apps | Setup thread | done: `e5523f279` since 2026-12-27 |
 | The website and the store build where accounts open come from `3ccea04a9` or later | Setup thread, phone thread | open |
 | A changed date keeps a note, a place and an exam mark that were never set absent, instead of empty. Else an empty note that nobody typed can hide a real one, when two devices change the same date or after a restore of the server | Repeating events | done in #1050 (`3ccea04a9`) |
 | A failed run of the job for unused accounts reaches a person, before `UNUSED_ACCOUNTS_CRON` is set | Setup thread | open |
-| `SYNC_CLEANUP_CRON` is set before sync is switched on | Setup thread | done in preprod, open in production |
+| `SYNC_CLEANUP_CRON` is set before sync is switched on | Setup thread | done: preprod on 2026-12-26, production on 2026-12-28 |
 | T39 switches accounts on in preprod | Setup thread | done on 2026-12-26 |
+| The production server runs `4e3758738` or later: no cache keeps an answer about one student (#1100), and series sync well (#1091, #1093). Also before the public version 4 | Setup thread | open |
 | Before "Everyone, phones": alert 7 "Sync slow", and a look at a busy weekday of January | Setup thread | open |
 
 | Run on preprod, done by the setup thread | Ticket | Result |
@@ -77,7 +78,7 @@ merge. Changes of tests only were read by the orchestrator.
 | Bring-back with a real phone | T36 | open, after T39 |
 | Rehearsal of a restore | T37 | open, with T37 |
 | Daily job for unused accounts, and its warning mail from the real sender | T17 | open |
-| Withdrawal at Apple with a real token | T17 | open |
+| Withdrawal at Apple with a real token | T17 | Passed on 2026-12-28, by the owner on an iPhone, twice |
 
 | Setting needed | Purpose | Ticket | Sent to the setup thread |
 | --- | --- | --- | --- |
