@@ -2118,23 +2118,25 @@ export class Judge {
       const isFill = write.isFill || fills.has(what)
       // A changed date is a copy of its series, where each text of the copy still is.
       const isLost = isFill && !write.isRepair && is === NOTHING
-      // Another device brought the same deleted item back first, without it. This one offers
-      // its own again, in a line beside that item.
+      // Another device brought the same deleted event back first, and never had its rule. This
+      // one offers its own again, in a line beside that event. A text gets no such excuse.
       const kind = kindOf(write.key)
-      const isBeside = [...side.dead].some((dead) => {
-        const [, record = ""] = dead.split("/")
-        return (
-          kindOf(dead) === kind &&
-          write.key === `${kind}/${getRestoredId({ kind, record })}` &&
-          offers.some(
-            (one) =>
-              !one.closed &&
-              one.kind === kind &&
-              one.record === getEarlierId({ ...one, record }) &&
-              encode(one.fields[fieldOf(write)]) === write.value,
+      const isBeside =
+        fieldOf(write) === "repeat" &&
+        [...side.dead].some((dead) => {
+          const [, record = ""] = dead.split("/")
+          return (
+            kindOf(dead) === kind &&
+            write.key === `${kind}/${getRestoredId({ kind, record })}` &&
+            offers.some(
+              (one) =>
+                !one.closed &&
+                one.kind === kind &&
+                one.record === getEarlierId({ ...one, record }) &&
+                encode(one.fields[fieldOf(write)]) === write.value,
+            )
           )
-        )
-      })
+        })
       if (
         isLost &&
         !isBeside &&
