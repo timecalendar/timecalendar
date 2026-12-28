@@ -349,9 +349,15 @@ function showPage(
   dump: Dump,
   page: readonly AnyRecord[],
   { waiting, isSentBack }: { waiting: readonly string[]; isSentBack: boolean },
-): { shown: Dump; sentBack: readonly string[] } {
+): {
+  shown: Dump
+  sentBack: readonly string[]
+  /** Those that the account does not have so. They wait from then on. */
+  repairs: readonly string[]
+} {
   const shown = new Map(dump)
   const sentBack: string[] = []
+  const repairs: string[] = []
   for (const one of page) {
     const key = keyOf(one)
     const isWaiting = waiting.some((what) => what.startsWith(`${key}.`))
@@ -364,8 +370,11 @@ function showPage(
     for (const [name, value] of Object.entries(one.fields)) {
       const isHere = here !== undefined && name in here.fields
       if (isHere && waiting.includes(`${key}.${name}`)) continue
-      if (isHere && isSentBack) sentBack.push(`${key}.${name}`)
-      else fields[name] = value
+      if (isHere && isSentBack) {
+        sentBack.push(`${key}.${name}`)
+        if (toText(here.fields[name]) !== toText(value))
+          repairs.push(`${key}.${name}`)
+      } else fields[name] = value
     }
     const { kind, record, calendar } = one
     shown.set(key, {
@@ -374,7 +383,7 @@ function showPage(
       ...(calendar !== undefined && !here && { calendar }),
     })
   }
-  return { shown, sentBack }
+  return { shown, sentBack, repairs }
 }
 
 type LeavingReason = Parameters<Judge["leaves"]>[4]
@@ -389,6 +398,8 @@ type Process = {
   isDead: boolean
   /** The last answer that it received, and has not written yet. */
   page: SyncAnswer | null
+  /** The changes that this answer settled. An app that is killed forgets them. */
+  answered: readonly string[]
   died: Promise<"killed">
   kill: () => void
 }
@@ -439,8 +450,6 @@ type Device = {
   rest: "ok" | "offline"
   onTheWay: (() => Promise<void>) | null
   busy: Busy | null
-  /** The changes that the last answer settled, until the device has written it. */
-  answered: readonly string[]
   /** What the server said last, when it was no page. */
   lastError: ErrorCode | null
   /** What it held when the server last said that it does not know its account. */
@@ -672,6 +681,7 @@ export class World {
       isStudent: false,
       isDead: false,
       page: null,
+      answered: [],
       died,
       kill: () => {
         process.isDead = true
@@ -846,9 +856,9 @@ export class World {
           before,
           now,
           heard,
-          device.answered,
+          process.answered,
         )
-        device.answered = []
+        process.answered = []
         this.series.keeps(`device ${device.id}`, before, after, { isJoining })
       })
     }
@@ -974,7 +984,7 @@ export class World {
           `device ${device.id} still has work after ${MOST_REQUESTS} requests`,
         )
       const person = String(device.session)
-      device.answered = []
+      process.answered = []
       const { onTheWay } = device
       device.onTheWay = null
       const leftAt = this.#now
@@ -1020,7 +1030,7 @@ export class World {
         if (!isExpected) throw new Error(`The server answers ${code}`)
         return { status: "error", code, retryAfter: null }
       }
-      device.answered = (page?.results ?? [])
+      process.answered = (page?.results ?? [])
         .filter(({ status }) => status === "ok")
         .map(({ id }) => id)
       if (page) process.page = page
@@ -1919,8 +1929,12 @@ export class World {
     if (this.#ended.has(account)) return
     const { account: old, session: was } = device
     const { memory, download } = await device.disk.storage.read([])
-    // The app opens first, so the pages of one that was killed go.
-    if (download) await this.#run(device, 0, (client) => client.start())
+    // The app opens first, so the pages of one that was killed go. Killed again before
+    // that, it opens again.
+    if (download) {
+      const start = () => this.#run(device, 0, (client) => client.start())
+      if ((await start()) === "killed") await start()
+    }
     const isToldOfEnd =
       old !== null &&
       this.#ended.has(old) &&
@@ -2395,7 +2409,6 @@ export class World {
       rest: "ok",
       onTheWay: null,
       busy: null,
-      answered: [],
       lastError: null,
       unknownWith: null,
     }
@@ -2571,12 +2584,12 @@ export class World {
       download.count !== null
         ? download
         : null
-    const { shown, sentBack } = page
+    const { shown, sentBack, repairs } = page
       ? showPage(dump, await disk.storage.readDownload(), {
           waiting: [...waiting],
           isSentBack: isAhead(memory, page),
         })
-      : { shown: dump, sentBack: [] }
+      : { shown: dump, sentBack: [], repairs: [] }
     const present = page ?? memory
     const reached = Math.max(
       present.position,
@@ -2587,7 +2600,7 @@ export class World {
       device,
       dump: shown,
       fields: isFurther ? "all" : new Set([...waiting, ...sentBack]),
-      waiting,
+      waiting: new Set([...waiting, ...repairs]),
       creations,
       knows,
     }
