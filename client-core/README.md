@@ -282,8 +282,9 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
 - `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
   `--calendars`, 10 of `--offers` and 10 of `--held`. It also plays the first 4,000 seeds
   of `--edits` and the first 20,000 of `--moves`, the same ones each night. On the real
-  server it plays `--series` and `--lines`, 10 minutes each. It opens an issue with the
-  seed and the script when it fails.
+  server it plays `--series` and `--lines`, 10 minutes each. A mode with a time plays on
+  after a failure. An issue for each broken rule shows the script of the first seed, and
+  names the other seeds.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
   Run it from `server/`: see "The sync on the real server" in `server/README.md`.

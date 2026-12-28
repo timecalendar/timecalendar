@@ -3,8 +3,9 @@ name: Nightly sync simulation
 # An hour of random scripts for the account sync (client-core/), on the model of the
 # server and on the real one: several devices that edit, lose requests, are killed
 # and restored. Pull requests run two minutes of it, on the model. The seeds are
-# new each night. A failure opens one issue for each broken rule, with the seed,
-# the shortest script and the command that plays it again.
+# new each night. A failure opens one issue for each broken rule, with the
+# shortest script of the first seed, and the command that plays each seed again.
+# A step with a time plays on after a failure, up to 100 of them.
 # While that issue is open, the same rule opens no other one.
 on:
   schedule:
@@ -60,26 +61,26 @@ jobs:
         MINUTES: ${{ inputs.minutes || '60' }}
       run: >-
         pnpm --filter @timecalendar/client-core run simulate
-        --minutes "$MINUTES" --failures "$RUNNER_TEMP/failures"
+        --minutes "$MINUTES" --most 100 --failures "$RUNNER_TEMP/failures"
 
     # Chance alone almost never draws these.
     - name: Run scripts about calendars that are added again
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: >-
         pnpm --filter @timecalendar/client-core run simulate
-        --calendars --minutes 15 --failures "$RUNNER_TEMP/failures"
+        --calendars --minutes 15 --most 100 --failures "$RUNNER_TEMP/failures"
 
     - name: Run random scripts about offers when the account changes
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: >-
         pnpm --filter @timecalendar/client-core run simulate
-        --offers --minutes 10 --failures "$RUNNER_TEMP/failures"
+        --offers --minutes 10 --most 100 --failures "$RUNNER_TEMP/failures"
 
     - name: Run random scripts about what an app keeps until its update
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: >-
         pnpm --filter @timecalendar/client-core run simulate
-        --held --minutes 10 --failures "$RUNNER_TEMP/failures"
+        --held --minutes 10 --most 100 --failures "$RUNNER_TEMP/failures"
 
     # The same seeds each night: a new one can still meet a case that the design of the
     # repeating events has not settled.
@@ -149,27 +150,27 @@ jobs:
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       env:
         MINUTES: ${{ inputs.minutes || '60' }}
-      run: SIMULATE="--minutes $MINUTES --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+      run: SIMULATE="--minutes $MINUTES --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Run random scripts about offers when the account changes
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: SIMULATE="--offers --minutes 10 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+      run: SIMULATE="--offers --minutes 10 --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Run random scripts about calendars that are added again
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: SIMULATE="--calendars --minutes 15 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+      run: SIMULATE="--calendars --minutes 15 --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Run random scripts about events that repeat
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: SIMULATE="--series --minutes 10 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+      run: SIMULATE="--series --minutes 10 --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Run random scripts about texts that several devices bring back
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: SIMULATE="--lines --minutes 10 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+      run: SIMULATE="--lines --minutes 10 --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Run random scripts about what an app keeps until its update
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: SIMULATE="--held --minutes 10 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+      run: SIMULATE="--held --minutes 10 --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Open an issue for each broken rule
       if: failure()
