@@ -1,23 +1,26 @@
 # Delivery receipt: setup of the sign-in
 
 What the thread "Sign-in setup" did in the consoles, the platform and the login server, for the list
-["Setup before delivery"](../roadmap.md#setup-before-delivery). State on 2026-12-24. No secret is written here, only names.
+["Setup before delivery"](../roadmap.md#setup-before-delivery). State on 2026-12-28. No secret is written here, only names.
 
-**Accounts are off everywhere.** The server and the website have their secrets, and none of the settings that switch accounts on. T39
-does that on preprod, after the reviews R2 and R7 and their repairs.
+**Accounts are on in preprod since 2026-12-26, and off in production.** The production server has its settings since 2026-12-28, and
+no switch: `GET /v1/client-configuration` says there that sync, sign-in and new accounts are off.
 
 ## Done
 
 | Part | State |
 | --- | --- |
 | Login server | Keycloak 26.8.4 with the Apple extension and the theme, on two copies. `sso.timecalendar.app` answers for the two realms only |
-| Realms | `timecalendarpreprod` and `timecalendarproduction`, with the values of [D07](../decisions/D07-identity.md), except the two lines below |
+| Realms | `timecalendarpreprod` and `timecalendarproduction`, with the values of [D07](../decisions/D07-identity.md) |
 | Mail | `noreply@mail.timecalendar.app` through Amazon SES in production. Preprod mail stays in a test mailbox |
 | Apple | Two Services IDs, one key, the sender registered for hidden addresses |
 | Google | Two projects, one client each, branding accepted |
 | Secrets of the server | The five names of `timecalendar-env-secret`, on both environments |
 | Secrets of the website | `timecalendar-frontend-secrets`: `OIDC_CLIENT_SECRET`, `WEB_SESSION_KEY`, `REDIS_URL` and `REDIS_PASSWORD`, on both |
-| Sessions of the website | A Valkey of their own on preprod. In production the secret is ready and the Valkey is not deployed |
+| Sessions of the website | In the Redis of the server, in a database of their own for each environment (owner, 2026-12-25) |
+| Settings of preprod | The server, the website with `VITE_ACCOUNT_SIGN_IN`, and the four switches |
+| Settings of the production server | All, except `UNUSED_ACCOUNTS_CRON`, empty until an alert tells that a run failed |
+| Settings of the production website | **None, on purpose.** `OIDC_ISSUER` and `OIDC_CLIENT_ID` alone make the public page `/account-deletion` offer to sign in. They come with `VITE_ACCOUNT_SIGN_IN` the day accounts open |
 | Backup storage | Four buckets, one key for each, and one key that only reads preprod |
 | Backup database users | One per environment. It reads its own database and nothing else |
 | Backup keys | Two `age` key pairs, public halves in the platform repository. They are post-quantum, so they need age 1.3.0 or newer |
@@ -41,11 +44,13 @@ a new Apple key. The key that hashes the deletion records must never change.
 | --- | --- | --- |
 | Email sign-up, link in the mail, password, return to the app | pass, in a phone-size browser and by the owner on an iPhone | pass, by the owner, with the page before our theme |
 | Forgotten password, wrong password | pass | not tried |
-| Google | pass, by the owner | the page and the return address only |
-| Apple, hidden address | pass, by the owner | the page and the return address only |
-| Apple, real address | not tried. Pass on a test server, by the owner | the page and the return address only |
-| Our mail to a hidden address of Apple | arrives, in the spam folder with a test text | not tried |
-| Withdrawal at Apple | pass on a test server. The key is accepted by Apple | the key is accepted by Apple |
+| Google | pass, by the owner, in the app on an iPhone | the page and the return address only |
+| Apple, hidden address | pass, by the owner, in the app on an iPhone | the page and the return address only |
+| Apple, real address | pass, by the owner, in the app on an iPhone and on the website in Safari | the page and the return address only |
+| Google, then Apple with the same address | pass: the two are linked by a link in a mail, and open one account | not tried |
+| Closing the page of Google or Apple half-way | pass, by the owner | not tried |
+| Our mail to a hidden address of Apple | the login server and our server use a test mailbox here | arrives in the inbox (2026-12-28), sent by the production server with a test text. The first one, on 2026-12-24, went to spam |
+| Withdrawal at Apple | pass, by the owner, twice: after "Delete account" with Apple in the app, Apple asks again which address to give | the key is accepted by Apple |
 | Clients `app` and `account-deletion` with their secret | pass | pass |
 | Deletion record written and removed with the address the server receives | pass | pass |
 | Each R2 key refused on the other buckets | pass | pass |
@@ -55,7 +60,9 @@ a new Apple key. The key that hashes the deletion records must never change.
 
 ## Left
 
-- On the preprod realm: Apple with a real address, a refresh after a shortened idle limit, the withdrawal at Apple, and the mail to a
-  hidden address with its final text.
-- The next image of the theme, for #788.
-- T39.
+- A refresh after a shortened idle limit, on the preprod realm.
+- The mail to a hidden address with its final text, by the daily job for unused accounts.
+- Not tried with the real Google and Apple: another person who answers while a deletion is confirmed, or after an unfinished sign-in.
+  The first is proven on the local login server (#902).
+- The day accounts open in production: the settings of the website, then the switches. The conditions are in
+  ["Before accounts open"](server.md#before-accounts-open).
