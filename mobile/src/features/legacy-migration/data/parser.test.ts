@@ -151,6 +151,46 @@ it("rejects UID-less historical records, invalid dates, nested fields and protot
   expect(result.counters.personal_events.skipped_invalid).toBe(bad.length)
 })
 
+it("accepts empty calendar names alongside named calendars and still validates each record", async () => {
+  const unnamed = {
+    ...FIXTURE_CALENDAR,
+    id: "link",
+    token: "link-token",
+    name: "",
+  }
+  const invalid = [
+    { name: undefined },
+    { name: null },
+    { name: 42 },
+    { name: "é".repeat(17) },
+    { id: "" },
+    { token: "" },
+    { createdAt: "invalid" },
+    { lastUpdatedAt: "invalid" },
+  ]
+  const result = await parse(
+    [
+      metadata,
+      legacyLine("user_calendars", FIXTURE_CALENDAR.id, FIXTURE_CALENDAR),
+      legacyLine("user_calendars", unnamed.id, unnamed),
+      ...invalid.map((fields, key) =>
+        legacyLine("user_calendars", key, {
+          ...unnamed,
+          id: `invalid-${key}`,
+          token: `token-${key}`,
+          ...fields,
+        }),
+      ),
+    ],
+    { textBytes: 32 },
+  )
+  expect(result.entities.map((entity) => entity.row.name)).toEqual([
+    FIXTURE_CALENDAR.name,
+    "",
+  ])
+  expect(result.counters.user_calendars.skipped_invalid).toBe(invalid.length)
+})
+
 it("salvages calendars and checklists independently when field types are invalid", async () => {
   const result = await parse([
     metadata,

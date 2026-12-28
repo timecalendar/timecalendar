@@ -5,11 +5,14 @@ import { migrationNativeStore } from "@/storage/migration-participants"
 import {
   byteChunks,
   encodeLines,
+  FIXTURE_CALENDAR,
+  FIXTURE_CHECKLIST,
   FIXTURE_HIDDEN,
   FIXTURE_ID,
   FIXTURE_TIME,
   fixtureLines,
   fixtureSource,
+  legacyLine,
 } from "@/test-support/legacy-fixtures"
 import { openMigrationTestDatabase } from "@/test-support/migration-sqlite"
 
@@ -29,7 +32,7 @@ jest.mock("@/db", () =>
   }),
 )
 
-it("preserves imported checklists, personal data and hidden filters through repeated real SQLite calendar replacement", async () => {
+it("keeps tasks, personal data and hidden filters across refreshes of an unnamed calendar", async () => {
   for (const key of Object.values(STORAGE_KEYS)) remove(key)
   const fixture = openMigrationTestDatabase()
   mockDb = fixture.db
@@ -37,12 +40,24 @@ it("preserves imported checklists, personal data and hidden filters through repe
     typeof import("@/features/calendar/data/sync/repository")
   >("@/features/calendar/data/sync/repository")
   try {
+    const input = encodeLines([
+      ...fixtureLines(),
+      legacyLine("user_calendars", FIXTURE_ID, {
+        ...FIXTURE_CALENDAR,
+        name: "",
+      }),
+      legacyLine("checklist_items", "live", {
+        ...FIXTURE_CHECKLIST,
+        uuid: "live",
+        deletedAt: null,
+      }),
+    ])
     await createLegacyImporter({
       repository: fixture.repository,
       native: migrationNativeStore,
       eligible: () => true,
       discover: async () => fixtureSource(),
-      read: () => byteChunks(encodeLines(fixtureLines())),
+      read: () => byteChunks(input),
       now: () => new Date(FIXTURE_TIME),
       newId: () => "10000000-0000-4000-8000-000000000001",
       release: {
@@ -55,6 +70,12 @@ it("preserves imported checklists, personal data and hidden filters through repe
     const checklist = fixture.database
       .prepare("SELECT * FROM checklist_items")
       .all()
+    expect(checklist).toContainEqual(
+      expect.objectContaining({
+        uuid: "live",
+        content: FIXTURE_CHECKLIST.content,
+      }),
+    )
     const personal = fixture.database
       .prepare("SELECT * FROM personal_events")
       .all()
@@ -75,24 +96,29 @@ it("preserves imported checklists, personal data and hidden filters through repe
       type: "cm",
       userCalendarId: FIXTURE_ID,
     }
+    const expectTasksWithClass = () =>
+      expect(
+        fixture.database.prepare("SELECT * FROM checklist_items").all(),
+      ).toEqual(
+        checklist.map((task) => ({
+          ...task,
+          owner: expect.stringMatching(
+            /^\{"class":\{.*"uid":"synthetic-school-event"/u,
+          ),
+        })),
+      )
     await replaceAll([event])
+    expectTasksWithClass()
+    expect(
+      fixture.database.prepare("SELECT name FROM user_calendars").all(),
+    ).toEqual([{ name: "" }])
     await replaceAll([])
     await replaceAll([{ ...event, title: "refreshed class" }])
     expect(
       fixture.database.prepare("SELECT title FROM calendar_events").get()
         ?.title,
     ).toBe("refreshed class")
-    expect(
-      fixture.database.prepare("SELECT * FROM checklist_items").all(),
-    ).toEqual(
-      // The first refresh gave each task the copy of its class, and nothing else.
-      checklist.map((task) => ({
-        ...task,
-        owner: expect.stringMatching(
-          /^\{"class":\{.*"uid":"synthetic-school-event"/u,
-        ),
-      })),
-    )
+    expectTasksWithClass()
     expect(
       fixture.database.prepare("SELECT * FROM personal_events").all(),
     ).toEqual(personal)
