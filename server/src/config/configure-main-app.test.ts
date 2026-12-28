@@ -28,3 +28,35 @@ describe("a request from a page of another origin", () => {
     expect(headers["access-control-expose-headers"]).toBe("Retry-After")
   })
 })
+
+describe("an answer about one student", () => {
+  let app: NestExpressApplication
+
+  beforeAll(async () => {
+    app = await createTestApp({ controllers: [ProbeController] })
+  })
+
+  it.each([
+    "/calendars",
+    "/calendars/sync",
+    "/calendars/by-token/abc",
+    "/v1/calendars/sync",
+    "/v1/calendars/abc",
+    "/calendar-logs/search",
+    "/v1/calendar-logs/search",
+    "/notification-subscription/unsubscribe",
+    "/schools/abc/school-group/ical",
+    "/v1/sync",
+    "/v1/account",
+    "/v1/closed-accounts",
+  ])("is kept by no cache, errors included: %s", async (path) => {
+    const { headers } = await request(app.getHttpServer()).post(path)
+    expect(headers["cache-control"]).toBe("no-store")
+    expect(headers["cdn-cache-control"]).toBe("no-store")
+  })
+
+  it("is the only one: the list of schools can be kept", async () => {
+    const { headers } = await request(app.getHttpServer()).get("/schools")
+    expect(headers["cache-control"]).toBeUndefined()
+  })
+})
