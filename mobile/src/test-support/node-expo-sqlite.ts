@@ -47,14 +47,20 @@ export function holdChanges(): () => void {
 }
 
 /** Rows can be read once, as with the real one: it asks for a reset first. */
-function readOnce<T>(rows: T[]) {
+function readOnce<T>(rows: T[], onRowsLeft?: () => void) {
   let isRead = false
   const take = (): T[] => {
     if (isRead) throw new Error("The SQLite cursor has been shifted")
     isRead = true
     return rows
   }
-  return { getAllSync: take, getFirstSync: () => take()[0] ?? null }
+  const getFirstSync = () => {
+    const [first] = take()
+    // The real one stops there, and does not know yet that no row follows.
+    if (first !== undefined) onRowsLeft?.()
+    return first ?? null
+  }
+  return { getAllSync: take, getFirstSync }
 }
 
 class NodeExpoStatement {
@@ -70,7 +76,14 @@ class NodeExpoStatement {
     return (this.prepared ??= this.database.sqlite.prepare(this.source))
   }
 
+  private readonly stayOpen = () => void this.database.openReads.add(this)
+
+  finalizeSync(): void {
+    this.database.openReads.delete(this)
+  }
+
   executeSync(params: SQLInputValue[]) {
+    this.finalizeSync()
     this.database.onExecute?.(this.source)
     const statement = this.prepare()
     if (statement.columns().length > 0) {
@@ -82,7 +95,7 @@ class NodeExpoStatement {
         )
         .get() as { changes: number; lastInsertRowId: number }
       announce(this.source, written.changes)
-      return { ...written, ...readOnce(rows) }
+      return { ...written, ...readOnce(rows, this.stayOpen) }
     }
     const { changes, lastInsertRowid } = statement.run(...params)
     announce(this.source, Number(changes))
@@ -94,10 +107,11 @@ class NodeExpoStatement {
   }
 
   executeForRawResultSync(params: SQLInputValue[]) {
+    this.finalizeSync()
     this.database.onExecute?.(this.source)
     const statement = this.prepare()
     statement.setReturnArrays(true)
-    return readOnce(statement.all(...params))
+    return readOnce(statement.all(...params), this.stayOpen)
   }
 }
 
@@ -105,6 +119,8 @@ export class NodeExpoDatabase {
   readonly sqlite: DatabaseSync
   /** Called before each statement. A throw makes that statement fail. */
   onExecute: ((source: string) => void) | undefined
+  /** Statements that were not read to their end. SQLite refuses `VACUUM` with one. */
+  readonly openReads = new Set<object>()
 
   constructor(path = ":memory:") {
     this.sqlite = new DatabaseSync(path)
@@ -117,6 +133,8 @@ export class NodeExpoDatabase {
   }
 
   execSync(source: string): void {
+    if (/^\s*vacuum/iu.test(source) && this.openReads.size > 0)
+      throw new Error("cannot VACUUM - SQL statements in progress")
     this.sqlite.exec(source)
   }
 
@@ -125,7 +143,12 @@ export class NodeExpoDatabase {
   }
 
   getFirstSync(source: string, ...params: SQLInputValue[]) {
-    return this.prepareSync(source).executeSync(params).getFirstSync()
+    const statement = this.prepareSync(source)
+    try {
+      return statement.executeSync(params).getFirstSync()
+    } finally {
+      statement.finalizeSync()
+    }
   }
 
   getAllSync(source: string, ...params: SQLInputValue[]) {

@@ -16,6 +16,7 @@ import {
   resetCalendarRuntimeState,
   resetDeviceScheduleSurfaces,
   resetNotificationRuntimeState,
+  wipeRemovedText,
 } from "./participants"
 import { getBackendEnvironmentCapability } from "./runtime"
 import { resetSessions } from "./session-reset"
@@ -38,6 +39,7 @@ const switcher = createBackendEnvironmentSwitcher({
   resetCalendar: resetCalendarRuntimeState,
   resetNotifications: resetNotificationRuntimeState,
   resetDeviceSurfaces: resetDeviceScheduleSurfaces,
+  wipeRemovedText,
   commitTarget: commitSelectedBackendEnvironment,
   recordSuccess: async (current, target) => {
     logMessage(`backend_environment_switched:${current}->${target}`)

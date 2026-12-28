@@ -2,7 +2,7 @@ import { File } from "expo-file-system"
 import { Image } from "expo-image"
 
 import { clearQueryRuntime } from "@/api/query-client"
-import { emptyAndCloseDatabase } from "@/db"
+import { emptyAndCloseDatabase, rebuildDatabaseFile } from "@/db"
 import {
   cancelAllClassReminders,
   clearNotificationTray,
@@ -16,6 +16,7 @@ import {
   clearBackendBoundStorage,
   getString,
   isStringArray,
+  overwriteRemovedValues,
   parseJsonArray,
   remove,
   setString,
@@ -74,6 +75,18 @@ const ENDED_BY_START: readonly PhoneStore[] = [
 export const PHONE_STORES = [...DATA, ...COPIES, ...ENDED_BY_START].map(
   ({ name }) => name,
 )
+
+/**
+ * What was erased is still readable in the files of these two until they are written
+ * again. A failure keeps nobody here: the next starts try again.
+ */
+const WIPES: readonly PhoneCopy[] = [
+  { name: "text removed from the database", erase: rebuildDatabaseFile },
+  {
+    name: "text removed from the key-value storage",
+    erase: overwriteRemovedValues,
+  },
+]
 
 const COPIES_TIMEOUT_MS = 10_000
 /** The student looks at the splash screen, at each start until it succeeds. */
@@ -151,7 +164,12 @@ export async function erasePhone(): Promise<void> {
     [...COPIES, ...ENDED_BY_START],
     COPIES_TIMEOUT_MS,
   )
-  writeCopiesLeft(COPIES.flatMap(({ name }) => (left.has(name) ? [name] : [])))
+  // After all the others: what they erase or write goes through the same files.
+  const unwiped = await eraseEach(WIPES, COPIES_TIMEOUT_MS)
+  writeCopiesLeft([
+    ...COPIES.flatMap(({ name }) => (left.has(name) ? [name] : [])),
+    ...unwiped,
+  ])
 }
 
 export const hasCopiesLeft = (): boolean => readCopiesLeft().length > 0
@@ -159,7 +177,9 @@ export const hasCopiesLeft = (): boolean => readCopiesLeft().length > 0
 /** When the app starts, before anything is shown, drawn or planned. Never rejects. */
 export async function eraseCopiesLeft(): Promise<void> {
   const names = readCopiesLeft()
-  const copies = COPIES.filter(({ name }) => names.includes(name))
+  const copies = [...COPIES, ...WIPES].filter(({ name }) =>
+    names.includes(name),
+  )
   const left = await eraseEach(copies, COPIES_LEFT_TIMEOUT_MS)
   writeCopiesLeft(
     copies.flatMap(({ name, isTriedOnce }) =>

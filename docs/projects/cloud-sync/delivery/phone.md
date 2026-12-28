@@ -93,7 +93,7 @@ decision lives.
 
 - The first planned night with two phones, 2026-12-26.
 - The integrated QA of [E01](../epics/E01-reliable-calendar/README.md) and [E03](../epics/E03-phones-share-an-account/README.md). E01 waits
-  for five green nights, counted from 2026-12-25. E03 waits for T39.
+  for the phone journeys of the night: passed twice in full, and once more in full on `main` after the last repair. E03 waits for T39.
 - Before the public version: publish, go back, and see the phone land on the version of the store ("Sign-in setup").
 
 Task keys: `cloud-sync-phone-1-<ticket>-<role>-<n>`.

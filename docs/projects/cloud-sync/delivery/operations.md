@@ -58,6 +58,27 @@ Still open, all at the setup thread:
 
 The sign-in page of production already answers, so its alert is on, even while accounts are off there.
 
+## The five other rehearsals
+
+On 2026-12-28, on a local environment started on CI, with a real server, a real database and the local login server.
+[The run](https://github.com/timecalendar/timecalendar/actions/runs/52329790210) lasted from 15:52 to 15:56 UTC and found no
+difference. It played the server only, the phones were played by a script. The three restores with devices were played again in the
+same run: no difference either.
+
+- **Account deletion, 2026-12-28.** The texts of the student were in a copy of the database before, and nowhere in a copy after. The
+  login was erased at once. Its identifier stayed one day in `closed_account`, as [D10](../decisions/D10-privacy-deletion-retention.md)
+  says, and was then erased too. The other student saw nothing.
+- **Deletion with the login server stopped, 2026-12-28.** The data was erased at once. The login was written down as still to erase, and
+  no new account could start on it (410, `ACCOUNT_DELETED`). Once the login server was back, the login was erased after 41 seconds,
+  without anybody.
+- **Sign-in outage, 2026-12-28.** With the login server stopped, `/health` stayed good and a signed-in student still synced. Only the
+  renewal of the session failed. The same session was renewed after the outage.
+- **Sync paused, 2026-12-28.** A sync was told 503, `SYNC_PAUSED`, and nothing was written. The rest of the server worked, and an account
+  could still be deleted. The waiting edit left after the pause.
+- **Return of the server to its previous version, 2026-12-28.** The server of `2bb7fcd3`, older than the last change of the database
+  (`AddRefreshesInBackground1798000000000`), was healthy on the new database. It read the items, took an edit, a deletion and a new
+  event, and deleted an account. The new server, back again, showed all of it.
+
 ## Login, and the order for production
 
 The login server says which provider a sign-in came from (`identity_provider`). Checked on a local login server: the claim does not

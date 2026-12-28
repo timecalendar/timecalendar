@@ -95,6 +95,27 @@ export function emptyAndCloseDatabase(): void {
 }
 
 /**
+ * A row that was deleted stays readable in the file, and so does each text that an edit
+ * replaced, however old. This writes the file again with only the rows of today:
+ * `secure_delete` would clean what is deleted from now on, not the edits of before. It
+ * throws when it cannot, and the database is then as it was.
+ */
+export function rebuildDatabaseFile(): void {
+  const mode = expoDb.getFirstSync<{ query_only: number }>("PRAGMA query_only;")
+  expoDb.execSync("PRAGMA query_only = OFF;")
+  try {
+    expoDb.execSync("VACUUM;")
+    // With a WAL, the old pages stay in the file until this. Without one it does nothing.
+    const checkpoint = expoDb.getFirstSync<{ busy: number }>(
+      "PRAGMA wal_checkpoint(TRUNCATE);",
+    )
+    if (checkpoint?.busy) throw new Error("Someone else reads the database")
+  } finally {
+    if (mode?.query_only) expoDb.execSync("PRAGMA query_only = ON;")
+  }
+}
+
+/**
  * The next start reports no preference as lost by the import. And one that was to be
  * tried again never brings the data back, even if the file of the old app stays.
  */

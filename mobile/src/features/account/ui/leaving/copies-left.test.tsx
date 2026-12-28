@@ -79,6 +79,13 @@ jest.mock("@/firebase", () => ({
   ...jest.requireActual<object>("@/firebase"),
   recordUnknownError: jest.fn(),
 }))
+// `erase-phone.ts` keeps the function itself in its list: a spy would come too late.
+const mockWipe = { keyValues: (): void => undefined }
+jest.mock("@/storage", () => ({
+  ...jest.requireActual<object>("@/storage"),
+  __esModule: true,
+  overwriteRemovedValues: () => mockWipe.keyValues(),
+}))
 jest.mock("@/updates/restart-app", () => ({
   restartApp: jest.fn(() => Promise.resolve()),
 }))
@@ -119,6 +126,8 @@ beforeEach(() => {
   jest.mocked(restartApp).mockClear()
   jest.mocked(recordUnknownError).mockClear()
   setDataRemoval("none")
+  mockWipe.keyValues = () => undefined
+  database.openReads.clear()
   database.sqlite.exec("PRAGMA query_only = OFF")
   clearAppDatabase(database)
   for (const key of Object.values(STORAGE_KEYS)) remove(key)
@@ -244,6 +253,43 @@ it("counts a copy that does not answer in time, or says no, as refused", async (
   }
   expect(restartApp).toHaveBeenCalledTimes(1)
   expect(leftKey()).toBe('["shown notifications","downloaded pictures"]')
+})
+
+it("lets the student leave when the files cannot be written again, and does it at a next start, with the data of the next student in place", async () => {
+  mockWipe.keyValues = refuse
+  // SQLite refuses to write its file again while a statement is read.
+  database.openReads.add(refuse)
+  await eraseEverything()
+  expect(restartApp).toHaveBeenCalledTimes(1)
+  expect(getString(STORAGE_KEYS.accountLeaving)).toBeUndefined()
+  expect(leftKey()).toBe(
+    '["text removed from the database","text removed from the key-value storage"]',
+  )
+
+  await (await startApp()).unmount()
+  expect(leftKey()).toBeDefined()
+
+  database.sqlite.exec("INSERT INTO sync_state (id) VALUES (1)")
+  database.openReads.clear()
+  mockWipe.keyValues = () => undefined
+  const rebuild = jest.spyOn(database, "execSync")
+  expect((await startApp()).getByText("The app")).toBeOnTheScreen()
+  expect(rebuild).toHaveBeenCalledWith("VACUUM;")
+  expect(leftKey()).toBeUndefined()
+  expect(dump(database).sync_state).toHaveLength(1)
+})
+
+it("writes the files again after every other store was erased", async () => {
+  const steps: string[] = []
+  jest
+    .spyOn(notifications, "dismissAllNotificationsAsync")
+    .mockImplementation(async () => {
+      await new Promise((resolve) => setImmediate(resolve))
+      steps.push("shown notifications")
+    })
+  mockWipe.keyValues = () => void steps.push("key-value storage")
+  await eraseEverything()
+  expect(steps).toEqual(["shown notifications", "key-value storage"])
 })
 
 describe("the database of the old app", () => {

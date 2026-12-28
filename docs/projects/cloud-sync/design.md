@@ -778,7 +778,7 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 | The queue and the winning rule never ran on a real phone, and four details have no prototype: one request that both sends and downloads, the discarded text sent to every device, the repair field by field after one or several restores, and the memory of merged calendars | They are written first in their tickets, and no version is public before the random scripts pass on the real server |
 | An app without the queue on a phone that syncs would lose edits silently | 4.0.0, the first public version, contains the queue, and CI refuses a public build or update while one write path avoids it |
 | Parts built at the same time read a rule in two ways | One contract with example messages that both sides run, then a ticket that joins them and passes the random scripts |
-| Nightly device tests have failed since mid-November | Repaired in [Before version 4](../v4-launch/README.md). E01 is not finished until five nights pass |
+| Nightly device tests have failed since mid-November | Repaired in [Before version 4](../v4-launch/README.md). E01 is not finished until the phone journeys of the night passed twice in full, and once more in full on `main` after the last repair |
 
 ## Approval
 

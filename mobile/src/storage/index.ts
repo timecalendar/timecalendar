@@ -209,6 +209,29 @@ export function clearBackendBoundStorage(): void {
   }
 }
 
+const FILLER_KEY = "leavingAccount.filler"
+/** More than one memory page of any phone: MMKV makes no smaller file. */
+const FILLER_MIN_LENGTH = 64 * 1024
+
+/**
+ * MMKV only adds to its file: a value that was replaced or removed stays readable there,
+ * and neither `trim` nor `clearAll` writes over it. After `trim` the file is one memory
+ * page, or at most twice what it holds. A filler longer than that makes MMKV write the
+ * values that stay at the start of the file, and the filler over all the rest.
+ */
+export function overwriteRemovedValues(): void {
+  storage.trim()
+  try {
+    storage.set(
+      FILLER_KEY,
+      "0".repeat(2 * storage.byteSize + FILLER_MIN_LENGTH),
+    )
+  } finally {
+    storage.remove(FILLER_KEY)
+    storage.trim()
+  }
+}
+
 export function getString(key: string): string | undefined {
   return storage.getString(key)
 }

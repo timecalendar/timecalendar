@@ -32,6 +32,7 @@ const createDependencies = () => {
     resetDeviceSurfaces: jest.fn(async () => {
       events.push("device-surfaces")
     }),
+    wipeRemovedText: jest.fn(() => events.push("wipe")),
     commitTarget: jest.fn((target) => {
       current = target
       events.push(`commit:${target}`)
@@ -73,6 +74,7 @@ it("runs the complete destructive invariant in journal-first order", async () =>
     "calendar",
     "notifications",
     "device-surfaces",
+    "wipe",
     "commit:production",
     "clear-journal",
     "telemetry",
@@ -170,6 +172,7 @@ it("finishes an interrupted wipe toward the default when the journal target is n
     "calendar",
     "notifications",
     "device-surfaces",
+    "wipe",
     "commit:preprod",
     "clear-journal",
     "telemetry",

@@ -134,12 +134,13 @@ function setAside(tx: Transaction, savedAt: string): void {
       select ${getTableName(table)}, cast(rowid as text), json_object(${content})
       from ${table}`)
   }
-  const mark = tx.get<{ user_version: number }>(sql`pragma user_version`)
+  // `all`: with `get` the statement stays open on a phone, and `rebuildDatabaseFile` fails.
+  const [mark] = tx.all<{ user_version: number }>(sql`pragma user_version`)
   tx.insert(setAsideRows)
     .values({
       tableName: TASK_MARK,
       rowKey: "",
-      content: String(mark.user_version),
+      content: String(mark!.user_version),
     })
     .run()
   setState(tx, { setAsideAt: savedAt })
