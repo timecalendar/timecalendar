@@ -137,4 +137,4 @@ A completed migration, including a partial or failed one, stays settled after an
 
 1. Check the active account and hidden calendars. Confirm the student wants the missing timetable back and did not remove or replace it.
 2. Have the student add their current school link or QR code on their own device. Refresh online and check dates, visibility and task links. A new subscription may have different class IDs.
-3. If the timetable still differs, preserve local data and escalate with the build, report ID if available and counts only. Avoid reinstalling, clearing storage or collecting databases, links or tokens.
+3. If the timetable still differs, preserve local data and escalate with the app build and calendar counts only. Avoid reinstalling, clearing storage or collecting databases, links or tokens.
