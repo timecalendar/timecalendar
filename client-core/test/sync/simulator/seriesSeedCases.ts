@@ -5,6 +5,7 @@ import {
   type Case,
   remove as removeTask,
   restoreServer,
+  step,
   sync,
 } from "./cases"
 import type { Action } from "./script"
@@ -19,6 +20,7 @@ import {
   last,
   meets,
   never,
+  offersPlace,
   phone,
   plain,
   remove,
@@ -252,6 +254,35 @@ const RESTORED: readonly Case[] = [
       meets("dateDeleted", "serverRestored"),
     ),
     { accepts: ["restore"] },
+  ),
+  // The same, and the date is deleted before its own place is given back: a line offers it.
+  devices(
+    "the server comes back from a backup, the series writes in a changed date, and it is deleted before its own place is given back",
+    [
+      save(laptop, third, "this", { title: "Match" }),
+      sync(laptop),
+      sync(phone),
+      backUpServer,
+      save(phone, third, "this", { place: "Stadium" }),
+      sync(phone),
+      restoreServer,
+      sync(laptop),
+      save(laptop, first, "all", { place: "Gym" }),
+      sync(laptop),
+      step(phone),
+      step(phone),
+      remove(laptop, third, "this"),
+      ...syncAll,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club, Gym",
+        "10-15 18:00 Club, Gym",
+        "10-29 18:00 Club, Gym",
+        "11-05 18:00 Club, Gym",
+      ),
+      offersPlace(phone, "Stadium"),
+    ),
   ),
 ]
 

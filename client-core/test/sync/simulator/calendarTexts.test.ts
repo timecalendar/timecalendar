@@ -573,6 +573,7 @@ describe("a title typed with a rule that lost, on a date of that rule alone", ()
   const tell = ({
     ruling = [{ seen: [] as number[], after: ruled }],
     shows = [] as Item[],
+    until = "2026-10-13",
   }) => {
     const both = recordsOf(
       club("2026-10-13", "Judo"),
@@ -580,7 +581,7 @@ describe("a title typed with a rule that lost, on a date of that rule alone", ()
       restHidden,
       ...shows,
     )
-    const end = recordsOf(club("2026-10-13", "Yoga"), rest, restHidden)
+    const end = recordsOf(club(until, "Yoga"), rest, restHidden)
     const all = ruling.map((_, n) => n + 1)
     return read(
       [
@@ -608,6 +609,8 @@ describe("a title typed with a rule that lost, on a date of that rule alone", ()
     expect(tell({})).toEqual([]))
   it("refuses it when no other device changed the rule", () =>
     expect(tell({ ruling: [] })).toContain(lost))
+  it("refuses it when the rule of the title won, and its date is hidden", () =>
+    expect(tell({ until: LAST })).toContain(lost))
   it("refuses it when that device had seen the title", () =>
     expect(tell({ ruling: [{ seen: [0], after: ruled }] })).toContain(lost))
   it("refuses it when that device kept the rule", () =>

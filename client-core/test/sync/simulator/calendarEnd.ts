@@ -1852,7 +1852,12 @@ class End {
       isMade(edit) &&
       has(this.#now, event) &&
       !fieldsIn(this.#now, event)?.repeat &&
-      this.#logs.some((one) => isConcurrent(one, edit) && isMade(one)) &&
+      this.#logs.some(
+        (one) =>
+          isConcurrent(one, edit) &&
+          isMade(one) &&
+          !fieldsIn(one.after, event)?.repeat,
+      ) &&
       offers.some(
         (line) =>
           !line.closed &&

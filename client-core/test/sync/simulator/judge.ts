@@ -4939,7 +4939,7 @@ export class Judge {
     const value = encode(fields[fieldOf(last)])
     const why = this.#whyLost(last, value)
     if (why) return why
-    if (this.#isAfterCopy(account, last)) return "restore"
+    if (this.#isAfterCopy(account, last, death)) return "restore"
     // "For the rest, the value of the newer backup stays" (D02, 3), and only that one
     // was there when the item was deleted.
     const isOfNewerBackup = (this.#writes.get(last.what) ?? []).some(
@@ -4954,15 +4954,15 @@ export class Judge {
   /**
    * After the restore that took this value, a change of the whole series wrote its own in
    * this changed date, as a copy without a time. This one came later, given back without a
-   * time too: the first one to arrive decides (D02, 3).
+   * time too, while the date was still there: the first one to arrive decides (D02, 3).
    */
-  #isAfterCopy(account: number, last: Write): boolean {
+  #isAfterCopy(account: number, last: Write, death: Death): boolean {
     const restoredAt = this.#side(account).restores.at(-1)?.at ?? Infinity
     const since = last.carriers.filter(({ at }) => at > restoredAt)
     return (
       last.isTakenAway &&
       !this.#isBack(account, last) &&
-      since.length > 0 &&
+      since.some((one) => one.at < death.at && !one.isRefused && !one.isGone) &&
       since.every(({ isRepair }) => isRepair) &&
       (this.#writes.get(last.what) ?? []).some(
         (one) =>

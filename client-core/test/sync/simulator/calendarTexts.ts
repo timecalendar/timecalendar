@@ -185,6 +185,7 @@ class Texts {
     if (!date || isOn(before)) return false
     const ruleIn = ({ records }: Screen) =>
       toText(records.get(`personalEvent/${date.event}`)?.fields.repeat ?? null)
+    if (this.#screens.some((one) => ruleIn(one) === ruleIn(after))) return false
     return this.logs.some((one) => {
       const isRuler =
         one.did.do === "edit" &&
