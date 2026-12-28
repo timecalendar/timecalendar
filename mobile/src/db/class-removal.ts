@@ -42,20 +42,18 @@ export function copiesBeforeRemoval(
     .from(calendarEvents)
     .orderBy(desc(preferredClass))
     .all()
-  const removed = new Map(
-    rows
-      .filter((row) => row.calendarId === calendarId)
-      .map((row) => [row.uid, row]),
-  )
+  const removed = new Map<string, (typeof rows)[number]>()
+  const present = new Map<string, (typeof rows)[number]>()
+  for (const row of rows) {
+    if (row.calendarId === calendarId) removed.set(row.uid, row)
+    if (!row.displayUid && !present.has(row.uid)) present.set(row.uid, row)
+  }
   if (!removed.size) return []
   const calendars = tx
     .select({ id: userCalendars.id })
     .from(userCalendars)
     .all()
   const timetable = indexTimetable(rows, calendars)
-  const present = new Map<string, (typeof rows)[number]>()
-  for (const row of rows)
-    if (!row.displayUid && !present.has(row.uid)) present.set(row.uid, row)
   function copy(uid: string) {
     const row = present.get(uid)
     return row && copyClass(row, timetable)
