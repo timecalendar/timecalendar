@@ -10,6 +10,7 @@ import {
   color,
   EVENT,
   holds,
+  lines,
   MARK,
   note,
   remove,
@@ -100,6 +101,22 @@ const copied = (name: string, end: readonly Action[], more = {}) =>
     `a text not sent yet on a copied phone, ${name}`,
     script([EVENT], 1, [type(A, "first"), clone(A), ...end]),
     more,
+  )
+
+/** The phone A types a text, is backed up and lost. Its backup comes back as device 2. */
+const fromBackup = (name: string, typed: readonly Action[], text: string) =>
+  define(
+    `a text not sent yet on a lost phone, and ${name}`,
+    script([EVENT], 1, [
+      type(A, "first"),
+      { a: "backUp", d: A },
+      { a: "fromBackup", d: A, lost: true },
+      remove(B),
+      sync(B),
+      ...typed,
+      sync(2),
+    ]),
+    { check: lines(2, text) },
   )
 
 /** A puts a task on a new event. B had put it on another one, and its request is slow. */
@@ -195,20 +212,23 @@ const ACCEPTED: readonly Case[] = [
     { accepts: ["clock"] },
   ),
   // Seed 1810609027. Only the copy still had "first", and its line has "second".
-  copied("the first one emptied, and another text typed on the copy", [
-    wipe(A),
-    remove(B),
-    sync(B),
-    type(2, "second"),
-    sync(2),
-  ]),
-  copied("the first one signed out, and another text typed on the copy", [
-    leave(A),
-    remove(B),
-    sync(B),
-    type(2, "second"),
-    sync(2),
-  ]),
+  copied(
+    "the first one emptied, and another text typed on the copy",
+    [wipe(A), remove(B), sync(B), type(2, "second"), sync(2)],
+    { check: lines(2, "second") },
+  ),
+  copied(
+    "the first one signed out, and another text typed on the copy",
+    [leave(A), remove(B), sync(B), type(2, "second"), sync(2)],
+    { check: lines(2, "second") },
+  ),
+  // Seed 471016023 of `--moves`. The phone is lost, and its backup is on a new one.
+  fromBackup(
+    "another text typed on the new one",
+    [type(2, "second")],
+    "second",
+  ),
+  fromBackup("no other text typed", [], "first"),
   // Seed 1830123794. The request of B arrives once more an hour later. The server knows
   // it, so its time is still that of the first arrival.
   sentLate("the first move arrives again before the event goes", [

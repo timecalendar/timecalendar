@@ -5096,9 +5096,9 @@ export class Judge {
   }
 
   /**
-   * The device that typed it left the account, or its tables were emptied, before it could
-   * send it. Only its copies still had the text, and on each of them the student typed
-   * another one in its place.
+   * The device that typed it left the account, was lost or had its tables emptied, before
+   * it could send it. Only its copies still had the text, and on each of them the student
+   * typed another one in its place.
    */
   #isLeftToCopies(text: Write, later: readonly Write[]): boolean {
     const hasLeft = (device: number) =>
