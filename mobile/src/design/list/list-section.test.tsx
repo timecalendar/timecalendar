@@ -99,7 +99,8 @@ describe.each(["ios", "android"] as const)("ListSection on %s", (platform) => {
       ListGeometry.rowPaddingHorizontal,
     )
     const footer = view.getByTestId("section-footer")
-    expect(footer.props.numberOfLines).toBeGreaterThan(0)
+    // Jest draws at twice the normal text size.
+    expect(footer.props.numberOfLines).toBe(16)
     expect(flat(footer).color).toBe(Colors.light.textSecondary)
   })
 
@@ -268,7 +269,8 @@ describe.each(["ios", "android"] as const)(
       expect(flat(title).color).toBe(titleColor)
       const detail = view.getByText("Tuesday 10:00")
       expect(detail.props.accessibilityRole).toBeUndefined()
-      expect(detail.props.numberOfLines).toBe(4)
+      // Jest draws at twice the normal text size.
+      expect(detail.props.numberOfLines).toBe(8)
       expect(flat(detail).fontSize).toBe(TypeRamp.footnote.style.fontSize)
       expect(flat(detail).color).toBe(Colors.light.textSecondary)
     })

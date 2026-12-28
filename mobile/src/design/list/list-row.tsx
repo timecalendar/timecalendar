@@ -44,6 +44,7 @@ import {
   StateOpacity,
   useDestructiveTextColor,
   useIsAccessibilityTextSize,
+  useLineLimit,
   useTheme,
 } from "@/theme"
 
@@ -124,6 +125,7 @@ type ListRowStatic = {
 
 export type ListRowProps = ListRowBase & (ListRowAction | ListRowStatic)
 
+/** At the normal text size. See `useLineLimit`. */
 const LINES = { label: 8, supporting: 8, value: 4, overline: 2 } as const
 const UNBREAKABLE_WORD_MIN_SCALE = 0.5
 
@@ -343,6 +345,7 @@ function RowLabel({ row, model }: { row: ListRowProps; model: RowModel }) {
   // `actionText` is too weak for words on the card of a dark sheet.
   const actionColor = row.action ? theme.onPrimarySoft : model.textColor
   const accessibilitySize = useIsAccessibilityTextSize()
+  const lines = useLineLimit(LINES.label)
   const unbreakable = accessibilitySize && !/\s/.test(row.label.trim())
   return (
     <ThemedText
@@ -352,7 +355,7 @@ function RowLabel({ row, model }: { row: ListRowProps; model: RowModel }) {
             adjustsFontSizeToFit: true,
             minimumFontScale: UNBREAKABLE_WORD_MIN_SCALE,
           }
-        : { numberOfLines: LINES.label })}
+        : { numberOfLines: lines })}
       style={
         row.struck
           ? { color: model.secondaryColor, textDecorationLine: "line-through" }
@@ -422,6 +425,8 @@ function RowText({
   stackedTrailing: ReactNode
 }) {
   const swipeActions = useSwipeAccessibilityActions()
+  const overlineLines = useLineLimit(LINES.overline)
+  const supportingLines = useLineLimit(LINES.supporting)
   const supporting = keyedLines([
     { line: row.subtitle, ranges: row.highlights?.subtitle },
     ...(row.details ?? []).map((line, index) => ({
@@ -446,7 +451,7 @@ function RowText({
         <ThemedText
           type="label"
           themeColor={row.overline.tone}
-          numberOfLines={LINES.overline}
+          numberOfLines={overlineLines}
         >
           {row.overline.text}
         </ThemedText>
@@ -456,7 +461,7 @@ function RowText({
         <ThemedText
           key={key}
           type="callout"
-          numberOfLines={LINES.supporting}
+          numberOfLines={supportingLines}
           style={{ color: model.secondaryColor }}
         >
           <HighlightedText text={line} ranges={ranges} />
@@ -506,9 +511,10 @@ function TrailingValue({
 }
 
 function RowValue({ value, model }: { value: string; model: RowModel }) {
+  const lines = useLineLimit(LINES.value)
   return (
     <ThemedText
-      numberOfLines={LINES.value}
+      numberOfLines={lines}
       style={[
         styles.value,
         model.stacked ? null : styles.valueText,

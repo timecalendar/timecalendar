@@ -407,6 +407,25 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
     }
   })
 
+  it("shows as much text at the largest size as at the normal one", async () => {
+    mockFontScale = 3.571
+    const view = await render(
+      <ListRow
+        label="The label"
+        subtitle="Sub"
+        details={["Detail"]}
+        overline={{ text: "Over", tone: "informational" }}
+        value="Value"
+        testID="row"
+      />,
+    )
+    const lines = (text: string) =>
+      view.getByText(text).props.numberOfLines as number
+    expect(["The label", "Sub", "Detail", "Value", "Over"].map(lines)).toEqual([
+      29, 29, 29, 15, 8,
+    ])
+  })
+
   it("stacks the value under the label at accessibility sizes", async () => {
     const render1 = await render(
       <ListRow label="Zone" value="+01:00" onPress={jest.fn()} testID="row" />,
@@ -516,7 +535,7 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
     const view = await render(
       <ListRow label="Two words" onPress={jest.fn()} testID="row" />,
     )
-    expect(view.getByText("Two words").props.numberOfLines).toBe(8)
+    expect(view.getByText("Two words").props.numberOfLines).toBe(29)
     expect(
       view.getByText("Two words").props.adjustsFontSizeToFit,
     ).toBeUndefined()
@@ -575,7 +594,7 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
       const alignment = ios ? "center" : undefined
       expect(await alignOf()).toBe(alignment)
       expect(screen.getByText("Sign out").props).toMatchObject({
-        numberOfLines: 8,
+        numberOfLines: 29,
       })
       const oneWord = await render(
         <ListRow

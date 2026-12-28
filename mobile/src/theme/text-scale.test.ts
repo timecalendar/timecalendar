@@ -4,6 +4,7 @@ import {
   AccessibilityFontScale,
   isAccessibilityTextSize,
   useIsAccessibilityTextSize,
+  useLineLimit,
 } from "@/theme"
 
 let mockFontScale = 1
@@ -34,4 +35,14 @@ describe("accessibility text size", () => {
     await rerender({})
     expect(result.current).toBe(true)
   })
+})
+
+it.each([
+  ["smaller text", 0.82, 8],
+  ["normal text", 1, 8],
+  ["the largest text", 3.571, 29],
+])("keeps room for the same sentence: %s", async (_, fontScale, lines) => {
+  mockFontScale = fontScale
+  const { result } = await renderHook(() => useLineLimit(8))
+  expect(result.current).toBe(lines)
 })
