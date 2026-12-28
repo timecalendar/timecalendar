@@ -98,7 +98,7 @@ describe("when sync stops", () => {
 
   it.each([
     ["offline", /No internet connection/],
-    ["wrongClock", /Check your phone.s date and time/],
+    ["wrongClock", /Check your device.s date and time/],
     ["unavailable", /Sign-in is unavailable right now/],
     ["failed", /Your changes stay on this phone. Try again./],
   ] as const)(
@@ -109,7 +109,7 @@ describe("when sync stops", () => {
         signInStatus: { method: null, result },
       })
       expect(screen.getByText(text)).toBeOnTheScreen()
-      expect(screen.queryByText(/without an account/)).toBeNull()
+      expect(screen.queryByText(/continue without an account/)).toBeNull()
     },
   )
 

@@ -28,6 +28,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "support:signIn.items.lostPhone": "Account and sync, a screen of the app",
   "account:title": "The name of the screen",
   "account:paused": "The account needs the student",
+  "account:otherDevices.body": "The other devices leave the account",
   "account:joining.emptyHelp": "Names the screen of the other device",
   "account:state.upToDate": "The last exchange with the account",
   "account:state.upToDateOn": "The last exchange with the account",

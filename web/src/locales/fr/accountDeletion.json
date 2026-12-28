@@ -24,7 +24,7 @@
     "title": "Supprimer mon compte",
     "signIn": "Connectez-vous pour confirmer qu’il s’agit de votre compte. Vous connecter ici ne crée pas de compte.",
     "signInButton": "Se connecter et supprimer",
-    "session": "Sur un ordinateur partagé, déconnectez-vous avant de partir. Sans cela, vous resterez connecté 12 heures au plus.",
+    "session": "Sur un ordinateur partagé, déconnectez-vous avant de partir. Sans cela, vous restez connecté.",
     "signedIn": "Vous êtes connecté.",
     "signedInWithApple": "Vous êtes connecté avec Apple (adresse masquée).",
     "delete": "Supprimer mon compte",
@@ -64,7 +64,7 @@
     "notOffered": "La suppression n’est pas encore possible depuis cette page. Votre compte existe toujours. Écrivez-nous, comme indiqué plus bas.",
     "changed": "Votre session est terminée, ou une autre personne s’est connectée. Rien n’a été supprimé.",
     "signedOut": "Vous êtes déconnecté.",
-    "signedOutProvider": "Google reste peut-être connecté sur cet ordinateur : pensez à vous en déconnecter aussi.",
+    "signedOutProvider": "Si vous avez utilisé Google ou Apple, pensez aussi à vous en déconnecter sur cet ordinateur.",
     "signOutChanged": "Cette session était déjà terminée, ou une autre personne s’est connectée. Rien n’a changé pour elle.",
     "signOutUnavailable": "La déconnexion n’a pas abouti. Réessayez."
   },

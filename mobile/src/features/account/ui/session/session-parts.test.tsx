@@ -110,10 +110,10 @@ describe("signed out", () => {
 
   it.each([
     ["offline", /No internet connection\. The app works as usual\./],
-    ["wrongClock", /Check your phone's date and time\./],
+    ["wrongClock", /Check your device's date and time\./],
     [
       "unavailable",
-      /Sign-in is unavailable right now\. The app works as usual/,
+      /Sign-in is unavailable right now\. TimeCalendar works without an account\./,
     ],
     ["failed", /Try again, or continue without an account\./],
   ] as const)("says what to do after %s", async (result, message) => {
