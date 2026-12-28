@@ -137,6 +137,8 @@ export function useOwnedCalendarZoom({
   const scrollLocked = useSharedValue(false)
   const verticalTouched = useSharedValue(false)
   const horizontalTouched = useSharedValue(false)
+  // Whether the student ever dragged the timeline since it opened.
+  const everDragged = useSharedValue(false)
   const scrollRevision = useSharedValue(0)
   const geometryRevision = useSharedValue(0)
   const pinchGeometryRevision = useSharedValue(0)
@@ -407,6 +409,7 @@ export function useOwnedCalendarZoom({
   const trackScrollGeometry = Platform.OS === "ios"
   const onScroll = useAnimatedScrollHandler({
     onBeginDrag: () => {
+      everDragged.set(true)
       if (!pinchActive.get()) verticalCallbacksBlocked.set(false)
     },
     onScroll: (event) => {
@@ -607,6 +610,17 @@ export function useOwnedCalendarZoom({
     rawOffset.set(bounded)
     scrollTargetOffset.set(bounded)
     scrollRevision.set(scrollRevision.get() + 1)
+    // While its main thread is busy, iOS runs a seek of the UI thread before it
+    // creates the ScrollView, and drops it: the timeline then stays at 00:00.
+    // React Native sends this one after the view, with its content height. It
+    // keeps its own orders in line, so every new size sends one too: else the
+    // first could run last. A drag or a zoom ends it (a zoom has a sequence).
+    if (
+      Platform.OS === "ios" &&
+      !everDragged.get() &&
+      pinchSequence.get() === 0
+    )
+      scrollRef.current?.scrollTo({ y: bounded, animated: false })
     return interruptionSequence
   }
 

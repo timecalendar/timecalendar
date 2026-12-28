@@ -81,14 +81,17 @@ function event(
   } as CalendarEvent
 }
 
-async function renderAgenda(events: CalendarEvent[]) {
+async function renderAgenda(
+  events: CalendarEvent[],
+  window = { fromDay: "2026-06-09", toDay: "2026-07-31" },
+) {
   const onPressEvent = jest.fn()
   const onShowEarlier = jest.fn()
   const onShowLater = jest.fn()
   const view = await render(
     <AgendaList
       events={events}
-      window={{ fromDay: "2026-06-09", toDay: "2026-07-31" }}
+      window={window}
       focusKey="2026-06-16"
       todayKey="2026-06-16"
       now={new Date("2026-06-16T06:00:00Z")}
@@ -168,6 +171,32 @@ describe("AgendaList", () => {
       screen.getByTestId("agenda-event-on").props.accessibilityLabel,
     ).toMatch(/^Up next, Physics/)
   })
+
+  it.each([
+    // An empty week between today and the event was read: it is no hole.
+    ["from today on", "2026-06-16", "Up next, Event far"],
+    ["from tomorrow on", "2026-06-17", "Event far"],
+    ["of a far date only", "2026-10-07", "Event far"],
+  ])(
+    "marks the next event only when no day before it is unknown: days %s",
+    async (_, fromDay, name) => {
+      await renderAgenda(
+        [
+          event("far", "synced", {
+            startsAt: new Date("2026-10-14T07:00:00Z"),
+            endsAt: new Date("2026-10-14T08:00:00Z"),
+          }),
+        ],
+        { fromDay, toDay: "2026-11-28" },
+      )
+      expect(
+        screen.getByTestId("agenda-event-far").props.accessibilityLabel,
+      ).toMatch(new RegExp(`^${name}`))
+      expect(screen.queryAllByTestId("agenda-upcoming-indicator")).toHaveLength(
+        name.startsWith("Up next") ? 1 : 0,
+      )
+    },
+  )
 
   it("loads more days once per window end as the list scrolls to it", async () => {
     const { onShowLater } = await renderAgenda([event("a", "synced")])
@@ -641,6 +670,7 @@ describe("AgendaList scrolling", () => {
   it.each([
     ["a drag", "agenda-section-list", "scrollBeginDrag"],
     ["a touch", "agenda-section-list", "touchStart"],
+    ["a tap on the status bar", "agenda-section-list", "scrollToTop"],
     ["Show earlier days", "agenda-show-earlier", "press"],
     ["Show more days", "agenda-show-later", "press"],
   ])("stops repeating the opening scroll after %s", async (_, id, action) => {
@@ -676,6 +706,11 @@ describe("AgendaList scrolling", () => {
     await grow(view)
     expect(sectionIndices()).toEqual([1])
   })
+
+  const layOut = (height = 730) =>
+    fireEvent(screen.getByTestId("agenda-section-list"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 400, height } },
+    })
 
   describe("when the user takes over before the opening scroll", () => {
     const events = [at("a", "2026-06-10"), at("b", "2026-06-16")]
@@ -760,6 +795,7 @@ describe("AgendaList scrolling", () => {
 
       it("does not run once the time is over", async () => {
         await render(agenda(events))
+        await layOut()
         await wait(FRAME)
         expect(sectionIndices()).toEqual([1])
         await wait(OPENING_HOLD_MS - FRAME / 2)
@@ -772,6 +808,7 @@ describe("AgendaList scrolling", () => {
       it("still runs when it belongs to a Today request", async () => {
         const ref = createRef<AgendaListHandle>()
         const view = await render(agenda(events, ref))
+        await layOut()
         await wait(FRAME)
         await wait(OPENING_HOLD_MS - FRAME / 2)
         await act(async () => ref.current?.scrollToToday())
@@ -797,6 +834,7 @@ describe("AgendaList scrolling", () => {
     const view = await render(
       agenda([at("a", "2026-06-10"), at("b", "2026-06-16")]),
     )
+    await layOut()
     await flushFrames()
     // The list is at its end, with the earlier day still above.
     await showSections(view, [0, 1])
@@ -836,9 +874,7 @@ describe("AgendaList scrolling", () => {
     // The app knows the final sizes before it scrolls: no size event follows.
     async function open(contentHeight = 1113) {
       const view = await render(agenda(events))
-      await fireEvent(list(), "layout", {
-        nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 730 } },
-      })
+      await layOut()
       await fireEvent(list(), "contentSizeChange", 400, contentHeight)
       await flushFrames()
       expect(sectionIndices()).toEqual([1])
@@ -861,6 +897,44 @@ describe("AgendaList scrolling", () => {
       await showSections(view, [0, 1])
       await wait(2000)
       expect(sectionIndices()).toEqual([1, 1])
+    })
+
+    it("repeats the opening scroll while only other days are on screen", async () => {
+      const view = await open()
+      await report(383, 1113)
+      await showSections(view, [0])
+      await wait(200)
+      expect(sectionIndices()).toEqual([1])
+      await showSections(view, [0, 1])
+      await wait(2000)
+      expect(sectionIndices()).toEqual([1])
+    })
+
+    it("lets the list leave a day that was on screen, as the status bar does", async () => {
+      const view = await open()
+      await report(383, 1113)
+      await showSections(view, [0, 1])
+      await wait(200)
+      scrollToLocation.mockClear()
+      // On its way to the top: the phone reports the tap only once there.
+      await showSections(view, [0])
+      await wait(400)
+      expect(scrollToLocation).not.toHaveBeenCalled()
+    })
+
+    describe("on Android", () => {
+      usePlatform("android")
+
+      it("asks again for a day that was on screen, then left it", async () => {
+        const view = await open()
+        await report(383, 1113)
+        await showSections(view, [0, 1])
+        await wait(200)
+        scrollToLocation.mockClear()
+        await showSections(view, [0])
+        await wait(200)
+        expect(sectionIndices()).toEqual([1])
+      })
     })
 
     it("repeats nothing for a list shorter than the screen", async () => {
@@ -893,6 +967,190 @@ describe("AgendaList scrolling", () => {
       await end(view)
       await wait(OPENING_HOLD_MS)
       expect(scrollToLocation).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("until the opening scroll lands", () => {
+    const list = () => screen.getByTestId("agenda-section-list")
+    const isHidden = () => StyleSheet.flatten(list().props.style)?.opacity === 0
+    const wait = (ms: number) =>
+      act(async () => {
+        jest.advanceTimersByTime(ms)
+      })
+    const events = [at("a", "2026-06-10"), at("b", "2026-06-16")]
+    type View = Awaited<ReturnType<typeof render>>
+
+    it.each([
+      ["the focus day is at the top", (view: View) => showSections(view, [1])],
+      [
+        "a short list is at its end",
+        async (view: View) => {
+          await showSections(view, [0, 1])
+          await wait(200)
+        },
+      ],
+      [
+        "the user takes over",
+        async () => {
+          await fireEvent(list(), "scrollBeginDrag")
+        },
+      ],
+      [
+        "the scroll has not answered for 4 seconds",
+        async () => {
+          await wait(3900)
+          expect(isHidden()).toBe(true)
+          await wait(100)
+        },
+      ],
+    ])("hides the first days, and shows the list once %s", async (_, land) => {
+      const view = await render(agenda(events))
+      expect(isHidden()).toBe(true)
+      await layOut()
+      await flushFrames()
+      expect(isHidden()).toBe(true)
+      await land(view)
+      expect(isHidden()).toBe(false)
+      // Earlier days that come later never hide it again.
+      await view.rerender(agenda([at("z", "2026-06-09"), ...events]))
+      expect(isHidden()).toBe(false)
+    })
+
+    it.each([
+      ["is empty", []],
+      ["opens on its first day", [at("b", "2026-06-16")]],
+      ["has only later days", [at("c", "2026-06-20"), at("d", "2026-06-21")]],
+    ])("never hides a list that %s", async (_, shown) => {
+      await render(agenda(shown))
+      expect(isHidden()).toBe(false)
+      await flushFrames()
+      expect(isHidden()).toBe(false)
+    })
+
+    describe("on Android", () => {
+      usePlatform("android")
+
+      it("never hides the list", async () => {
+        await render(agenda(events))
+        expect(isHidden()).toBe(false)
+        await flushFrames()
+        expect(isHidden()).toBe(false)
+      })
+    })
+
+    it("still opens on the focus day when a busy phone lays it out late", async () => {
+      const view = await render(agenda(events))
+      await flushFrames()
+      await wait(60_000)
+      scrollToLocation.mockClear()
+      await layOut()
+      await flushFrames()
+      expect(sectionIndices()).toEqual([1])
+      expect(isHidden()).toBe(true)
+      await showSections(view, [1])
+      expect(isHidden()).toBe(false)
+    })
+
+    it("still appears when a second link asks for the same day", async () => {
+      const ref = createRef<AgendaListHandle>()
+      const view = await render(agenda(events, ref))
+      await layOut()
+      await flushFrames()
+      scrollToLocation.mockClear()
+      await act(async () => ref.current?.scrollToFocus())
+      expect(sectionIndices()).toEqual([1])
+      expect(isHidden()).toBe(true)
+      await showSections(view, [1])
+      expect(isHidden()).toBe(false)
+    })
+
+    it("appears at once when Today is asked for", async () => {
+      const ref = createRef<AgendaListHandle>()
+      await render(agenda(events, ref))
+      await layOut()
+      await flushFrames()
+      await act(async () => ref.current?.scrollToToday())
+      expect(isHidden()).toBe(false)
+    })
+
+    it.each([
+      ["adds the focus day", [at("b", "2026-06-16"), at("c", "2026-06-20")]],
+      ["removes the day it heads for", [at("d", "2026-06-25")]],
+    ])("heads for the right day when a sync %s", async (_, synced) => {
+      const first = at("a", "2026-06-10")
+      const view = await render(agenda([first, at("c", "2026-06-20")]))
+      await layOut()
+      await flushFrames()
+      expect(sectionIndices()).toEqual([1])
+      scrollToLocation.mockClear()
+
+      await view.rerender(agenda([first, ...synced]))
+      expect(sectionIndices()).toEqual([1])
+      expect(isHidden()).toBe(true)
+      await showSections(view, [1])
+      expect(isHidden()).toBe(false)
+    })
+
+    it("opens on the focus day when a sync empties the list on the way", async () => {
+      const view = await render(agenda(events))
+      await layOut()
+      await fireEvent(list(), "contentSizeChange", 400, 1113)
+      await flushFrames()
+      await view.rerender(agenda([]))
+      await wait(6000)
+      scrollToLocation.mockClear()
+
+      await view.rerender(agenda(events))
+      expect(isHidden()).toBe(false)
+      await flushFrames()
+      expect(sectionIndices()).toEqual([1])
+      // This opening has its own checks: the phone has not answered yet.
+      await wait(200)
+      await wait(200)
+      expect(sectionIndices().length).toBeGreaterThan(1)
+    })
+
+    it("hides nothing once the time of the opening is over", async () => {
+      const view = await render(agenda(events))
+      await layOut()
+      await flushFrames()
+      // The focus day is the first one for a while: nothing to hide.
+      await view.rerender(agenda(events.slice(1)))
+      await wait(5000)
+      await view.rerender(agenda(events))
+      expect(isHidden()).toBe(false)
+    })
+
+    it("follows no sync once the user has touched the list", async () => {
+      const first = at("a", "2026-06-10")
+      const last = at("c", "2026-06-20")
+      const view = await render(agenda([first, last]))
+      await layOut()
+      await flushFrames()
+      await fireEvent(list(), "touchStart")
+      scrollToLocation.mockClear()
+      await view.rerender(agenda([first, at("b", "2026-06-16"), last]))
+      await wait(OPENING_HOLD_MS)
+      expect(scrollToLocation).not.toHaveBeenCalled()
+    })
+
+    it("asks for the day again when the title bar gets its real height", async () => {
+      const view = await render(agenda(events))
+      await layOut(717)
+      await flushFrames()
+      await showSections(view, [1])
+      await wait(1000)
+      scrollToLocation.mockClear()
+
+      await layOut(702)
+      await flushFrames()
+      expect(sectionIndices()).toEqual([1])
+      await wait(OPENING_HOLD_MS)
+      expect(sectionIndices()).toEqual([1, 1, 1])
+      // The opening is over: a rotation leaves the list alone.
+      await layOut(300)
+      await wait(1000)
+      expect(sectionIndices()).toEqual([1, 1, 1])
     })
   })
 
@@ -993,6 +1251,7 @@ describe("AgendaList scrolling", () => {
     const away = jest.fn()
     const events = [at("a", "2026-06-10"), at("b", "2026-06-16")]
     const view = await render(agenda(events, undefined, "2026-06-16", away))
+    await layOut()
     await flushFrames()
     await showSections(view, [0])
     expect(away).not.toHaveBeenCalledWith(true)

@@ -175,6 +175,45 @@ describe("useOwnedCalendarCoordinator", () => {
       },
     )
 
+    // React Native keeps its own orders in line: the last one must carry the
+    // last place, even when all of them wait for the view.
+    it.each([
+      [
+        "the student drags",
+        (result: { current: ReturnType<typeof useOwnedCalendarCoordinator> }) =>
+          (result.current.onScroll as unknown as (event: object) => void)({
+            nativeEvent: { eventName: "onScrollBeginDrag" },
+          }),
+      ],
+      [
+        "a zoom command",
+        (result: { current: ReturnType<typeof useOwnedCalendarCoordinator> }) =>
+          result.current.requestZoom("in"),
+      ],
+    ])(
+      "sends iOS the place of every new size through React Native, until %s",
+      async (_, takeOver) => {
+        jest.replaceProperty(Platform, "OS", "ios")
+        const { result } = await renderMeasured()
+        // Noon, at 30 % of the screen.
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 480, animated: false })
+        scrollTo.mockClear()
+
+        const resize = (height: number) =>
+          act(async () =>
+            result.current.onViewportGeometryChange({ ...geometry, height }),
+          )
+        await resize(700)
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+        // The hour at the centre stays there: half of the lost 100 points.
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 530, animated: false })
+
+        await act(async () => takeOver(result))
+        await resize(600)
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+      },
+    )
+
     it("abandons a pinch held before the first measurement and still runs Android's initial seek", async () => {
       jest.replaceProperty(Platform, "OS", "android")
       const frames: FrameRequestCallback[] = []

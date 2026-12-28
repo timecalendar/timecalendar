@@ -81,9 +81,10 @@ interface AgendaSection {
 }
 
 const MAX_SCROLL_RETRIES = 4
-// How long the opening scroll may take to land before Today is offered
-// anyway (a scroll that never reports its target section as visible).
-export const OPENING_SCROLL_SETTLE_MS = 1000
+// How long the opening scroll may take to land before the list appears and
+// Today is offered anyway (a scroll that never reports its target section as
+// visible). A slow iPhone needs almost 3 s after a cold start through a link.
+export const OPENING_SCROLL_SETTLE_MS = 4000
 
 // How long the opening scroll may be repeated. A short list stops at its end
 // with an earlier day above the focus day: that day is never the first one on
@@ -135,13 +136,16 @@ export function isAgendaEventActive(
 
 /**
  * The "up next" row: the first active event that takes place, on today's section or later. Keyed
- * by section too, so a multi-day event is marked on one day only.
+ * by section too, so a multi-day event is marked on one day only. Days read from a later day than
+ * today on have no such row: a nearer event may exist in the days that were not read.
  */
 export function findUpcomingAgendaRow(
   sections: readonly { key: string; data: readonly CalendarEvent[] }[],
+  window: { fromDay: string },
   todayKey: string,
   now: Date,
 ): { sectionKey: string; rowKey: string } | undefined {
+  if (window.fromDay > todayKey) return undefined
   for (const section of sections) {
     if (section.key < todayKey) continue
     const event = section.data.find(
@@ -245,11 +249,12 @@ export function AgendaList({
   const earlierArmed = useRef(false)
   const { onAction: onRowAction, question } = useAgendaRowActions(onPressEvent)
   const [openingScrollDone, setOpeningScrollDone] = useState(false)
-  // The day section the opening scroll is heading for: until it is on screen
-  // the list still shows its first days, which must not offer Today.
-  const [openingTargetKey, setOpeningTargetKey] = useState<string | null>(null)
-  // The same key for the viewability callback, which is created once.
-  const openingTargetKeyRef = useRef<string | null>(null)
+  // The waits of the opening start here and not at mount: a busy phone can lay
+  // the list out seconds later, and nothing scrolls before.
+  const [laidOut, setLaidOut] = useState(false)
+  // How many times the opening scroll started: each start gets its own checks
+  // and its own end.
+  const [openings, setOpenings] = useState(0)
   // The day the opening scroll must put at the top. A native scroll stops at
   // the end of the rows rendered so far, and the list renders the rest later,
   // so the scroll is repeated as the list grows until that day is the first
@@ -259,6 +264,13 @@ export function AgendaList({
   // its last scroll event: 0 until one, since a list that cannot move sends none.
   const listSizeRef = useRef({ content: 0, view: 0 })
   const phoneRangeRef = useRef(0)
+  // The title bar of the iPhone gets its real height late. The list's own
+  // height changes with it, and iOS then moves the rows by the difference, so
+  // the day that landed is asked for again: at once, then at the next checks,
+  // since no event tells when iOS is done.
+  const landedKeyRef = useRef<string | null>(null)
+  const landingChecksRef = useRef(0)
+  const visibleKeysRef = useRef<readonly string[]>([])
   const [visibleSectionKeys, setVisibleSectionKeys] = useState<
     readonly string[]
   >([])
@@ -266,6 +278,7 @@ export function AgendaList({
   // the user took over, or asked for another day.
   const [stopAutoScroll] = useState(() => () => {
     openingHoldKeyRef.current = null
+    landedKeyRef.current = null
     pendingScrollKeyRef.current = null
     if (retryFrameRef.current !== null)
       cancelAnimationFrame(retryFrameRef.current)
@@ -298,13 +311,13 @@ export function AgendaList({
             }),
           ),
         ]
-        // The opening scroll has landed once its target day is on screen.
-        const target = openingTargetKeyRef.current
-        if (target !== null && keys.includes(target)) {
-          openingTargetKeyRef.current = null
+        visibleKeysRef.current = keys
+        const landed = openingHoldKeyRef.current
+        if (landed !== null && keys[0] === landed) {
+          stopAutoScroll()
+          landedKeyRef.current = landed
           setOpeningScrollDone(true)
         }
-        if (keys[0] === openingHoldKeyRef.current) stopAutoScroll()
         setVisibleSectionKeys((current) =>
           current.length === keys.length &&
           current.every((key, index) => key === keys[index])
@@ -356,6 +369,14 @@ export function AgendaList({
     )
   })
 
+  // Heads for the day `key` until it lands: the opening, or its new day.
+  const [openOn] = useState(() => (key: string) => {
+    stopAutoScroll()
+    openingHoldKeyRef.current = key
+    scrollRetries.current = 0
+    scrollToDay(key)
+  })
+
   // Today's section, or the first day after it when today has no events.
   const todaySection = sections.findIndex((section) => section.key >= todayKey)
 
@@ -372,29 +393,40 @@ export function AgendaList({
       scrolled.current = true
       // The first section is already where the list opens.
       if (targetSection > 0 && targetSectionKey !== undefined) {
-        scrollRetries.current = 0
-        scrollToDay(targetSectionKey)
-        openingHoldKeyRef.current = targetSectionKey
+        openOn(targetSectionKey)
         // Settled once the target section is on screen (below), the user
         // scrolls, or the fallback elapses.
-        openingTargetKeyRef.current = targetSectionKey
-        setOpeningTargetKey(targetSectionKey)
+        setOpenings((count) => count + 1)
       } else {
         setOpeningScrollDone(true)
       }
     })
     return () => cancelAnimationFrame(frame)
-  }, [ready, hasSections, targetSection, targetSectionKey, scrollToDay])
+  }, [ready, hasSections, targetSection, targetSectionKey, openOn])
+
+  // A sync can add the focus day, or remove the day found in its place, while
+  // the opening is still on its way there. When it leaves no day at all, the
+  // opening starts again with the first days that come back.
+  useEffect(() => {
+    const held = openingHoldKeyRef.current
+    if (held === null || held === targetSectionKey) return
+    if (targetSectionKey !== undefined) return openOn(targetSectionKey)
+    stopAutoScroll()
+    scrolled.current = false
+  }, [targetSectionKey, openOn, stopAutoScroll])
+
+  // Until the opening scroll lands, the list shows days that nobody asked for.
+  const isOpening = targetSection > 0 && !openingScrollDone
 
   // The fallback when the target day never reports itself on screen.
   useEffect(() => {
-    if (openingScrollDone || openingTargetKey === null) return
+    if (!isOpening || !laidOut) return
     const fallback = setTimeout(
       () => setOpeningScrollDone(true),
       OPENING_SCROLL_SETTLE_MS,
     )
     return () => clearTimeout(fallback)
-  }, [openingScrollDone, openingTargetKey])
+  }, [isOpening, laidOut])
 
   // Android runs a scroll before the layout changes of the same batch, so the
   // opening scroll can stop at the end of the old, shorter list, and no event
@@ -402,26 +434,53 @@ export function AgendaList({
   // reports the scroll range the app knows. The opening is over after a while,
   // wherever it landed.
   useEffect(() => {
-    if (openingTargetKey === null) return
+    if (openings === 0 || !laidOut) return
+    let seenKey: string | null = null
     const check = setInterval(() => {
+      const landed = landedKeyRef.current
+      if (landed !== null) {
+        if (landingChecksRef.current === 0) return
+        landingChecksRef.current -= 1
+        scrollToDay(landed)
+        return
+      }
       const key = openingHoldKeyRef.current
       if (key === null) return clearInterval(check)
+      // The list is at its end: the day is on screen and will not be the first.
+      const visible = visibleKeysRef.current
+      if (visible.includes(key)) {
+        seenKey = key
+        setOpeningScrollDone(true)
+      }
+      // A scroll to a guessed place can stop on other days for good. On the
+      // iPhone, a day that was on screen and left it is the user's doing: a tap
+      // on the status bar is only reported once the list is at its top.
+      const hasLeft = Platform.OS === "ios" && seenKey === key
+      const isElsewhere =
+        visible.length > 0 && !visible.includes(key) && !hasLeft
       const { content, view } = listSizeRef.current
       if (view === 0 || retryFrameRef.current !== null) return
-      if (phoneRangeRef.current >= Math.max(0, content - view) - 1) return
+      if (
+        !isElsewhere &&
+        phoneRangeRef.current >= Math.max(0, content - view) - 1
+      )
+        return
       scrollRetries.current = 0
       scrollToDay(key)
     }, OPENING_CHECK_MS)
     const end = setTimeout(() => {
       // While the hold lasts, a queued scroll is always its own.
-      if (openingHoldKeyRef.current !== null) stopAutoScroll()
+      if (openingHoldKeyRef.current !== null || landedKeyRef.current !== null)
+        stopAutoScroll()
+      // Nothing scrolls from here on, so nothing may hide the list again.
+      setOpeningScrollDone(true)
       clearInterval(check)
     }, OPENING_HOLD_MS)
     return () => {
       clearInterval(check)
       clearTimeout(end)
     }
-  }, [openingTargetKey, scrollToDay, stopAutoScroll])
+  }, [openings, laidOut, scrollToDay, stopAutoScroll])
 
   // Scrolls to `key` on the next frame, unless the user takes over before it.
   // Only the latest request is kept.
@@ -448,8 +507,16 @@ export function AgendaList({
     scrollToDay(key)
   }
   useImperativeHandle(ref, () => ({
-    scrollToToday: () => requestScroll(sections[todaySection]?.key),
-    scrollToFocus: () => requestScroll(targetSectionKey),
+    scrollToToday: () => {
+      takeOver(waitingForDays)
+      requestScroll(sections[todaySection]?.key)
+    },
+    scrollToFocus: () => {
+      // A second link to the same day must not end an opening on its way.
+      const isHeld = openingHoldKeyRef.current !== null
+      if (isHeld && targetSectionKey !== undefined) openOn(targetSectionKey)
+      else requestScroll(targetSectionKey)
+    },
   }))
 
   const todaySectionKey = sections[todaySection]?.key
@@ -466,7 +533,7 @@ export function AgendaList({
   // sorted groups so it is stable with the rendered order.
   // Kept as two strings: the minute clock makes a new object every tick, which
   // would hand the list a new renderItem and re-render every mounted row.
-  const upcoming = findUpcomingAgendaRow(sections, todayKey, now)
+  const upcoming = findUpcomingAgendaRow(sections, window, todayKey, now)
   const upcomingSectionKey = upcoming?.sectionKey
   const upcomingRowKey = upcoming?.rowKey
 
@@ -487,6 +554,8 @@ export function AgendaList({
             paddingBottom: Layout.fabClearance + tabBarCover,
           },
         ]}
+        // Android draws the right day almost at once: hiding only delays it.
+        style={Platform.OS === "ios" && isOpening && styles.opening}
         stickySectionHeadersEnabled
         // Half the default render window: the rows are cheap to re-measure, and
         // fewer mounted cells keep long Agenda scrolls smooth on Android.
@@ -538,8 +607,13 @@ export function AgendaList({
           holdOpeningScroll()
         }}
         onLayout={({ nativeEvent }) => {
-          listSizeRef.current.view = nativeEvent.layout.height
-          holdOpeningScroll()
+          const { height } = nativeEvent.layout
+          const { view } = listSizeRef.current
+          listSizeRef.current.view = height
+          setLaidOut(true)
+          if (view > 0 && height !== view) landingChecksRef.current = 2
+          if (landedKeyRef.current !== null) queueScroll(landedKeyRef.current)
+          else holdOpeningScroll()
         }}
         onScroll={({ nativeEvent }) => {
           const { contentSize, layoutMeasurement } = nativeEvent
@@ -557,6 +631,8 @@ export function AgendaList({
           takeOver(waitingForDays)
           earlierArmed.current = true
         }}
+        // The status bar of the iPhone: no touch and no drag reach the list.
+        onScrollToTop={() => takeOver(waitingForDays)}
         onScrollToIndexFailed={(info) => {
           const key = pendingScrollKeyRef.current
           if (key === null || scrollRetries.current >= MAX_SCROLL_RETRIES)
@@ -952,6 +1028,7 @@ function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
 }
 
 const styles = StyleSheet.create({
+  opening: { opacity: 0 },
   repeatSymbol: {
     position: "absolute",
     end: Spacing.twoHalf,
