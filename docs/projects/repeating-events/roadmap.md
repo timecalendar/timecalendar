@@ -99,6 +99,7 @@ Three agents at most: one on what is shared, then one on the phone and one on th
   widget and in a reminder.
 - [x] The value of the website is open in production, by decision of the owner of 2026-12-28, while accounts are closed there ([D04](decisions/D04-merged-hidden.md)).
 - [ ] Before accounts open in production, the server and the website there have #1091 and #1093, and a phone version with T05 and T10 is in both stores.
-- [ ] After the opening of the website, the release run of the simulator of [Cloud sync](../cloud-sync/roadmap.md#after-delivery) has passed on a commit with series.
+- [x] After the opening of the website, the release run of the simulator of [Cloud sync](../cloud-sync/roadmap.md#after-delivery) has passed on a commit with series (2026-12-29, on `53f3bdbf1`). A later change of the sync asks
+  for a new run, as written there.
 - [ ] At the end of the first October after the release, read the messages of September and October
   ([product.md](product.md#risks-and-kill-criteria)).
