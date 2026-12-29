@@ -35,7 +35,12 @@ import { createWriters } from "./writers"
 // it a list built on useLiveQuery never re-renders after an insert/delete in the
 // same session (it only reflects the DB on remount) — the personal-events list
 // would silently miss a just-created event.
-const expoDb = openDatabaseSync("timecalendar.db", {
+//
+// The file and the store of `@/storage` have names that no test version before the first
+// release used: those left other tables in "timecalendar.db", and a phone that had one
+// starts again from nothing. Never change a name again: it would lose what students have.
+// `BackgroundMessages.swift` has the name of this file too.
+const expoDb = openDatabaseSync("student-data.db", {
   enableChangeListener: true,
 })
 

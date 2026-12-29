@@ -5,9 +5,7 @@ import {
 } from "@timecalendar/client-core/sync"
 import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 
-import { db, legacyMigrationRepository, newId, syncStorage } from "@/db"
-import migrations from "@/db/migrations/migrations"
-import { saveSubscriptionsAtStart } from "@/features/calendar-sources/data/user-calendars/repository"
+import { legacyMigrationRepository, newId, syncStorage } from "@/db"
 import { startClassMarks } from "@/features/class-marks/data"
 import { saveTaskOwnersAtStart } from "@/features/event-checklists/data"
 import { createLegacyImporter } from "@/features/legacy-migration/data/engine"
@@ -30,7 +28,6 @@ import {
 import {
   clearAppDatabase,
   migrateAppDatabase,
-  migrationsUpTo,
 } from "@/test-support/app-database"
 import {
   byteChunks,
@@ -46,8 +43,7 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
 import { eraseIdentity } from "./session/identity"
 
-// A phone full of data takes this version, over an older build or over the old Flutter
-// app, then its student signs in. All of it reaches the account, and a second phone.
+// A phone full of data takes this version over the old Flutter app, then its student signs in. All of it reaches the account, and a second phone.
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -70,7 +66,6 @@ jest.mock(
 )
 
 const AT = "2026-06-14T09:00:00.000Z"
-const END = "2026-06-14T11:00:00.000Z"
 const CALENDARS = 5
 const EVENTS = 200
 const TASKS = 500
@@ -90,71 +85,6 @@ const ownerOf = (index: number) =>
 let database: NodeExpoDatabase
 let servers: AccountServers
 let lea: Student
-
-/** By the SQL of that build, on a class that is still in the timetable. */
-async function fillOlderBuild(): Promise<void> {
-  await migrateAppDatabase(db, migrationsUpTo(8))
-  database.withTransactionSync(() => {
-    for (const index of indexes(CALENDARS))
-      database.runSync(
-        `INSERT INTO user_calendars
-         (id, token, name, school_name, visible, created_at, last_updated_at)
-         VALUES (?, ?, ?, 'School', ?, ?, ?)`,
-        calendarId(index),
-        `token-${index}`,
-        `Calendar ${index}`,
-        index % 2,
-        AT,
-        AT,
-      )
-    for (const index of indexes(50))
-      database.runSync(
-        `INSERT INTO calendar_events
-         (uid, title, color, group_color, starts_at, ends_at, exported_at, all_day,
-          teachers, tags, type, user_calendar_id)
-         VALUES (?, 'Maths', '#112233', '#112233', ?, ?, ?, 0, '[]', '[]', 'cm', ?)`,
-        `class-${index}`,
-        AT,
-        END,
-        AT,
-        calendarId(0),
-      )
-    for (const index of indexes(EVENTS))
-      database.runSync(
-        `INSERT INTO personal_events
-         (uid, title, color, starts_at, ends_at, exported_at, location, description)
-         VALUES (?, ?, '#E91E63', ?, ?, ?, NULL, 'Notes')`,
-        eventId(index),
-        `Event ${index}`,
-        AT,
-        END,
-        AT,
-      )
-    for (const index of indexes(TASKS))
-      database.runSync(
-        `INSERT INTO checklist_items
-         (uuid, event_uid, content, is_checked, "order", created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        `task-${index}`,
-        ownerOf(index),
-        `Task ${index}`,
-        index % 3 === 0 ? 1 : 0,
-        index,
-        AT,
-        AT,
-      )
-    for (const index of indexes(SUBJECTS))
-      database.runSync(
-        `INSERT INTO subject_overrides
-         (normalized_key, raw_title, custom_title, custom_color, emoji, note, updated_at)
-         VALUES (?, ?, ?, '#1565C0', NULL, 'Room 3', ?)`,
-        `ue${index}`,
-        `UE${index}`,
-        `Subject ${index}`,
-        AT,
-      )
-  })
-}
 
 const readOldFile = () =>
   byteChunks(
@@ -213,11 +143,9 @@ const createImport = (read: () => AsyncIterable<Uint8Array>) =>
 const importOldApp = createImport(readOldFile)
 
 /** What the root layout does before the first screen. */
-async function startUpdatedApp(isFromOldApp: boolean): Promise<AppUnderTest> {
-  await migrateAppDatabase()
+async function startUpdatedApp(): Promise<AppUnderTest> {
   saveTaskOwnersAtStart()
-  saveSubscriptionsAtStart()
-  if (isFromOldApp) await importOldApp()
+  await importOldApp()
   startClassMarks()
   return openApp()
 }
@@ -255,7 +183,12 @@ async function readSecondPhone() {
   return shown
 }
 
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
+
 beforeEach(() => {
+  clearAppDatabase(database)
   // The app logs each request in development.
   jest.spyOn(console, "log").mockImplementation(() => undefined)
   jest.useFakeTimers({ now: new Date("2026-12-24T09:00:00Z") })
@@ -284,58 +217,41 @@ beforeEach(() => {
 })
 afterEach(() => jest.useRealTimers())
 
-// In this order: the file has one database, and it cannot lose a migration.
-it.each([
-  [
-    "an older build",
-    false,
-    { calendar: 5, personalEvent: 200, task: 500, subject: 60 },
-  ],
-  [
-    "the old Flutter app",
-    true,
+it("gives everything of the old app to the account after the update", async () => {
+  const app = await startUpdatedApp()
+  const before = await readPhone()
+  expect(countKinds(before)).toEqual({
+    calendar: 5,
+    personalEvent: 200,
+    task: 500,
+    classMark: 40,
     // The names that the old app hid are subjects.
-    { calendar: 5, personalEvent: 200, task: 500, classMark: 40, subject: 60 },
-  ],
-])(
-  "gives everything to the account after an update from %s",
-  async (_name, isFromOldApp, counts) => {
-    if (isFromOldApp) clearAppDatabase(database)
-    else {
-      database = await migrateAppDatabase(db, migrationsUpTo(8))
-      expect(migrations.journal.entries.length).toBeGreaterThan(8)
-      await fillOlderBuild()
-    }
-    const app = await startUpdatedApp(isFromOldApp)
-    const before = await readPhone()
-    expect(countKinds(before)).toEqual(counts)
+    subject: 60,
+  })
 
-    await app.signIn(lea)
-    await settle()
-    expect(app.joining.getState().step).toBe("ask")
-    app.joining.answer("add")
-    await settle()
-    expect(app.joining.getState().step).toBe("done")
-    app.joining.leave()
-    await settle()
+  await app.signIn(lea)
+  await settle()
+  expect(app.joining.getState().step).toBe("ask")
+  app.joining.answer("add")
+  await settle()
+  expect(app.joining.getState().step).toBe("done")
+  app.joining.leave()
+  await settle()
 
-    expect(await readPhone()).toEqual(before)
-    const { queue } = await syncStorage.read([])
-    expect(queue).toEqual([])
-    const inAccount = toShown(
-      servers.model.read(lea.identity.person) as readonly Shown[],
-    )
-    expect(inAccount).toEqual(before)
-    app.stop()
-    expect(await readSecondPhone()).toEqual(before)
-  },
-)
+  expect(await readPhone()).toEqual(before)
+  const { queue } = await syncStorage.read([])
+  expect(queue).toEqual([])
+  const inAccount = toShown(
+    servers.model.read(lea.identity.person) as readonly Shown[],
+  )
+  expect(inAccount).toEqual(before)
+  app.stop()
+  expect(await readSecondPhone()).toEqual(before)
+})
 
 // Case 13 of docs/projects/cloud-sync/edge-cases.md.
 it("waits for the import of the old app, with a sentence", async () => {
-  clearAppDatabase(database)
   saveTaskOwnersAtStart()
-  saveSubscriptionsAtStart()
   let goOn = () => {}
   const isReadable = new Promise<void>((resolve) => (goOn = resolve))
   const imported = createImport(async function* () {

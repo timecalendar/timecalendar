@@ -542,8 +542,6 @@ function newRow(kind: RecordKind, id: string, now: string): Row {
       return {
         uuid: id,
         isChecked: false,
-        // Nothing reads it: the tasks are in the order of their positions.
-        order: 0,
         createdAt: now,
         updatedAt: now,
         fieldStates: canonicalJson({ done: "unset" }),
@@ -585,20 +583,6 @@ function besideFields(edit: Save, row: Row | undefined, now: string): Row {
     ...(!isFilled && edit.details),
   })
 }
-
-/**
- * An older version kept the shared name of a calendar in `name` alone. It stays beside
- * the first other name: an import of the link sends it, and never the student's own.
- * Without a token the calendar came from an account, and its name is the student's. So
- * the shared one is also kept when the token goes.
- */
-const keptSharedName = (kind: RecordKind, row: Row, update: Row): Row =>
-  kind === "calendar" &&
-  ("name" in update || update.token === "") &&
-  row.serverName === null &&
-  row.token !== ""
-    ? { serverName: row.name }
-    : {}
 
 /**
  * The server can replace a calendar behind the same subscription. Its classes
@@ -917,7 +901,6 @@ function save(context: Context, edit: Save): Outcome {
   const update = {
     ...(row[idName] === record ? {} : { [idName]: record }),
     ...patch,
-    ...keptSharedName(kind, row, { ...patch, ...beside }),
     ...(changed && !isRepair ? touched(kind, now) : {}),
     ...beside,
   }

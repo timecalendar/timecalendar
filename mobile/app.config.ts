@@ -296,8 +296,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // proprietary algorithm). Sets ITSAppUsesNonExemptEncryption=false so store
       // submissions are pre-cleared without interactive prompts.
       //
-      // iCloud Device Backup: expo-sqlite stores timecalendar.db in Documents/SQLite
-      // and unencrypted react-native-mmkv stores mmkv.default in Documents/mmkv.
+      // iCloud Device Backup: expo-sqlite stores student-data.db in Documents/SQLite
+      // and unencrypted react-native-mmkv stores student-data in Documents/mmkv.
       // Neither library sets NSURLIsExcludedFromBackupKey, so standalone student
       // data survives iPhone replacement automatically without a TimeCalendar
       // account. Firebase Installations stores credentials in device-only Keychain

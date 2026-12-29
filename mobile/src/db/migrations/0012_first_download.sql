@@ -1,1 +1,0 @@
-ALTER TABLE `user_calendars` ADD `awaiting_classes` integer DEFAULT false NOT NULL;

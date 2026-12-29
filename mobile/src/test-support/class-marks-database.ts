@@ -17,35 +17,14 @@ import { remove, setString, STORAGE_KEYS } from "@/storage"
 
 // Marks for the tests on a real database (node-expo-sqlite.ts).
 
-/** The texts as the version before the rows writes them. */
-export function saveOldTexts({
-  uidHiddenEvents,
-  namedHiddenEvents,
-  ...exams
-}: Partial<HiddenEventsSet & ExamOverridesSet>): void {
+/** The hidden classes of the old app, as the import of its data saves them. */
+export const saveOldText = (hidden: Partial<HiddenEventsSet>): void =>
   setString(
     STORAGE_KEYS.hiddenEvents,
-    JSON.stringify({
-      uidHiddenEvents: uidHiddenEvents ?? [],
-      namedHiddenEvents: namedHiddenEvents ?? [],
-    }),
+    JSON.stringify({ uidHiddenEvents: [], namedHiddenEvents: [], ...hidden }),
   )
-  setString(
-    STORAGE_KEYS.examOverrides,
-    JSON.stringify({
-      forcedUids: [],
-      dismissedUids: [],
-      forcedSubjects: [],
-      dismissedSubjects: [],
-      ...exams,
-    }),
-  )
-}
 
-export function removeOldTexts(): void {
-  remove(STORAGE_KEYS.hiddenEvents)
-  remove(STORAGE_KEYS.examOverrides)
-}
+export const removeOldText = (): void => remove(STORAGE_KEYS.hiddenEvents)
 
 /**
  * What the marks do after a start, sorted. The store can keep the id of a class that

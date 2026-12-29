@@ -129,7 +129,6 @@ function seedPhone(): void {
         uuid: "task-1",
         eventUid: "class-1",
         content: "Apporter la blouse",
-        order: 1,
         owner: JSON.stringify({
           class: {
             uid: "class-1",
@@ -143,7 +142,6 @@ function seedPhone(): void {
         uuid: "task-2",
         eventUid: " event-2 ",
         content: 'Relire "la fiche"\nles notes 📘',
-        order: 1,
       },
     ])
     .run()
@@ -305,9 +303,9 @@ describe("[Add]", () => {
       .from(checklistItems)
       .where(eq(checklistItems.eventUid, "event-9"))
       .all()
-    expect(
-      tasks.toSorted((a, b) => a.order - b.order).map(({ content }) => content),
-    ).toEqual(["Venir en avance", 'Relire "la fiche"\nles notes 📘'])
+    expect(new Set(tasks.map(({ content }) => content))).toEqual(
+      new Set(["Venir en avance", 'Relire "la fiche"\nles notes 📘']),
+    )
   })
 
   it("keeps the value of the account and fills what it never had", () => {

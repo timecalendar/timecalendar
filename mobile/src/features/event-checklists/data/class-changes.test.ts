@@ -14,7 +14,6 @@ import {
   classRow,
   insertCalendars,
   insertOldTask,
-  previousCache,
   shownId,
 } from "@/test-support/task-database"
 
@@ -65,11 +64,18 @@ const STORED_OTHERWISE: Readonly<Record<string, Example["expected"]>> = {
   "a class without id at its title and time": { rule: 3, found: [1] },
 }
 
+// The old app saves the id of a class, and nothing else of it. When two classes have this
+// id, no class can be chosen: see "the class or event of each task".
+const hasOneClass = ({ before }: Example): boolean => {
+  const [first, ...others] = open(before)
+  return others.every(({ uid }) => uid !== first!.uid)
+}
+
 async function follow({ before, after, calendars }: Example, isOld: boolean) {
   const old = open(before)
   const now = open(after)
   insertCalendars(...calendarsOf(old))
-  await refresh(isOld ? previousCache(old) : old)
+  await refresh(old)
   // As the table gives it back: a broken character is repaired there.
   const uid = db.select().from(calendarEvents).get()!.uid
   if (isOld) insertOldTask("task", uid)
@@ -81,39 +87,28 @@ async function follow({ before, after, calendars }: Example, isOld: boolean) {
 }
 
 describe.each([
-  ["a task saved by the version before", true],
+  ["a task of the old app", true],
   ["a new task", false],
 ])("%s", (_name, isOld) => {
-  it.each(examples.changes as Example[])(
-    "follows a class: $name",
-    async (example) => {
-      const now = open(example.after)
-      const { item, place, savedClass } = await follow(example, isOld)
-      // A uid alone is not a class copy. The first complete answer can reveal
-      // two different meetings behind an old cache entry.
-      if (
-        isOld &&
-        (example.name === "one id in two calendars: nothing changed" ||
-          example.name ===
-            "one id in two calendars: moved to the time of the other")
-      ) {
-        expect(place).toBe("notFound")
-        expect(savedClass).toBeNull()
-        return
-      }
-      expect(savedClass?.start).toBeTruthy()
-      const expected =
-        example.name in STORED_OTHERWISE
-          ? STORED_OTHERWISE[example.name]
-          : example.expected
-      if (!expected) {
-        expect(place).toBe("notFound")
-        return
-      }
-      expect({ place, uid: item.eventUid }).toEqual({
-        place: expected.rule,
-        uid: shownId(now[expected.found[0]!]!),
-      })
-    },
-  )
+  it.each(
+    (examples.changes as Example[]).filter(
+      (example) => !isOld || hasOneClass(example),
+    ),
+  )("follows a class: $name", async (example) => {
+    const now = open(example.after)
+    const { item, place, savedClass } = await follow(example, isOld)
+    expect(savedClass?.start).toBeTruthy()
+    const expected =
+      example.name in STORED_OTHERWISE
+        ? STORED_OTHERWISE[example.name]
+        : example.expected
+    if (!expected) {
+      expect(place).toBe("notFound")
+      return
+    }
+    expect({ place, uid: item.eventUid }).toEqual({
+      place: expected.rule,
+      uid: shownId(now[expected.found[0]!]!),
+    })
+  })
 })

@@ -3,16 +3,16 @@
 import { globSync, readFileSync } from "node:fs"
 import path from "node:path"
 
-// The two texts belong to the versions before: the app reads them to import them, and
-// never changes them, so that a phone can go back to the version before.
+// The text belongs to the old app: the import of its data saves it as it was, and the marks
+// read it once.
 
 const ROOT = path.join(__dirname, "../../../..")
 
-it("only the import reads the old texts of the marks, and nothing writes them", () => {
+it("only the marks read the hidden classes of the old app, and only its import writes them", () => {
   const files = globSync("src/**/*.{ts,tsx}", { cwd: ROOT })
     .filter((file) => !/\.test\.tsx?$|^src\/test-support\//u.test(file))
     .filter((file) =>
-      /\b(?:hiddenEvents|examOverrides)\.set\b|KEYS\.(?:hiddenEvents|examOverrides)\b/u.test(
+      /\bhiddenEvents\.set\b|KEYS\.hiddenEvents\b|\{ hiddenEvents \} = STORAGE_KEYS/u.test(
         readFileSync(path.join(ROOT, file), "utf8"),
       ),
     )
@@ -20,7 +20,7 @@ it("only the import reads the old texts of the marks, and nothing writes them", 
     "src/features/class-marks/data/import.ts",
     // Fills a phone for the screenshots of the store, in a development build.
     "src/features/developer/data/screenshot-seed.ts",
-    // The import of the old app, which writes the text once, before the first read.
+    // The import of the old app, which writes the text once.
     "src/features/legacy-migration/data/engine.ts",
     "src/features/legacy-migration/data/preferences.ts",
     "src/storage/index.ts",

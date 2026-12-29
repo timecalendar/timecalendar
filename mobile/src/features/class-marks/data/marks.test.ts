@@ -25,8 +25,8 @@ import {
   examOfEvent,
   marksOfToday,
   readMarkTable,
-  removeOldTexts,
-  saveOldTexts,
+  removeOldText,
+  saveOldText,
 } from "@/test-support/class-marks-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { changeEvent, deleteEvent } from "@/test-support/personal-event-edits"
@@ -77,7 +77,7 @@ const LAW = classRow({ uid: "C-2", title: "Droit", start: at(6) })
 
 beforeEach(async () => {
   clearAppDatabase(database)
-  removeOldTexts()
+  removeOldText()
   insertCalendars("cal-1")
   await commitSync([ALGEBRA, LAW])
 })
@@ -87,8 +87,7 @@ const exams = () => marksOfToday().forcedUids
 
 /** Two records of one class: marked, moved, then marked again under its new key. */
 async function makeTwoRecords(): Promise<void> {
-  saveOldTexts({ forcedUids: ["C-1"] })
-  marksOfToday()
+  setClassExam("C-1", "forced")
   const first = readMarkTable()[0]!
   await commitSync([{ ...ALGEBRA, startsAt: at(5, 9) }, LAW])
   const { class: saved } = first
@@ -237,10 +236,16 @@ describe("a class that is not found", () => {
   })
 
   it("is kept and not listed as an exam when only its id is known", () => {
-    saveOldTexts({ forcedUids: ["GONE"] })
-    marksOfToday()
+    writeSyncOperations([
+      {
+        do: "put",
+        kind: "classMark",
+        record: getIdOnlyMarkKey("GONE")!,
+        fields: { exam: "yes" },
+      },
+    ])
     expect(readMarkTable()).toMatchObject([
-      { classUid: "GONE", class: null, exam: "forced" },
+      { key: getIdOnlyMarkKey("GONE"), class: null, exam: "forced" },
     ])
     expect(getMarkBook().lostExams).toEqual([])
   })
@@ -432,8 +437,20 @@ describe("a personal event", () => {
   })
 })
 
+it("an id of two classes, hidden in the old app, hides none of them, also when one of them is left", async () => {
+  insertCalendars("cal-2")
+  const other = { ...LAW, uid: "C-1", userCalendarId: "cal-2" }
+  await commitSync([ALGEBRA, LAW, other])
+  saveOldText({ uidHiddenEvents: ["C-1"] })
+  expect(hidden()).toEqual([])
+  expect(getMarkBook().lostHides).toMatchObject([{ savedClass: null }])
+  await commitSync([ALGEBRA, { ...other, uid: "C-3" }])
+  // It could be the other one.
+  expect(hidden()).toEqual([])
+})
+
 it("the copy given to an old mark is a repair, not an edit of the student", async () => {
-  saveOldTexts({ uidHiddenEvents: ["LATER"] })
+  saveOldText({ uidHiddenEvents: ["LATER"] })
   marksOfToday()
   jest.mocked(writeStudentEdits).mockClear()
   await commitSync([ALGEBRA, LAW, classRow({ uid: "LATER", start: at(9) })])
@@ -614,7 +631,7 @@ describe("a mark by id alone that comes from an account", () => {
 
   it("made on this phone takes its copy at once", async () => {
     insertCalendars("cal-2")
-    saveOldTexts({ forcedUids: ["LATER"] })
+    saveOldText({ uidHiddenEvents: ["LATER"] })
     marksOfToday()
     await commitSync([classRow({ uid: "LATER" })])
     expect(readMarkTable()[0]?.class).toContain("LATER")

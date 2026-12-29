@@ -8,15 +8,6 @@ import { watchWrites } from "./write-guard"
 
 type AppDatabase = Parameters<typeof migrate>[0]
 
-/** The bundle as an app that knows only the first `count` migrations has it. */
-export const migrationsUpTo = (count: number): typeof migrations => ({
-  ...migrations,
-  journal: {
-    ...migrations.journal,
-    entries: migrations.journal.entries.slice(0, count),
-  },
-})
-
 /** The SQLite handle behind a Drizzle database of node-expo-sqlite.ts. */
 export const clientOf = (database: object): NodeExpoDatabase =>
   (database as { $client: NodeExpoDatabase }).$client
@@ -24,9 +15,8 @@ export const clientOf = (database: object): NodeExpoDatabase =>
 /** Applies the app's migrations, with the app's migrator, to its `@/db`. */
 export async function migrateAppDatabase(
   database: AppDatabase = db,
-  bundle: typeof migrations = migrations,
 ): Promise<NodeExpoDatabase> {
-  await migrate(database, bundle)
+  await migrate(database, migrations)
   const client = clientOf(database)
   watchWrites(client)
   return client

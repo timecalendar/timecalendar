@@ -5,9 +5,6 @@ import { join } from "node:path"
 
 import {
   addAgain,
-  nameToShare,
-  saveSubscriptionsAtStart,
-  setOwnName,
   updateNames,
   upsert,
 } from "@/features/calendar-sources/data/user-calendars/repository"
@@ -86,7 +83,6 @@ const fieldsOf = async (kind: string, record: string) =>
 async function start(): Promise<void> {
   await runMigrations()
   saveTaskOwnersAtStart()
-  saveSubscriptionsAtStart()
   startClassMarks()
 }
 
@@ -213,30 +209,6 @@ describe("the name of a calendar that belongs to the student", () => {
         { name: "Mine", server_name: "School v2" },
       ])
     })
-  })
-
-  it("takes the place of the shared one, which stays, on a calendar of an older version", async () => {
-    await receive()
-    database.runSync("UPDATE user_calendars SET server_name = NULL")
-    await start()
-    const names = { name: "Mine", server_name: "School" }
-    expect(tables().user_calendars).toMatchObject([names])
-    expect(await nameToShare("sub-1")).toBe("School")
-    await applyToPhone({ do: "erase", parts: ["memory"] })
-    await updateNames([{ id: "server-1", name: "School v2" }])
-    expect(tables().user_calendars).toMatchObject([
-      { name: "Mine", server_name: "School v2" },
-    ])
-  })
-
-  it("keeps the shared one of an older version when the student renames it first", async () => {
-    await receive()
-    database.runSync("UPDATE user_calendars SET server_name = NULL")
-    await withFullDisk(ONCE, start)
-    await setOwnName("server-1", "Mine again")
-    expect(tables().user_calendars).toMatchObject([
-      { name: "Mine again", server_name: "School" },
-    ])
   })
 
   it.each([
@@ -663,7 +635,6 @@ it("knows every file that writes an edit of the student", () => {
   expect(files.sort()).toEqual([
     "src/features/calendar-sources/data/user-calendars/repository.ts",
     "src/features/class-marks/data/copies.ts",
-    "src/features/class-marks/data/import.ts",
     "src/features/class-marks/data/store.ts",
     "src/features/event-checklists/data/class-copies.ts",
     "src/features/event-checklists/data/repository.ts",

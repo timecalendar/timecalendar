@@ -55,11 +55,11 @@ enum BackgroundMessages {
 
   /// False from a restart of the iPhone until its first unlock: iOS encrypts the files.
   /// JavaScript that finds its database closed then would keep this error until the student
-  /// opens the app.
+  /// opens the app. Also false before the first start of the app, which makes the file: there
+  /// is no timetable to refresh yet.
   private static var canReadData: Bool {
-    let database = URL.documentsDirectory.appending(path: "SQLite/timecalendar.db").path
-    return !FileManager.default.fileExists(atPath: database)
-      || FileHandle(forReadingAtPath: database) != nil
+    let database = URL.documentsDirectory.appending(path: "SQLite/student-data.db").path
+    return FileHandle(forReadingAtPath: database) != nil
   }
 
   /// Ours replace them. Its later calls, for this message or the next one, find nothing.

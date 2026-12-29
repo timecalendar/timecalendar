@@ -1393,11 +1393,6 @@ describe("the name of a calendar", () => {
     await expect(nameToShare(subscriptionOf("a"))).resolves.toBe(
       "Renamed for everyone",
     )
-    // A calendar of a version that did not keep the name of the server.
-    db.update(userCalendars).set({ serverName: null }).run()
-    await expect(nameToShare(subscriptionOf("a"))).resolves.toBe(
-      "Renamed for everyone",
-    )
   })
 
   it("is not that of a refresh from before the calendar was added anew", async () => {
@@ -1431,17 +1426,6 @@ describe("the name of a calendar", () => {
     expect(
       writes.filter((source) => source.startsWith('update "user_calendars"')),
     ).toEqual([])
-  })
-
-  it("follows the server again after an older version wrote the name alone", async () => {
-    await hold("a")
-    db.update(userCalendars).set({ name: "Refreshed there" }).run()
-    await refresh(refreshAnswer([sent("a", [], "Refreshed there")]))
-    await refresh(refreshAnswer([sent("a", [], "Later name")]))
-    expect(rowOf("a")).toMatchObject({
-      name: "Later name",
-      serverName: "Later name",
-    })
   })
 
   it("is the shared one without an account, as before", async () => {

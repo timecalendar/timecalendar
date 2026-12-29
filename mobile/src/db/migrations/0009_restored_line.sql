@@ -1,1 +1,0 @@
-ALTER TABLE `offered_texts` ADD `restored` integer DEFAULT false NOT NULL;

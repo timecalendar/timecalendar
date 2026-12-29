@@ -26,7 +26,7 @@ Config of record: `app.config.ts`, `mobile-release.config.json`, `fastlane/Fastf
 6. **Native Calendar paging ships only on an owner go.** No store binary or OTA carrying it reaches users until the owner records a go verdict against the exact candidate SHA (Android 500-crossing and 30-minute soak from `perf/`, iOS rapid-swipe and screen-reader checks). A changed candidate needs new evidence.
 7. **Production needs the phone checks of the exact commit.** A production update, build or submission stops when "CI mobile checks" failed, still runs or never ran on it. A commit that changes nothing of the phone has no run: choose the last one that has, or start the checks on a tag at this commit. The preview channel and a production rollback do not wait for them.
 8. **Every build and update records the edits of the student.** With an account, an edit and its place in the queue are saved together (`src/db/account-hooks.ts`). An edit made in a version without the queue is never sent, so no build and no update may lack it, preview included: every version of the channel then remembers the edits, also after a rollback. In production, `src/db/write-paths.json` must be empty too: each line of it is a write that avoids the queue. `scripts/check-release.js` refuses both, on the exact commit. A branch from before the queue needs `main` merged into it first.
-9. **No older code on newer data.** A version that adds a migration or raises the sync format goes out through the stores, with a runtime version of its own: both numbers are part of it (`extra.storedData` in `app.config.ts`). So no update, no rollback and no restored phone runs older code on newer data, and the repair is always a new update forward. The runtime version does not see a new shape inside a value that exists already, a setting in MMKV for example: older code must be able to read it.
+9. **No older code on newer data.** A version that adds a migration or raises the sync format goes out through the stores, with a runtime version of its own: both numbers are part of it (`extra.storedData` in `app.config.ts`). So no update, no rollback and no restored phone runs older code on newer data, and the repair is always a new update forward. The runtime version does not see a new shape inside a value that exists already, a setting in MMKV for example: older code must be able to read it. The schema of the first release is `0000_first_release`: never change or replace it, add a migration after it.
 
 ## Fingerprint runtime policy
 
@@ -125,12 +125,23 @@ Before both stores:
 
 To stop a test: expire the build in TestFlight, which stops new installs ([page](https://developer.apple.com/help/app-store-connect/test-a-beta-version/stop-testing-a-build/)), and pause the track in Play Console, which leaves the app on the phones without updates. To switch accounts off for everybody at once, use the switches of [D11](../docs/projects/cloud-sync/decisions/D11-restore-pause-versions.md), not a release.
 
+## Phones with a test build from before the first release
+
+The test builds before `0000_first_release` kept their data in `timecalendar.db` and in the default MMKV store. This version reads neither: it uses `student-data.db` and the store `student-data`. The phone of a tester starts again, as after the old app:
+
+- The calendars, tasks, events and settings of the test builds are gone from the app. An account still has what was sent to it, and gives it back after a new sign-in.
+- A phone that also had the Flutter app imports its old data again. When the app then asks at the sign-in, choose **Do not add** if the account must stay as it is.
+- Turn off the timetable alerts, with a connection, before this update. The new build counts its registrations from zero, and the server ignores a lower count: after an update without a connection, a phone can stay registered for its old calendars. Deleting the app, or clearing its data, also solves it, but also removes the data of the Flutter app from the phone.
+- "Erase my data" does not remove the two old files. To remove them, clear the data of the app in the Android settings, or delete the app on an iPhone. A restored Android backup can bring them back, and nothing reads them.
+
+A phone with the Flutter app alone never had these two files, and nothing changes for it.
+
 ## v4 cutover (owner-only)
 
 1. Capture and frame store screenshots, then enter the `store/` listings, privacy answers and graphics in both consoles (`store/README.md`).
 2. Set the EU Digital Services Act trader status in both consoles.
 3. Create the Play internal tester list and attach it to the `internal` track.
-4. Build a **production-channel** candidate from a tagged commit on `main` and submit it to TestFlight and Play `internal`. Before the build, check step 5 of "After delivery" in the [Cloud sync roadmap](../docs/projects/cloud-sync/roadmap.md): it says what this commit must contain.
+4. Build a **production-channel** candidate from a tagged commit on `main` and submit it to TestFlight and Play `internal`. Before the build, check step 5 of "After delivery" in the [Cloud sync roadmap](../docs/projects/cloud-sync/roadmap.md): it says what this commit must contain. Then record again what this app asks of the server, over the recordings of `phone-4.0.0`: [Add the recordings of a new version](../server/README.md#add-the-recordings-of-a-new-version).
 5. On one iPhone and one Android phone: install the live Flutter app, add representative data, update to the candidate, confirm it all carried over. Check the installed Android signer against the app-signing certificate in Play Console > App integrity. On Android, add the home screen widget, check that it shows classes, then tap one and check that it opens that class. On a real Android phone, after Android has stopped the app with the app still in recents, check that a widget tap and a push tap open the right screen. With a phone in USB debugging, `adb shell am kill <app id>` while the app is in the background does what Android does: check that the process is gone (`adb shell pidof <app id>` prints nothing) and that the app is still in recents, then tap.
 6. Verify Crashlytics, Analytics and the migration report on that build; rehearse a production OTA publish and rollback.
 7. Send that exact build to App Review; promote that same Play release from `internal` to production. Start a small staged rollout, watch, widen.

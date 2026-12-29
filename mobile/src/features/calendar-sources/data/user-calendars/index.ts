@@ -39,8 +39,6 @@ export {
   nameToShare,
   readUserCalendars,
   remove,
-  saveSubscriptions,
-  saveSubscriptionsAtStart,
   setVisible,
   updateName,
   updateNames,

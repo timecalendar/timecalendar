@@ -131,7 +131,7 @@ APP_VARIANT=development pnpm exec expo prebuild --clean
 
 ## Missing timetable after a Flutter upgrade
 
-Flutter's QR menu lets a student import a URL without naming the timetable. On the first v4 import, keep the empty name and show the localized fallback. Earlier v4 builds could skip the subscription while keeping its tasks. A student with another calendar might still see a working timetable.
+Flutter's QR menu lets a student import a URL without naming the timetable. On the first v4 import, keep the empty name and show the localized fallback.
 
 A completed migration, including a partial or failed one, stays settled after an update. Never reset the journal or replay the old file. That can restore data the student later removed.
 

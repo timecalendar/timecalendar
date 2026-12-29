@@ -23,12 +23,7 @@ import {
   getPendingServerCalendarDeletes,
 } from "./pending-deletes"
 import { useRenameCalendar } from "./rename"
-import {
-  findAll,
-  saveSubscriptionsAtStart,
-  updateNames,
-  upsert,
-} from "./repository"
+import { findAll, updateNames, upsert } from "./repository"
 
 // What leaves the phone when a calendar is removed or renamed, without an account and
 // with one, on a real database. Only the request itself is replaced.
@@ -200,7 +195,6 @@ describe.each([
 })
 
 it("removing a calendar whose link the phone forgot sends nothing, now or later", async () => {
-  saveSubscriptionsAtStart()
   await signIn()
   const [{ subscriptionId } = {}] = await findAll()
   await applyToPhone({
@@ -298,17 +292,6 @@ describe("the student's own name, after the account was deleted and its message 
     await upsert({ ...mine!, name: "New shared name" })
     expect(await names()).toEqual(["Mine", "cal-2"])
     expect(sharedNames()[0]).toBe("New shared name")
-  })
-
-  it("stays for a calendar of an older version, renamed before any refresh", async () => {
-    db.update(userCalendars).set({ serverName: null }).run()
-    await signIn()
-    await (await openCalendars(STATES.upToDate)).rename()
-    await closeAccount()
-    await updateNames([{ id: "cal-1", name: "New shared name" }])
-    expect(await names()).toEqual(["Mine", "cal-2"])
-    await addMissingAgain("New shared name")
-    expect(sentName()).toBe("New shared name")
   })
 
   it("is not sent for a calendar that this phone never had from the server", async () => {

@@ -1,7 +1,4 @@
-import {
-  normalizeSubjectKey,
-  type SubjectKey,
-} from "@timecalendar/client-core/subjects"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 
 import {
   eq,
@@ -9,192 +6,65 @@ import {
   type StudentEdit,
   type Transaction,
   writeDeviceData,
-  writeStudentEdits,
 } from "@/db"
-import {
-  loadTimetable,
-  type StudentTimetable,
-} from "@/features/event-checklists/data/timetable"
+import { loadTimetable } from "@/features/event-checklists/data/timetable"
 import { getString, isStringArray, STORAGE_KEYS } from "@/storage"
 
-import { findTitle, markSubject, markUid, unmarkUid } from "./edits"
-import {
-  type MarkRows,
-  type PlacedMarks,
-  placeMarks,
-  readMarkRows,
-} from "./match"
-import type { Marks } from "./types"
+import { markSubject, markUid } from "./edits"
+import { placeMarks, readMarkRows } from "./match"
+import type { HiddenEventsSet } from "./types"
 
-// The marks of the versions before, and of the old app, are two texts. They are read
-// here and nowhere else, and nothing writes or removes them: a phone that goes back to
-// the version before finds its marks. That version can then change them, so each start
-// compares a text with what was read last, and applies the difference only.
+// The hidden classes of the old app arrive as one text, which the import of its data saves
+// as it was (`legacy-migration/data/preferences.ts`). It becomes marks here, once: a class
+// that the student shows again later stays shown.
 
-interface List {
-  name: string
-  /** The ids of classes, the titles of subjects, or the keys of subjects. */
-  of: "class" | "subject" | "subjectKey"
-  marks: Marks
-}
+const { hiddenEvents } = STORAGE_KEYS
 
-const TEXTS: readonly { storageKey: string; lists: readonly List[] }[] = [
-  {
-    storageKey: STORAGE_KEYS.hiddenEvents,
-    lists: [
-      { name: "uidHiddenEvents", of: "class", marks: { hidden: true } },
-      { name: "namedHiddenEvents", of: "subject", marks: { hidden: true } },
-    ],
-  },
-  {
-    // An id in both lists is an exam: "forced" is read first, so it is written last.
-    storageKey: STORAGE_KEYS.examOverrides,
-    lists: [
-      { name: "dismissedUids", of: "class", marks: { exam: "dismissed" } },
-      { name: "forcedUids", of: "class", marks: { exam: "forced" } },
-      {
-        name: "dismissedSubjects",
-        of: "subjectKey",
-        marks: { exam: "dismissed" },
-      },
-      { name: "forcedSubjects", of: "subjectKey", marks: { exam: "forced" } },
-    ],
-  },
-]
-
-/** The lists of a text that can be read, by name. A damaged one is not empty. */
-type Known = Record<string, string[]>
-
-function readLists(text: string, lists: readonly List[]): Known {
+/** Null when nothing can be read. One damaged list does not take the other away. */
+function readText(): HiddenEventsSet | null {
+  const listOf = (value: unknown) => (isStringArray(value) ? value : null)
   try {
-    const parsed = JSON.parse(text) as Record<string, unknown> | null
-    return Object.fromEntries(
-      lists.flatMap(({ name }) => {
-        const list = parsed?.[name]
-        return isStringArray(list) ? [[name, list]] : []
-      }),
-    )
+    const parsed = JSON.parse(getString(hiddenEvents) ?? "null") as Record<
+      keyof HiddenEventsSet,
+      unknown
+    > | null
+    const uids = listOf(parsed?.uidHiddenEvents)
+    const titles = listOf(parsed?.namedHiddenEvents)
+    return uids || titles
+      ? { uidHiddenEvents: uids ?? [], namedHiddenEvents: titles ?? [] }
+      : null
   } catch {
-    return {}
+    return null
   }
 }
 
-interface Difference {
-  list: List
-  removed: string[]
-  added: string[]
-  /** This list was never read before. */
-  isFirst: boolean
-}
-
-function compare(
-  list: List,
-  before: string[] | undefined,
-  now: string[] | undefined,
-): Difference | null {
-  if (now === undefined) return null
-  // Two spellings of a title are one subject: it stays while one of them does. A key is
-  // used as it is: the key of a key can be the one of another subject.
-  const idOf = (entry: string) =>
-    list.of === "subjectKey"
-      ? entry
-      : list.of === "subject"
-        ? normalizeSubjectKey(entry)
-        : entry.trim()
-  const idsBefore = new Set(before?.map(idOf))
-  const idsNow = new Set(now.map(idOf))
-  const removed = (before ?? []).filter((entry) => !idsNow.has(idOf(entry)))
-  const added = now.filter((entry) => !idsBefore.has(idOf(entry)))
-  return removed.length + added.length > 0
-    ? { list, removed, added, isFirst: before === undefined }
-    : null
-}
-
-const cleared = ({ hidden }: Marks): Marks =>
-  hidden === undefined ? { exam: null } : { hidden: null }
-
-/** What is in the database while the texts are read. */
-interface Present {
-  rows: MarkRows
-  /** The timetable is read once, and only when a class has to be found. */
-  place: () => PlacedMarks
-}
-
-function openPresent(tx: Transaction): { read: () => Present } {
-  let timetable: StudentTimetable | undefined
-  return {
-    read() {
-      const rows = readMarkRows(tx)
-      let placed: PlacedMarks | undefined
-      return {
-        rows,
-        place: () =>
-          (placed ??= placeMarks(rows, (timetable ??= loadTimetable(tx)))),
-      }
-    },
-  }
-}
-
-function editsOf(
-  { rows, place }: Present,
-  difference: Difference,
-  change: "added" | "removed",
-): StudentEdit[] {
-  const { list } = difference
-  const marks = change === "added" ? list.marks : cleared(list.marks)
-  return difference[change].flatMap((entry) => {
-    if (list.of === "class")
-      return change === "removed"
-        ? unmarkUid(rows, place(), entry, list.marks)
-        : (markUid(rows, place(), entry, marks) ?? [])
-    if (list.of === "subject")
-      return markSubject(rows, normalizeSubjectKey(entry), marks, entry.trim())
-    const key = entry as SubjectKey
-    return markSubject(rows, key, marks, findTitle(place(), key))
-  })
-}
-
-function importText(
-  tx: Transaction,
-  { storageKey, lists }: (typeof TEXTS)[number],
-  present: ReturnType<typeof openPresent>,
-): void {
-  const text = getString(storageKey)
-  const row = tx
-    .select({ content: importedTexts.content })
+const wasImported = (tx: Transaction): boolean =>
+  tx
+    .select({ storageKey: importedTexts.storageKey })
     .from(importedTexts)
-    .where(eq(importedTexts.storageKey, storageKey))
-    .get()
-  const before: Known = row ? readLists(row.content, lists) : {}
-  // No text yet: what an older version writes there later is an edit of the student.
-  const nothingYet = () =>
-    row ? {} : Object.fromEntries(lists.map(({ name }) => [name, []]))
-  const now: Known = text === undefined ? nothingYet() : readLists(text, lists)
-  const content = JSON.stringify({ ...before, ...now })
-  if (row ? content === row.content : Object.keys(now).length === 0) return
+    .where(eq(importedTexts.storageKey, hiddenEvents))
+    .get() !== undefined
 
-  const differences = lists.flatMap(
-    (list) => compare(list, before[list.name], now[list.name]) ?? [],
-  )
-  const apply = (difference: Difference, change: "added" | "removed") => {
-    if (difference[change].length === 0) return
-    const edits = editsOf(present.read(), difference, change)
-    if (difference.isFirst) writeDeviceData(edits, { tx })
-    else writeStudentEdits(edits, { tx })
-  }
-  // An id that went from one list to another leaves the first one, then joins.
-  for (const difference of differences) apply(difference, "removed")
-  for (const difference of differences) apply(difference, "added")
-
-  const imported = { content, importedAt: new Date().toISOString() }
-  tx.insert(importedTexts)
-    .values({ storageKey, ...imported })
-    .onConflictDoUpdate({ target: importedTexts.storageKey, set: imported })
-    .run()
+function editsOf(tx: Transaction, text: HiddenEventsSet): StudentEdit[] {
+  const rows = readMarkRows(tx)
+  const uids = text.uidHiddenEvents
+  const placed = uids.length > 0 ? placeMarks(rows, loadTimetable(tx)) : null
+  const hidden = { hidden: true } as const
+  return [
+    ...uids.flatMap((uid) => markUid(rows, placed!, uid, hidden) ?? []),
+    ...text.namedHiddenEvents.flatMap((title) =>
+      markSubject(rows, normalizeSubjectKey(title), hidden, title.trim()),
+    ),
+  ]
 }
 
-/** Applies what changed in the old texts since the last time. */
+/** Marks the classes that the old app hid. */
 export function importOldMarks(tx: Transaction): void {
-  const present = openPresent(tx)
-  for (const text of TEXTS) importText(tx, text, present)
+  if (wasImported(tx)) return
+  const text = readText()
+  if (!text) return
+  writeDeviceData(editsOf(tx, text), { tx })
+  tx.insert(importedTexts)
+    .values({ storageKey: hiddenEvents, importedAt: new Date().toISOString() })
+    .run()
 }

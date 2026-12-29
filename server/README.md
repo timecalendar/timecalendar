@@ -568,7 +568,7 @@ in the answer any more under the same three values.
 | Version         | App                  | Its code       |
 | --------------- | -------------------- | -------------- |
 | `flutter-3.1.0` | The old app          | `app/`         |
-| `phone-4.0.0`   | The current phone app | `mobile/`     |
+| `phone-4.0.0`   | The current phone app, not released yet | `mobile/` |
 
 Each folder has:
 

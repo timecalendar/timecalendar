@@ -153,9 +153,8 @@ const toTask =
   (eventUid: string | null) =>
   ({ row, place, savedClass }: Found, rank: number): Task => ({
     item: {
-      ...rowToChecklistItem(row),
+      ...rowToChecklistItem(row, rank + 1),
       ...(eventUid !== null && { eventUid }),
-      order: rank + 1,
     },
     place: eventUid === null ? "notFound" : place,
     savedClass,
