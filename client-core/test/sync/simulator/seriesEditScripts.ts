@@ -153,16 +153,17 @@ export const devices = (
   {
     start = club,
     accepts,
+    breaks,
     ...options
   }: { start?: Action; page?: number; devices?: number } & Pick<
     Partial<Case>,
-    "accepts"
+    "accepts" | "breaks"
   > = {},
 ): Case =>
   define(
     `dates: ${name}`,
     script([TASK], 0, [start, sync(laptop), sync(phone), ...actions], options),
-    { check, ...(accepts && { accepts }) },
+    { check, ...(accepts && { accepts }), ...(breaks && { breaks }) },
   )
 
 /** In both orders of arrival. */
