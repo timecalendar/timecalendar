@@ -834,6 +834,115 @@ describe("HomeScreen", () => {
     expect(screen.queryByTestId("home-summary")).toBeNull()
   })
 
+  it("offers a retry instead of using the Flutter date as proof of a download", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      ...heldCalendars,
+      calendars: [
+        {
+          ...heldCalendars.calendars[0],
+          visible: true,
+          name: "",
+          awaitingClasses: true,
+        },
+      ],
+    })
+    await render(<HomeScreen />)
+    expect(screen.queryByTestId("home-summary")).toBeNull()
+    expect(screen.queryByTestId("home-updated")).toBeNull()
+    await fireEvent.press(screen.getByTestId("first-download-retry"))
+    expect(mockSync).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps tasks and a class from another calendar visible during an offline upgrade", async () => {
+    await i18n.changeLanguage("fr")
+    mockUseIsOnline.mockReturnValue(false)
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      ...heldCalendars,
+      calendars: [
+        ...heldCalendars.calendars,
+        { id: "waiting", visible: true, awaitingClasses: true },
+      ],
+    })
+    setEvents([
+      makeEvent(
+        "class",
+        new Date(2026, 11, 11, 16),
+        new Date(2026, 11, 11, 17),
+      ),
+    ])
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("first-download-offline")).toHaveTextContent(
+      /hors ligne/,
+    )
+    expect(screen.queryByText(/09:12/)).toBeNull()
+    expect(screen.getByTestId("home-today")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-tasks")).toBeOnTheScreen()
+  })
+
+  it.each([
+    ["offline", "home-offline"],
+    ["refresh failed", "home-sync-retry"],
+    ["still waiting", "first-download-retry"],
+  ])(
+    "keeps the other calendar's status when one is missing and the other is %s",
+    async (state, testID) => {
+      mockUseIsOnline.mockReturnValue(state !== "offline")
+      mockUseSyncCalendars.mockReturnValue({
+        sync: mockSync,
+        isSyncing: false,
+        isError: state === "refresh failed",
+      })
+      mockUseUserCalendarsSnapshot.mockReturnValue({
+        ...heldCalendars,
+        calendars: [
+          {
+            ...heldCalendars.calendars[0],
+            visible: true,
+            awaitingClasses: state === "still waiting",
+          },
+          {
+            id: "missing",
+            visible: true,
+            name: "L3",
+            awaitingClasses: true,
+            unavailableSince: new Date(),
+            lastUpdatedAt: new Date(),
+          },
+        ],
+      })
+      await render(<HomeScreen />)
+      expect(screen.getByTestId("first-download-manage")).toBeOnTheScreen()
+      expect(screen.queryByTestId("home-summary")).toBeNull()
+      if (state === "offline") {
+        expect(screen.getByTestId(testID)).toHaveTextContent(
+          "Offline, updated 09:12",
+        )
+      } else {
+        await fireEvent.press(screen.getByTestId(testID))
+        expect(mockSync).toHaveBeenCalledTimes(1)
+      }
+    },
+  )
+
+  it("ignores the imported date and pending state of a hidden calendar", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      ...heldCalendars,
+      calendars: [
+        ...heldCalendars.calendars,
+        {
+          id: "hidden",
+          visible: false,
+          awaitingClasses: true,
+          lastUpdatedAt: new Date(),
+        },
+      ],
+    })
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-updated")).toHaveTextContent(
+      "Updated 09:12",
+    )
+  })
+
   it("says that nothing is ahead once, with the time of the update", async () => {
     const view = await render(<HomeScreen />)
     expect(screen.getAllByText("No classes in the next 14 days")).toHaveLength(

@@ -77,6 +77,7 @@ export interface SyncAnswer {
   /** The tokens of the calendars that the server has, and of those it has not. */
   found: ReadonlySet<string>
   missing: ReadonlySet<string>
+  updatedAt?: ReadonlyMap<string, string>
 }
 
 /** Marks the calendars that the server no longer has, with the date of the first time. */
@@ -130,6 +131,7 @@ export async function commitSync(
         id: userCalendars.id,
         token: userCalendars.token,
         unavailableSince: userCalendars.unavailableSince,
+        awaitingClasses: userCalendars.awaitingClasses,
       })
       .from(userCalendars)
       .all()
@@ -143,6 +145,24 @@ export async function commitSync(
     const kept = held.filter(({ id }) => !replaced.has(id))
     const keptIds = new Set(kept.map(({ id }) => id))
     if (answer) saveMissing(tx, held, answer)
+    // Commit the first download and its date with the classes, even for an
+    // empty school response. A later name update can fail independently.
+    const first = held.filter(
+      ({ id, awaitingClasses }) => awaitingClasses && replaced.has(id),
+    )
+    if (first.length > 0)
+      writeDeviceData(
+        first.map(({ id }) => {
+          const lastUpdatedAt = answer?.updatedAt?.get(id)
+          return {
+            do: "describeCalendar",
+            calendarId: id,
+            awaitingClasses: false,
+            ...(lastUpdatedAt && { calendar: { lastUpdatedAt } }),
+          }
+        }),
+        { tx },
+      )
     return {
       written: writeRows(
         tx,

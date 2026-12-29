@@ -1,15 +1,18 @@
 import { useEffect, useRef } from "react"
 import { AppState, type AppStateStatus } from "react-native"
 
+import { onOnlineRegained } from "@/api/query-managers"
+import { findAll } from "@/features/calendar-sources/data/user-calendars"
+import { readRefreshProblems } from "@/features/calendar-sources/data/user-calendars/refresh-problems"
+
 import { isPassiveRefreshDue, useSyncCalendars } from "./sync"
 
 // The startup sync trigger (design D5): a fire-and-forget sync kicked once at app
 // start, mirroring `void runMigrations()` / `import "@/i18n"`. Because the sync is
 // a hook (it wires the generated mutation), the startup trigger is this once-effect
-// mounted in the root layout. A failed startup sync is SILENT (no surfaced error) —
-// an offline launch shows the last-good rows; the visible error surface is the
-// user-initiated pull-to-refresh on the calendar screen. The ref guards against a
-// double-fire under React strict-mode / re-render.
+// mounted in the root layout. A failed startup sync leaves the last-good rows
+// on screen. Only a calendar still awaiting its first download needs a notice.
+// The ref guards against a double-fire under React strict-mode / re-render.
 //
 // A return from the background refreshes the timetable again once it is 15
 // minutes old, or 5 minutes after a failure (`freshness.ts` holds the rule and
@@ -52,6 +55,27 @@ export function useStartupSync(): void {
       refresh().catch(ignoreFailure)
     }
 
+    // A paused mutation resumes on its own. A request that failed before
+    // the phone noticed the outage needs another pass. Both join the same sync.
+    const reconnect = onOnlineRegained(() => {
+      void findAll()
+        .then((calendars) => {
+          const problems = readRefreshProblems()
+          if (
+            mounted &&
+            calendars.some(
+              (c) =>
+                c.visible &&
+                c.awaitingClasses &&
+                !c.unavailableSince &&
+                !problems.has(c.id),
+            )
+          )
+            return refresh()
+        })
+        .catch(ignoreFailure)
+    })
+
     const subscription = AppState.addEventListener(
       "change",
       (next: AppStateStatus) => {
@@ -66,6 +90,7 @@ export function useStartupSync(): void {
     )
     return () => {
       mounted = false
+      reconnect()
       subscription.remove()
     }
   }, [])

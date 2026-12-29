@@ -1825,6 +1825,65 @@ describe("CalendarScreen retained Agenda", () => {
     expect(mockSync).not.toHaveBeenCalled()
   })
 
+  it("keeps a missing first download actionable in Week and Agenda", async () => {
+    mockUseCalendarEvents.mockReturnValue([])
+    mockUseUserCalendars.mockReturnValue([
+      {
+        ...userCalendar("missing", true),
+        awaitingClasses: true,
+        name: "L3",
+        unavailableSince: new Date(),
+      },
+    ])
+    await render(<CalendarScreen />)
+    expect(screen.getByText(/L3/)).toBeOnTheScreen()
+    await openAgenda()
+    expect(screen.queryByTestId("calendar-empty")).toBeNull()
+    await fireEvent.press(screen.getByTestId("first-download-manage"))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/user-calendars/[id]",
+      params: { id: "missing" },
+    })
+  })
+
+  it.each([
+    ["offline", "calendar-offline"],
+    ["refresh failed", "calendar-sync-retry"],
+    ["still waiting", "first-download-retry"],
+  ])(
+    "shows repair alongside the other calendar's status when it is %s",
+    async (state, testID) => {
+      mockUseSyncCalendars.mockReturnValue(
+        syncState({ isError: state === "refresh failed" }),
+      )
+      mockUseUserCalendars.mockReturnValue([
+        {
+          ...userCalendar("missing", true),
+          name: "Missing school",
+          awaitingClasses: true,
+          unavailableSince: new Date(),
+        },
+        {
+          ...userCalendar("other", true),
+          awaitingClasses: state === "still waiting",
+        },
+      ])
+      onlineManager.setOnline(state !== "offline")
+      try {
+        await render(<CalendarScreen />)
+        expect(screen.getByTestId("first-download-manage")).toBeOnTheScreen()
+        expect(screen.getByTestId(testID)).toBeOnTheScreen()
+        await openAgenda()
+        expect(screen.queryByTestId("calendar-empty")).toBeNull()
+        expect(screen.getByTestId(testID)).toBeOnTheScreen()
+      } finally {
+        await act(async () => {
+          onlineManager.setOnline(true)
+        })
+      }
+    },
+  )
+
   it("shows the sync error and its retry in Week and Agenda alike", async () => {
     mockUseCalendarEvents.mockReturnValue([])
     mockUseSyncCalendars.mockReturnValue(syncState({ isError: true }))

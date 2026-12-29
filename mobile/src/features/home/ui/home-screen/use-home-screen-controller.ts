@@ -24,6 +24,7 @@ import {
   useExamOverrides,
   useSyncCalendars,
 } from "@/features/calendar/data"
+import { useFirstDownload } from "@/features/calendar/ui/first-download-notice"
 import { useChecklistProgress } from "@/features/event-checklists"
 import { useHideActions } from "@/features/hidden-events/data"
 import {
@@ -160,8 +161,15 @@ export function useHomeScreenController() {
   const needsCalendar =
     userCalendars.ready && !calendarsFailed && calendarCount === 0
   const syncStatus = homeSyncStatus({ isOnline, isError, calendarCount })
-  const updatedAt = latestCalendarUpdate(userCalendars.calendars)
-  const freshAt = homeUpdatedAt({ syncStatus, calendarCount, updatedAt })
+  const download = useFirstDownload(userCalendars.calendars)
+  const updatedAt = latestCalendarUpdate(
+    userCalendars.calendars.filter(
+      (c) => !c.awaitingClasses && (!download || c.visible),
+    ),
+  )
+  const freshAt = download
+    ? undefined
+    : homeUpdatedAt({ syncStatus, calendarCount, updatedAt })
 
   const { hideByUid, failed: hideFailed } = useHideActions()
 
@@ -237,6 +245,7 @@ export function useHomeScreenController() {
     nextDayShown,
     hasTimetable,
     calendars: userCalendars.calendars,
+    download,
     needsCalendar,
     calendarsFailed,
     syncStatus,

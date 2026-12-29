@@ -25,8 +25,11 @@ export function HomeStoppedCalendars({
   const problems = useRefreshProblems()
   const getTexts = useStoppedCalendarTexts()
   const unread = calendars.filter(
-    ({ id, visible, unavailableSince }) =>
-      visible && !unavailableSince && problems.get(id)?.isRead === false,
+    ({ id, visible, unavailableSince, awaitingClasses }) =>
+      visible &&
+      !awaitingClasses &&
+      !unavailableSince &&
+      problems.get(id)?.isRead === false,
   )
   const [first] = unread
   if (!first) return null

@@ -181,7 +181,7 @@ export function CalendarScreen({
   const { sync, isSyncing, isError } = useSyncCalendars()
   const { isRefreshing, updatedNoticeKey, triggerRefresh } =
     useManualCalendarRefresh({ sync, isSyncing })
-  const { status, hasNoCalendars } = useCalendarScreenStatus(isError)
+  const feedback = useCalendarScreenStatus(isError, updatedNoticeKey)
   const onPressEvent = (date: EventDate) => {
     if (isAccessibilityProbe) {
       recordAccessibilityProbeDiagnostic({ kind: "route", uid: date.uid })
@@ -291,7 +291,7 @@ export function CalendarScreen({
           }}
         >
           <CalendarScreenStatus
-            status={status}
+            {...feedback.banner}
             isSyncing={isRefreshing}
             onRetry={onSync}
             onManageCalendars={onManageCalendars}
@@ -306,7 +306,7 @@ export function CalendarScreen({
               onAwayFromTodayChange={setAgendaAwayFromToday}
               displayZone={displayZone}
               locale={locale}
-              showEmpty={status === null}
+              showEmpty={feedback.showEmpty}
               isSyncing={isRefreshing}
               onSync={onSync}
               refreshControl={refreshControl}
@@ -366,9 +366,9 @@ export function CalendarScreen({
             />
           )}
           <CalendarRefreshBar active={view !== "agenda" && isRefreshing} />
-          <CalendarRefreshUpdatedPill noticeKey={updatedNoticeKey} />
+          <CalendarRefreshUpdatedPill noticeKey={feedback.noticeKey} />
           <CalendarImportPrompt
-            active={hasNoCalendars}
+            active={feedback.hasNoCalendars}
             onImport={onImportCalendar}
             floatingAction={
               <FloatingAction

@@ -1,6 +1,7 @@
 // The passive refreshes, over the REAL sync and the real generated mutation: the
 // only fakes are the clock, AppState, the stored calendars and the request
 // itself, so every count below is a count of `POST /v1/calendars/sync`.
+import { onlineManager } from "@tanstack/react-query"
 import { act, renderHook } from "@testing-library/react-native"
 import { StrictMode } from "react"
 import { AppState, type AppStateStatus } from "react-native"
@@ -135,6 +136,60 @@ afterEach(() => {
 })
 
 describe("the launch", () => {
+  it("retries a failed first download on reconnect, then leaves normal refreshes alone", async () => {
+    mockFindAll.mockResolvedValue([
+      { id: "a", token: "a", visible: true, awaitingClasses: true },
+    ])
+    mockFetch.mockImplementationOnce(offline)
+    await launch()
+    expect(requests()).toBe(1)
+    const reconnect = async () => {
+      onlineManager.setOnline(false)
+      onlineManager.setOnline(true)
+      await flush()
+    }
+    await reconnect()
+    expect(requests()).toBe(2)
+    mockFindAll.mockResolvedValue([
+      { id: "a", token: "a", visible: true },
+      {
+        id: "b",
+        token: "b",
+        visible: true,
+        awaitingClasses: true,
+        unavailableSince: new Date(),
+      },
+      { id: "c", token: "c", visible: false, awaitingClasses: true },
+    ])
+    await reconnect()
+    expect(requests()).toBe(2)
+  })
+
+  it("clears a screen's failed retry when reconnect downloads an empty timetable", async () => {
+    mockFindAll.mockResolvedValue([
+      { id: "a", token: "a", visible: true, awaitingClasses: true },
+    ])
+    mockCommit.mockResolvedValue({ written: 0, received: new Set(["a"]) })
+    mockFetch.mockImplementationOnce(offline).mockImplementationOnce(offline)
+    await launch()
+    const home = await screen()
+    await act(async () => {
+      await home.current.sync()
+    })
+    expect(home.current.isError).toBe(true)
+    expect(requests()).toBe(2)
+
+    onlineManager.setOnline(false)
+    onlineManager.setOnline(true)
+    await flush()
+    expect(requests()).toBe(3)
+    expect(mockCommit).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ received: new Set(["a"]) }),
+    )
+    expect(home.current.isError).toBe(false)
+  })
+
   it("refreshes exactly once", async () => {
     const { rerender } = await launch()
     await rerender({})

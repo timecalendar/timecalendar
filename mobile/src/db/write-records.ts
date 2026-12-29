@@ -173,6 +173,7 @@ export type DeviceWrite =
       /** The name the student sees. Leave it out when an account holds one. */
       name?: string
       unavailableSince?: string | null
+      awaitingClasses?: boolean
       subscriptionId?: string
     }
   /** Gives what waits in every copy its place (sync-unknown.ts). */
@@ -1084,6 +1085,7 @@ function describeCalendar(
     calendar = {},
     name,
     unavailableSince,
+    awaitingClasses,
     subscriptionId,
   }: Extract<DeviceWrite, { do: "describeCalendar" }>,
 ): Outcome {
@@ -1091,6 +1093,7 @@ function describeCalendar(
     ...serverColumns(calendar),
     name,
     unavailableSince,
+    awaitingClasses,
     subscriptionId,
   })
   if (Object.keys(update).length === 0)
