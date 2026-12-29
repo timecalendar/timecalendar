@@ -67,7 +67,7 @@ merge. Changes of tests only were read by the orchestrator.
 | A failed run of the job for unused accounts reaches a person, before `UNUSED_ACCOUNTS_CRON` is set | Setup thread | open |
 | `SYNC_CLEANUP_CRON` is set before sync is switched on | Setup thread | done: preprod on 2026-12-26, production on 2026-12-28 |
 | T39 switches accounts on in preprod | Setup thread | done on 2026-12-26 |
-| The production server runs `4e3758738` or later: no cache keeps an answer about one student (#1100), and series sync well (#1091, #1093). Also before the public version 4 | Setup thread | open |
+| The production server runs `4e3758738` or later: no cache keeps an answer about one student (#1100), and series sync well (#1091, #1093). Also before the public version 4 | Setup thread | done on 2026-12-29 |
 | Before "Everyone, phones": alert 7 "Sync slow", and a look at a busy weekday of January | Setup thread | open |
 
 | Run on preprod, done by the setup thread | Ticket | Result |
