@@ -1104,6 +1104,48 @@ it("an import succeeds when the account merges the calendar during the refresh",
   expect(rowOf("a").lastUpdatedAt).toBe(later)
 })
 
+it("only finishes the first download for usable responses, including an empty one", async () => {
+  for (const id of ["a", "b", "c"]) await upsert(calendar(id))
+  db.update(userCalendars).set({ awaitingClasses: true }).run()
+  const pending = async () =>
+    (await findAll())
+      .filter((c) => c.awaitingClasses)
+      .map((c) => c.id)
+      .sort()
+  await refresh(new Error("offline"))
+  expect(await pending()).toEqual(["a", "b", "c"])
+  await refresh(
+    refreshAnswer([sent("a", ["new"]), sent("b", [" "])], {
+      missing: ["token-c"],
+    }),
+  )
+  expect(classes()).toEqual({ a: ["new"] })
+  expect(await pending()).toEqual(["b", "c"])
+  expect(await missingIds()).toEqual(["c"])
+  await refresh(
+    refreshAnswer([sent("b", [])], {
+      unsaved: ["token-c"],
+      missing: ["token-a"],
+    }),
+  )
+  expect(await pending()).toEqual(["c"])
+  expect(classes()).toEqual({ a: ["new"] })
+  await refresh(
+    refreshAnswer([sent("c", [])], {
+      unsaved: ["token-a", "token-b"],
+      problems: {
+        "token-c": { state: "link_dead", since: READ_AT, needsNewLink: true },
+      },
+    }),
+  )
+  expect(await pending()).toEqual(["c"])
+  await refresh(
+    refreshAnswer([sent("c", ["back"])], { unsaved: ["token-a", "token-b"] }),
+  )
+  expect(await pending()).toEqual([])
+  expect(classes()).toEqual({ a: ["new"], c: ["back"] })
+})
+
 describe("a calendar that the server can no longer refresh", () => {
   const dead = {
     state: "link_dead",

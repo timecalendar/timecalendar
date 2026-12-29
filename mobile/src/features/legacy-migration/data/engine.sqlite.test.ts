@@ -117,6 +117,7 @@ it("keeps an unnamed Flutter link import and skips onboarding across restarts", 
       token: FIXTURE_CALENDAR.token,
       name: "",
       server_name: "",
+      awaiting_classes: 1,
       visible: 0,
     },
   ])

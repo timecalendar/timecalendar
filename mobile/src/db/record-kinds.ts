@@ -61,7 +61,7 @@ export interface RequiredFields {
 
 /** Columns that only this device knows. */
 export interface RecordDetails {
-  calendar: { unavailableSince?: string | null }
+  calendar: { unavailableSince?: string | null; awaitingClasses?: boolean }
   subject: { updatedAt?: string }
   classMark: { classUid?: string | null }
   personalEvent: { exportedAt?: string }
@@ -318,7 +318,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       color: column("color"),
     },
     neverCleared: new Set(["name", "visible"]),
-    details: ["unavailableSince"],
+    details: ["unavailableSince", "awaitingClasses"],
   },
   subject: {
     table: subjectOverrides,

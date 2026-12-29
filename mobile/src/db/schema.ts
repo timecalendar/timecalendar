@@ -166,6 +166,10 @@ export const userCalendars = sqliteTable("user_calendars", {
   color: text("color"),
   serverName: text("server_name"),
   unavailableSince: text("unavailable_since"),
+  // Flutter supplied the link and its date, but no classes for this phone.
+  awaitingClasses: integer("awaiting_classes", { mode: "boolean" })
+    .notNull()
+    .default(false),
   fieldStates: text("field_states"),
 })
 

@@ -20,6 +20,7 @@ const toCalendar = (row: Row): DeviceWrite => {
     do: "create",
     kind: "calendar",
     record: newId(),
+    details: { awaitingClasses: true },
     fields: { name: name!, visible: row.visible === 1 },
     calendar: {
       id: id!,

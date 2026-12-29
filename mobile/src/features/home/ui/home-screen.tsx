@@ -38,6 +38,7 @@ import {
 } from "@/features/account/ui/trouble"
 import { HomeStoppedCalendars } from "@/features/calendar-sources/ui/stopped/home-line"
 import { formatClockTime } from "@/features/calendar/data"
+import { FirstDownloadNotice } from "@/features/calendar/ui/first-download-notice"
 import { formatUpdatedAt } from "@/features/home/data"
 import { type HubTask, useTasksHub } from "@/features/tasks-hub/data"
 import {
@@ -437,6 +438,26 @@ function HeaderIconButton({
   )
 }
 
+function HomeTimetableStatus({ home }: { home: HomeScreenController }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {home.download ? (
+        <FirstDownloadNotice download={home.download} onRetry={home.sync} />
+      ) : null}
+      {!home.download || home.download.showRefreshStatus ? (
+        <HomeSummaryLine
+          summary={home.download ? undefined : daySummary(t, home)}
+          status={home.syncStatus}
+          offlineText={offlineText(t, home)}
+          isSyncing={home.isSyncing}
+          onRetry={home.sync}
+        />
+      ) : null}
+    </>
+  )
+}
+
 function HomeAgendaPage({
   home,
   accountLines,
@@ -496,13 +517,7 @@ function HomeAgendaPage({
         <ThemedText testID="home-date" type="callout" tone="secondary">
           {home.fullDate}
         </ThemedText>
-        <HomeSummaryLine
-          summary={daySummary(t, home)}
-          status={home.syncStatus}
-          offlineText={offlineText(t, home)}
-          isSyncing={home.isSyncing}
-          onRetry={home.sync}
-        />
+        <HomeTimetableStatus home={home} />
         {/* Written once: with "Sync paused" when there is that to say. */}
         {isNothingAhead(home) &&
         updatedText !== undefined &&
@@ -535,7 +550,9 @@ function HomeAgendaPage({
           remaining={home.remaining}
           finished={home.finished}
           nextDay={home.nextDay}
-          classesDone={home.counts.classes > 0 && !home.calendarsFailed}
+          classesDone={
+            home.counts.classes > 0 && !home.calendarsFailed && !home.download
+          }
           agenda={agenda}
           onOpenDay={home.openCalendar}
         />

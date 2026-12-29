@@ -68,7 +68,11 @@ export function DetailNotices({
       <>
         <NativeListAlert
           title={t("userCalendars.missing.message")}
-          message={t("userCalendars.missing.classes")}
+          message={t(
+            calendar.awaitingClasses
+              ? "userCalendars.missing.notDownloaded"
+              : "userCalendars.missing.classes",
+          )}
           testID="user-calendar-missing"
           messageTestID="user-calendar-missing-message"
         />
@@ -92,7 +96,11 @@ export function DetailNotices({
       <NativeListAlert
         tone="notice"
         title={stopped.title}
-        message={stopped.message}
+        message={
+          calendar.awaitingClasses && !needsNewLink
+            ? t("userCalendars.stopped.waiting")
+            : stopped.message
+        }
         testID="user-calendar-stopped"
         messageTestID="user-calendar-stopped-message"
       />

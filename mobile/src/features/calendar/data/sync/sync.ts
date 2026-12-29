@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 
 import {
   calendarSyncV1ControllerSyncCalendarsWithStatuses,
@@ -83,11 +83,25 @@ let queuedFreshPass: HeldPass | null = null
 const isInBackground = ({ background }: SyncPass): boolean =>
   background !== undefined
 
+// Startup and manual refreshes use different hook instances. Only the first
+// download needs to show progress across screens.
+const listeners = new Set<() => void>()
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+const running = () => activePass !== null
+export const useCalendarSyncRunning = () =>
+  useSyncExternalStore(subscribe, running)
+
 function startPass(pass: SyncPass): Promise<CalendarSyncOutcome> {
   const started = { pass, outcome: pass.run() }
   activePass = started
+  for (const listener of listeners) listener()
   void started.outcome.finally(() => {
-    if (activePass === started) activePass = null
+    if (activePass !== started) return
+    activePass = null
+    for (const listener of listeners) listener()
   })
   return started.outcome
 }
@@ -216,6 +230,12 @@ function passThatAsks(
         const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
         // Those whose classes can replace the ones of the phone.
         const readable = new Set<string>()
+        const updatedAt = new Map<string, string>()
+        const waiting = new Set(
+          calendars.flatMap(({ id, awaitingClasses }) =>
+            awaitingClasses ? [id] : [],
+          ),
+        )
         let skipped = 0
         for (const { calendar, events } of answer.calendars) {
           const before = rows.length
@@ -225,8 +245,13 @@ function passThatAsks(
             else rows.push(row)
           }
           // Classes that are all unreadable are not an empty timetable.
-          if (rows.length > before || events.length === 0)
-            readable.add(calendar.id)
+          if (rows.length === before && events.length > 0) continue
+          if (waiting.has(calendar.id)) {
+            // A stopped link with no classes is not a successful empty download.
+            if (!events.length && answer.problems.has(calendar.id)) continue
+            updatedAt.set(calendar.id, calendar.lastUpdatedAt)
+          }
+          readable.add(calendar.id)
         }
         if (skipped > 0) {
           report(
@@ -236,7 +261,11 @@ function passThatAsks(
         }
         if (mustStop()) return failed("remote-read")
         savedAt = Date.now()
-        const commit = await commitSync(rows, { ...answer, received: readable })
+        const commit = await commitSync(rows, {
+          ...answer,
+          received: readable,
+          updatedAt,
+        })
         received = commit.received
       } catch (error) {
         report(error, "calendar/sync")

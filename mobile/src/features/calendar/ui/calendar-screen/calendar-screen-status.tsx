@@ -7,6 +7,11 @@ import {
   useUserCalendars,
   useUserCalendarsLoaded,
 } from "@/features/calendar-sources"
+import {
+  FirstDownloadNotice,
+  type FirstDownload,
+  useFirstDownload,
+} from "@/features/calendar/ui/first-download-notice"
 import { Spacing } from "@/theme"
 
 /**
@@ -55,7 +60,10 @@ export function resolveCalendarStatus({
  * its own fact, not the status: an offline or failed refresh outranks it in the
  * banner, yet the floating import prompt still offers the way in.
  */
-export function useCalendarScreenStatus(isError: boolean) {
+export function useCalendarScreenStatus(
+  isError: boolean,
+  updatedNoticeKey: number | null,
+) {
   const calendars = useUserCalendars()
   const calendarsLoaded = useUserCalendarsLoaded()
   const status = resolveCalendarStatus({
@@ -66,16 +74,27 @@ export function useCalendarScreenStatus(isError: boolean) {
     visibleCalendarCount: calendars.filter((calendar) => calendar.visible)
       .length,
   })
-  return { status, hasNoCalendars: calendarsLoaded && calendars.length === 0 }
+  const download = useFirstDownload(calendars)
+  return {
+    banner: {
+      download,
+      status: !download || download.showRefreshStatus ? status : null,
+    },
+    noticeKey: download ? null : updatedNoticeKey,
+    showEmpty: calendarsLoaded && status === null && !download,
+    hasNoCalendars: calendarsLoaded && calendars.length === 0,
+  }
 }
 
 export function CalendarScreenStatus({
+  download,
   status,
   isSyncing,
   onRetry,
   onManageCalendars,
   inset = true,
 }: {
+  download?: FirstDownload | null
   status: CalendarStatus | null
   isSyncing: boolean
   onRetry: () => void
@@ -84,11 +103,16 @@ export function CalendarScreenStatus({
   inset?: boolean
 }) {
   const { t } = useTranslation()
-  if (status === null || status === "no-calendars") return null
   const bannerStyle = [styles.banners, !inset && styles.flush]
+  const notice = download ? (
+    <FirstDownloadNotice download={download} onRetry={onRetry} />
+  ) : null
+  if (status === null || status === "no-calendars")
+    return notice ? <View style={bannerStyle}>{notice}</View> : null
   if (status === "sync-error" || status === "offline") {
     return (
       <View style={bannerStyle}>
+        {notice}
         <ErrorNotice
           compact
           testID={

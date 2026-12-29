@@ -20,8 +20,17 @@ import {
 // Only what this mapper reads: the cloud sync columns belong to `@/db`.
 type UserCalendarRow = Omit<
   typeof userCalendars.$inferSelect,
-  "color" | "fieldStates" | "serverName" | "subscriptionId" | "unavailableSince"
-> & { subscriptionId?: string | null; unavailableSince?: string | null }
+  | "color"
+  | "fieldStates"
+  | "serverName"
+  | "subscriptionId"
+  | "unavailableSince"
+  | "awaitingClasses"
+> & {
+  awaitingClasses?: boolean
+  subscriptionId?: string | null
+  unavailableSince?: string | null
+}
 
 export interface UserCalendar {
   id: string
@@ -34,6 +43,7 @@ export interface UserCalendar {
   lastUpdatedAt: Date
   createdAt: Date
   visible: boolean
+  awaitingClasses?: boolean
   /** Since when the server no longer has it. Its last classes stay here. */
   unavailableSince?: Date | undefined
 }
@@ -51,6 +61,7 @@ export function rowToCalendar(row: UserCalendarRow): UserCalendar {
     lastUpdatedAt: isoToDate(row.lastUpdatedAt),
     createdAt: isoToDate(row.createdAt),
     visible: row.visible,
+    ...(row.awaitingClasses && { awaitingClasses: true }),
     ...(row.subscriptionId && { subscriptionId: row.subscriptionId }),
     ...(row.unavailableSince && {
       unavailableSince: isoToDate(row.unavailableSince),
@@ -61,6 +72,7 @@ export function rowToCalendar(row: UserCalendarRow): UserCalendar {
 /** What the server says of a calendar: all of it, except what only this phone knows. */
 export function calendarOnServer({
   visible: _visible,
+  awaitingClasses: _awaitingClasses,
   unavailableSince: _unavailableSince,
   subscriptionId: _subscriptionId,
   ...calendar

@@ -729,6 +729,21 @@ describe("UserCalendarDetailScreen", () => {
       },
     )
 
+    it("does not promise cached classes before the first download", async () => {
+      mockUseUserCalendars.mockReturnValue([
+        calendar({
+          subscriptionId: "sub-1",
+          unavailableSince: new Date(),
+          awaitingClasses: true,
+        }),
+      ])
+      await render(<UserCalendarDetailScreen />)
+      expect(
+        screen.getByTestId("user-calendar-missing-message"),
+      ).toHaveTextContent("Add this calendar again to download its classes.")
+      expect(screen.getByTestId("user-calendar-add-again")).toBeOnTheScreen()
+    })
+
     it("opens the import, which knows the calendar it adds again", async () => {
       missing()
       await render(<UserCalendarDetailScreen />)
