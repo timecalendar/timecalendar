@@ -75,9 +75,7 @@ export function ChangelogSheetScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{ title: t("changelog.sheet.title"), headerShown: false }}
-      />
+      <Stack.Screen options={{ title: t("changelog.sheet.title") }} />
       <SafeAreaView
         testID="changelog-sheet"
         // The iOS form sheet starts below the status bar already; the Android

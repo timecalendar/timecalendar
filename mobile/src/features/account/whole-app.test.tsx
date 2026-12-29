@@ -9,6 +9,11 @@ import { Text } from "react-native"
 
 import { queryClient } from "@/api/query-client"
 import { touchesOfApp } from "@/features/calendar/data"
+import { CHANGELOG_VERSION } from "@/features/changelog/data"
+import {
+  getChangelogSeenVersion,
+  setChangelogSeenVersion,
+} from "@/features/changelog/store"
 import { setThemePreference, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { SettingsScreen } from "@/features/settings/ui"
 import i18n from "@/i18n"
@@ -194,4 +199,32 @@ it("gives each page and each sheet the status bar of the theme", async () => {
   } finally {
     await act(async () => remove(SETTINGS_KEYS.theme))
   }
+})
+
+// An iPhone builds a sheet again when its bar goes away. The first copy then counted as
+// read, and the second closed itself: a student saw it for one second.
+it("keeps what's new open until the student continues", async () => {
+  setChangelogSeenVersion(2)
+  await renderRouter(
+    {
+      _layout: readRoute("_layout.tsx"),
+      "(tabs)/index": () => <Text>home</Text>,
+      "changelog-sheet": readRoute("changelog-sheet.tsx"),
+    },
+    { initialUrl: "/" },
+  )
+  await waitFor(() => expect(screen.getByText("home")).toBeOnTheScreen())
+  await act(async () => router.push("/changelog-sheet"))
+
+  expect(screen).toHavePathname("/changelog-sheet")
+  expect(
+    screen.getByText(i18n.t("changelog.item.design.title")),
+  ).toBeOnTheScreen()
+  expect(getChangelogSeenVersion()).toBe(2)
+  // It has no bar.
+  expect(titles()).toEqual([])
+
+  await fireEvent.press(screen.getByTestId("changelog-continue"))
+  expect(screen).toHavePathname("/")
+  expect(getChangelogSeenVersion()).toBe(CHANGELOG_VERSION)
 })

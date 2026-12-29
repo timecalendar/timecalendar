@@ -192,12 +192,10 @@ describe.each(["ios", "android"] as const)(
   (platform) => {
     usePlatform(platform)
 
-    it("hides the bar and keeps one Continue as the only action", async () => {
+    it("keeps one Continue as the only action", async () => {
       const view = await render(<ChangelogSheetScreen />)
-      expect(screenOptions()).toMatchObject({
-        headerShown: false,
-        title: "What’s new",
-      })
+      // The route hides the bar: see `whole-app.test.tsx`.
+      expect(screenOptions()).toEqual({ title: "What’s new" })
       expect(view.getAllByRole("button")).toHaveLength(1)
       expect(view.getByTestId("changelog-continue")).toHaveProp(
         "accessibilityHint",
