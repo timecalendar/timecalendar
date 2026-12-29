@@ -131,7 +131,7 @@ The test builds before `0000_first_release` kept their data in `timecalendar.db`
 
 - The calendars, tasks, events and settings of the test builds are gone from the app. An account still has what was sent to it, and gives it back after a new sign-in.
 - A phone that also had the Flutter app imports its old data again. When the app then asks at the sign-in, choose **Do not add** if the account must stay as it is.
-- Turn off the timetable alerts, with a connection, before this update. The new build counts its registrations from zero, and the server ignores a lower count: after an update without a connection, a phone can stay registered for its old calendars. Deleting the app, or clearing its data, also solves it.
+- Turn off the timetable alerts, with a connection, before this update. The new build counts its registrations from zero, and the server ignores a lower count: after an update without a connection, a phone can stay registered for its old calendars. Deleting the app, or clearing its data, also solves it, but also removes the data of the Flutter app from the phone.
 - "Erase my data" does not remove the two old files. To remove them, clear the data of the app in the Android settings, or delete the app on an iPhone. A restored Android backup can bring them back, and nothing reads them.
 
 A phone with the Flutter app alone never had these two files, and nothing changes for it.
