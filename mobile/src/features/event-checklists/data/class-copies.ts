@@ -29,11 +29,6 @@ import {
 
 type Task = { uuid: string; eventUid: string }
 
-const taskColumns = {
-  uuid: checklistItems.uuid,
-  eventUid: checklistItems.eventUid,
-}
-
 const repair = ({ uuid }: Task, owner: TaskOwner): StudentEdit => ({
   do: "change",
   kind: "task",
@@ -46,7 +41,7 @@ const repair = ({ uuid }: Task, owner: TaskOwner): StudentEdit => ({
 // personal id we need to know whether the class was there before.
 const findTasksWithoutOwner = (tx: Transaction): Task[] =>
   tx
-    .select(taskColumns)
+    .select({ uuid: checklistItems.uuid, eventUid: checklistItems.eventUid })
     .from(checklistItems)
     .where(isNull(checklistItems.owner))
     .all()

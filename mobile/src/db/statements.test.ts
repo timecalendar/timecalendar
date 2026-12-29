@@ -131,22 +131,27 @@ it("prepares nothing more for each item that an account sends", async () => {
 
 it("reads no whole table for each item that an account sends", async () => {
   await signIn()
-  let scans = 0
-  database.onExecute = (source) => {
-    if (source.includes("trim(")) scans += 1
+  const readsFor = async (from: number, count: number) => {
+    const sources: string[] = []
+    database.onExecute = (source) => sources.push(source)
+    await applyToPhone(...itemsFrom(from, count)).finally(() => {
+      database.onExecute = undefined
+    })
+    const reads = sources.filter((source) => /^select/iu.test(source))
+    const readsAll = reads.filter((source) =>
+      database.sqlite
+        .prepare(`EXPLAIN QUERY PLAN ${source}`)
+        .all()
+        .some(({ detail }) =>
+          /^SCAN (?:personal_events|checklist_items)/u.test(`${detail}`),
+        ),
+    )
+    return { reads: reads.length, readsAll }
   }
-  const countFor = async (from: number, count: number) => {
-    scans = 0
-    await applyToPhone(...itemsFrom(from, count))
-    return scans
-  }
-  try {
-    const forOne = await countFor(0, 1)
-    expect(forOne).toBeGreaterThan(0)
-    expect(await countFor(1, 50)).toBe(forOne)
-  } finally {
-    database.onExecute = undefined
-  }
+  const forOne = await readsFor(0, 1)
+  const forMany = await readsFor(1, 50)
+  expect(forMany.reads).toBeGreaterThan(forOne.reads)
+  expect(forMany.readsAll).toEqual(forOne.readsAll)
 })
 
 it("still writes after the tables changed", () => {
