@@ -284,6 +284,8 @@ code on newer data. An older website would leave the browsers already updated re
     looks at the notes and the tasks of both, and deletes one. **An event that repeated comes back once:** both devices brought it back after a deletion, and only one of them still had its rule. The first one to
     sync decides, and the other one offers its own again, with the rule. After the server comes back from a backup, a changed date can also miss a change made for all,
     and a title or a place typed on the series can go back to the one before when the device that still has the old one syncs first.
+    One case loses what was typed: when that other device had cut or ended the series, or deleted the following dates, and no other date is left to show the change made for all. It then shows nowhere and
+    is not offered back ([D02 of Cloud sync](../cloud-sync/decisions/D02-conflict-rules.md), loss 3).
   - None of this needs a lost network. An app or a page that stays on the screen asks for news only when it comes back to the front, after its own edit, or when the network returns: a website left open
     beside a phone can miss a change for hours. Asking for news when the student opens a personal event makes this rare. It is a pull request of its own ([T09](epics/E01-repeating-events/T09-web-form.md)),
     before "Répéter" opens on the website, and 4.0.0 does not wait for it.
