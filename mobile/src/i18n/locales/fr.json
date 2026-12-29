@@ -964,6 +964,7 @@
   "account.identity.ended.apple": "Apple, déconnecté",
   "account.identity.ended.google": "Google, déconnecté",
   "account.identity.ended.email": "E-mail, déconnecté",
+  "notifications.invitation.previouslyRegistered": "Les alertes de changement de cours sont désactivées. Voulez-vous les réactiver ?",
   "notifications.invitation.title": "Soyez prévenu si un cours est déplacé ou annulé.",
   "notifications.invitation.action": "Configurer mes notifications",
   "notifications.invitation.dismiss": "Masquer la suggestion de notifications",

@@ -563,15 +563,7 @@ function HomeAgendaPage({
         <HomeImportRow columns={columns} onImport={home.importCalendar} />
       ) : null}
 
-      {!home.calendarsFailed &&
-      home.calendars.some(
-        (calendar) =>
-          calendar.visible &&
-          !calendar.awaitingClasses &&
-          !calendar.unavailableSince,
-      ) ? (
-        <HomeNotificationInvitation />
-      ) : null}
+      <HomeNotificationInvitation home={home} />
 
       <HomeTasks
         hub={tasksHub}

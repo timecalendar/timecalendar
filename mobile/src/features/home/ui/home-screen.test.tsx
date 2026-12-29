@@ -1306,6 +1306,7 @@ describe("upgraded timetable", () => {
     updateClassReminderPrefs({ enabled: true, onboardingPromptDismissed: true })
     setString(STORAGE_KEYS.notificationUpgrade, "previouslyRegistered")
     await render(<HomeScreen />)
+    expect(screen.getByText(/Timetable alerts are now off/)).toBeTruthy()
     await fireEvent.press(screen.getByTestId("home-notifications-dismiss"))
     expect(screen.queryByTestId("home-notifications")).toBeNull()
   })

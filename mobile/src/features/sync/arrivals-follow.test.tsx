@@ -21,6 +21,7 @@ import {
   useNotificationSyncRuntime,
 } from "@/features/notifications/data"
 import { resetNotificationPermissionState } from "@/features/notifications/data/permission"
+import { setIsActive } from "@/features/notifications/data/prefs"
 import { putNotificationSubscription } from "@/features/notifications/data/transport"
 import { useWidgetSnapshotSync } from "@/features/widgets"
 import { setSnapshot } from "@/features/widgets/data/native-bridge"
@@ -82,6 +83,7 @@ beforeEach(() => {
   resetClassReminderRuntimeState()
   resetNotificationPermissionState()
   resetNotificationRuntimeState()
+  setIsActive(true)
   updateClassReminderPrefs({ ...CLASS_REMINDER_DEFAULTS, enabled: true })
   insertCalendars("cal-1")
   db.insert(calendarEvents)

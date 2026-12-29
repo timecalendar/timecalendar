@@ -10,10 +10,29 @@ import {
 } from "@/features/notifications/data"
 import { Spacing } from "@/theme"
 
-export function HomeNotificationInvitation() {
+import type { HomeScreenController } from "./use-home-screen-controller"
+
+function hasReadyTimetable(home: HomeScreenController) {
+  return (
+    !home.calendarsFailed &&
+    home.calendars.some(
+      (calendar) =>
+        calendar.visible &&
+        !calendar.awaitingClasses &&
+        !calendar.unavailableSince,
+    )
+  )
+}
+
+export function HomeNotificationInvitation({
+  home,
+}: {
+  home: HomeScreenController
+}) {
   const { t } = useTranslation()
   const offer = useNotificationInvitation()
   const reminders = useClassReminderPrefs()
+  if (!hasReadyTimetable(home)) return null
   // An old automatic registration is being retired. The reminder card
   // never asked about those alerts, so its answer must not hide this offer.
   if (
@@ -27,7 +46,11 @@ export function HomeNotificationInvitation() {
     <View style={styles.container}>
       <Suggestion
         icon={{ ios: "bell", android: "notifications" }}
-        title={t("notifications.invitation.title")}
+        title={
+          offer === "previouslyRegistered"
+            ? t("notifications.invitation.previouslyRegistered")
+            : t("notifications.invitation.title")
+        }
         action={t("notifications.invitation.action")}
         dismissLabel={t("notifications.invitation.dismiss")}
         onDismiss={dismissNotificationInvitation}

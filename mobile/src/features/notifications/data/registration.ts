@@ -138,7 +138,9 @@ export function useNotificationSyncRuntime(): void {
   }, [permission, subscribed])
 
   useEffect(() => {
-    notificationSyncRuntime.updatePermission(permission)
+    notificationSyncRuntime.updatePermission(
+      permission === "blocked_or_dismissed" ? "not_determined" : permission,
+    )
     if (permission === "unknown") return
     const hasPendingCleanup =
       hasRegistrationToEnd() ||

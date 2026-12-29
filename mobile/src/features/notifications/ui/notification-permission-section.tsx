@@ -9,6 +9,7 @@ import {
 
 // The OS-permission recovery surface. Refused at the system level → only the
 // system settings can turn notifications back on, so say so and link there.
+// Android can also report a swipe as a block. Link Settings but allow retry.
 // Still undecided while the subscription is on → offer the prompt explicitly
 // (permissions are only ever requested on an explicit user action). Authorized
 // / unknown → nothing.

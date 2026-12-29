@@ -27,20 +27,18 @@ export function useNotificationChoice() {
         save(enabled)
         return
       }
-      if (permission !== "denied") {
-        pending.current = true
-        const result = await promptNotificationPermission().catch(
-          () => "unknown",
-        )
-        if (!pending.current) return
-        pending.current = false
-        if (result === "authorized") {
-          save(true)
-          return
-        }
-      }
       // Restore native switches that updated optimistically.
-      reset((value) => value + 1)
+      if (permission === "denied") {
+        reset((value) => value + 1)
+        return
+      }
+      pending.current = true
+      const result = await promptNotificationPermission().catch(() => "unknown")
+      if (pending.current) {
+        pending.current = false
+        if (result === "authorized") save(true)
+        else reset((value) => value + 1)
+      }
     }
 
   return { permission, revision, choose }
