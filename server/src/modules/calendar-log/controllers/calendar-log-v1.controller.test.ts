@@ -335,7 +335,6 @@ describe("CalendarLogV1Controller", () => {
         limit: 1,
       })
       const invalidCursor = encodeCursor({
-        version: 2,
         asOfText,
         createdAtText: row.createdAtText,
         id: row.log.id,

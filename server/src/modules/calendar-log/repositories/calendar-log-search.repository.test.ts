@@ -51,7 +51,6 @@ describe("CalendarLogRepository search", () => {
 
       const last = pageRows[pageRows.length - 1]
       cursor = {
-        version: 2,
         asOfText,
         createdAtText: last.createdAtText,
         id: last.log.id,
@@ -170,7 +169,6 @@ describe("CalendarLogRepository search", () => {
       )
       const { asOfText } = await snapshot()
       const cursor: CalendarLogCursor = {
-        version: 2,
         asOfText,
         createdAtText: "2026-08-01 10:00:02.123456",
         id: anchorId,
@@ -197,7 +195,7 @@ describe("CalendarLogRepository search", () => {
         repository.searchPage({
           tokens: [calendar.token],
           asOfText,
-          cursor: { ...cursor, version: 1, offset: 0 },
+          cursor: { ...cursor, offset: 0 },
           limit: 10,
         }),
       ).resolves.toEqual([
