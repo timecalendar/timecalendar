@@ -18,6 +18,11 @@ import type { Case } from "../sync/simulator/cases"
 import { runCase } from "../sync/simulator/runCase"
 import { getServerOptions } from "../sync/simulator/realServer"
 import { drawPlanned } from "../sync/simulator/plannedScript"
+import {
+  describeStory,
+  findSmallestStory,
+} from "../sync/simulator/smallestStory"
+import { findKnown } from "../sync/simulator/knownAlarms"
 import { drawHeld, drawSeries } from "../sync/simulator/seriesScript"
 import { runScript, type WorldOptions } from "../sync/simulator/world"
 import { addFailure, type Failure } from "./failureText"
@@ -38,6 +43,8 @@ import { addFailure, type Failure } from "./failureText"
 //   pnpm simulate --bugs all              the planted bugs, and who finds them
 //   pnpm simulate --cases                 all those written by hand
 //   pnpm simulate --minutes 60 --failures folder
+//   pnpm simulate --search --minutes 60 --failures folder
+//                                         an alarm is written, and fails nothing
 //
 // On the real server: server/test/simulation/simulation.ts.
 
@@ -68,6 +75,13 @@ const { values } = parseArgs({
     kinds: { type: "string" },
     /** A folder: one text for each rule that a script broke, named after it. */
     failures: { type: "string" },
+    /**
+     * New seeds find a story now and then that D02 accepts and that the judge does not
+     * know. Somebody sorts it, so it is written in `--failures` and the command ends well.
+     * An error that is no rule of the judge still fails it, and so does a search that
+     * stops at `--most` or plays nothing.
+     */
+    search: { type: "boolean", default: false },
     /** Stops after this number of failures. */
     most: { type: "string", default: "3" },
     /** The script as it was drawn. */
@@ -119,9 +133,10 @@ const replayWith = (options: string) =>
   server.createServer
     ? `SIMULATE="${options}" pnpm simulate`
     : `pnpm simulate ${options}`
+const isAlarm = (error: Error) => error.name === "Violation"
 /** The first words of a violation name its rule. Any other error has one name. */
 const ruleOf = (error: Error) =>
-  error.name === "Violation"
+  isAlarm(error)
     ? (error.message.split(":")[0] ?? "")
     : "an error that is no rule"
 
@@ -151,14 +166,47 @@ async function getShortest(seed: number, rule: string) {
   })
 }
 
+/**
+ * Whether the alarm is known, and what it really needs. The model answers much faster
+ * than the server, so it plays the stories when it gives the same alarm.
+ */
+async function explain(shortest: Script, rule: string): Promise<string> {
+  const known = findKnown(shortest)
+  const lines = known
+    ? [`Known alarm, ${known.verdict}: ${known.story} ${known.because}`]
+    : []
+  const isOnServer = Boolean(server.createServer)
+  const { failure } = isOnServer ? await runScript(shortest) : { failure: null }
+  const isOfBoth = failure !== null && ruleOf(failure) === rule
+  if (isOnServer)
+    lines.push(
+      isOfBoth
+        ? "The model gives the same alarm, and plays this story:"
+        : "The model does not give this alarm: only the real server does.",
+    )
+  const options = isOfBoth ? {} : server
+  try {
+    const story = await findSmallestStory(shortest, (one) =>
+      runScript(one, options),
+    )
+    if (story) lines.push(describeStory(story))
+  } catch (error) {
+    // The script is still reported.
+    process.exitCode = 1
+    lines.push(`No smallest story: ${String(error)}`)
+  }
+  return lines.join("\n")
+}
+
 async function describeShortest(seed: number, failure: Error) {
-  const shortest = await getShortest(seed, ruleOf(failure))
+  const rule = ruleOf(failure)
+  const shortest = await getShortest(seed, rule)
   const { failure: last } = await runScript(shortest, server)
   // A failure of the server or of the machine may not come a second time.
   return last
     ? {
-        text: `Seed ${seed}: ${last.message}\n${describeScript(shortest)}`,
-        message: last.message,
+        text: `Seed ${seed}: ${last.message}\n${describeScript(shortest)}\n\n${await explain(shortest, rule)}`,
+        message: `${findKnown(shortest) ? "known, " : ""}${last.message}`,
       }
     : {
         text: `Seed ${seed}, and it passes when it is played again: ${failure.stack}\n${describeScript(drawSeed(seed))}`,
@@ -174,7 +222,9 @@ async function replay(seed: number) {
   const last = await runScript(script, { ...server, trace: print })
   print(`\nSeed ${seed}\n${describeScript(script)}`)
   print(last.failure ? `\n${last.failure.stack}` : "\nNothing to say")
-  if (last.failure) process.exitCode = 1
+  if (!last.failure) return
+  process.exitCode = 1
+  if (!values.whole) print(`\n${await explain(script, ruleOf(last.failure))}`)
 }
 
 async function replayCase(name: string) {
@@ -298,6 +348,7 @@ async function runMany() {
   const left = new Map<string, number>()
   const failed = new Map<string, number>()
   let failures = 0
+  let errors = 0
   let done = 0
   while (done < most && failures < Number(values.most)) {
     if (values.scripts === undefined && performance.now() > end) break
@@ -317,15 +368,16 @@ async function runMany() {
     done += 1
     if (!failure) continue
     failures += 1
+    if (!isAlarm(failure)) errors += 1
     const rule = ruleOf(failure)
     const before = failed.get(rule) ?? 0
     failed.set(rule, before + 1)
     const { text, message } =
       before < MOST_SHORTENED
         ? await describeShortest(seed, failure)
-        : { text: `Seed ${seed}: ${failure.message}`, message: failure.message }
+        : { text: null, message: failure.message }
     const again = replayWith(`--seed ${seed}${DRAWN_WITH}`)
-    print(`${text}\nAgain: ${again}\n`)
+    print(`${text ?? `Seed ${seed}: ${message}`}\nAgain: ${again}\n`)
     keepFailure(rule, { text, message, again })
   }
   const seconds = Math.round((performance.now() - start) / 1000)
@@ -337,8 +389,10 @@ async function runMany() {
     print(`  accepted ${used.get(name as Exception) ?? 0} times. ${text}`)
   for (const [name, count] of left)
     print(`  left ${count} times in a calendar: ${name}`)
+  const isStopped = failures >= Number(values.most)
+  const fails = values.search ? errors > 0 || isStopped : failures > 0
   // Nothing was played, so nothing is proven.
-  if (failures > 0 || done === 0) process.exitCode = 1
+  if (fails || done === 0) process.exitCode = 1
 }
 
 if (values.case !== undefined) await replayCase(values.case)

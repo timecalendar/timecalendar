@@ -279,10 +279,12 @@ A new loss is sorted in this order:
    [edge-cases.md](../edge-cases.md). So is a text that its student deleted on the device that showed it. To know, play
    the script again without the other devices: the text must be gone in the same way.
 6. A new loss and a repaired fault keep their shortest story as a written case. An alarm about a loss of this list, or a
-   false alarm, gets a line in the list of known alarms, with its short script and the sentence that covers it. A sentence
-   covers an alarm only when a story with no other rare thing than those it names loses the same value in the same way, and
-   when nothing is lost without them. The judge gets a rule only when the same story came back three times, with a planted
-   bug that a wider rule would hide. New random scripts play every night, and each alarm is sorted in the same way.
+   false alarm, gets a line in the
+   [list of known alarms](../../../../client-core/test/sync/simulator/knownAlarms.ts), with its short script and the
+   sentence that covers it. A sentence covers an alarm only when a story with no other rare thing than those it names loses
+   the same value in the same way, and when nothing is lost without them. The judge gets a rule only when the same story
+   came back three times, with a planted bug that a wider rule would hide. New random scripts play every night, and each
+   alarm is sorted in the same way.
 
 ## Options considered
 

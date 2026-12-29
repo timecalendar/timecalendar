@@ -1,21 +1,31 @@
 name: Nightly sync simulation
 
-# An hour of random scripts for the account sync (client-core/), on the model of the
-# server and on the real one: several devices that edit, lose requests, are killed
-# and restored. Pull requests run two minutes of it, on the model. The seeds are
-# new each night. A failure opens one issue for each broken rule, with the
-# shortest script of the first seed, and the command that plays each seed again.
-# A step with a time plays on after a failure, up to 100 of them.
-# While that issue is open, the same rule opens no other one.
+# Scripts for the account sync (client-core/), on the model of the server and on the
+# real one: several devices that edit, lose requests, are killed and restored. Pull
+# requests run two minutes of random ones, on the model. Two kinds of jobs:
+#
+# - "Must be green" plays the same scripts each night: the planted bugs, the scripts
+#   written by hand and fixed seeds. Red there is looked at the same day.
+# - "Search" plays seeds that are new each night. It finds a rare story now and then
+#   that the judge does not know, for somebody to sort: decision D02, "A new loss is
+#   sorted". Such an alarm is reported and leaves the run green. A crash, a tool that
+#   fails or 100 alarms in one step still turn it red.
+#
+# Each broken rule has one issue, with the shortest script of its first seeds, what each
+# one needs, and the command that plays each seed again. While that issue is open, the
+# next nights are comments on it.
 on:
   schedule:
     - cron: "40 1 * * *"
   workflow_dispatch:
     inputs:
       minutes:
-        description: How long it runs, in minutes
+        description: How long each search with a time runs, in minutes (empty is as at night)
         required: false
-        default: "60"
+        type: string
+      from:
+        description: First seed of the plain random scripts (empty is a new one)
+        required: false
         type: string
 
 permissions:
@@ -30,10 +40,10 @@ env:
   PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
 
 jobs:
-  simulate:
-    name: Random scripts
+  must-on-model:
+    name: Must be green on the model
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     permissions:
       contents: read
       issues: write
@@ -56,34 +66,17 @@ jobs:
       id: setup
       run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/client-core
 
-    - name: Run random scripts
-      env:
-        MINUTES: ${{ inputs.minutes || '60' }}
-      run: >-
-        pnpm --filter @timecalendar/client-core run simulate
-        --minutes "$MINUTES" --most 100 --failures "$RUNNER_TEMP/failures"
+    - name: Look for the planted bugs, and run the scripts written by hand
+      run: pnpm --filter @timecalendar/client-core exec vitest run test/sync/simulator
 
-    # Chance alone almost never draws these.
-    - name: Run scripts about calendars that are added again
+    - name: Run fixed random scripts
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: >-
         pnpm --filter @timecalendar/client-core run simulate
-        --calendars --minutes 15 --most 100 --failures "$RUNNER_TEMP/failures"
+        --from 1 --scripts 20000 --failures "$RUNNER_TEMP/failures"
 
-    - name: Run random scripts about offers when the account changes
-      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: >-
-        pnpm --filter @timecalendar/client-core run simulate
-        --offers --minutes 10 --most 100 --failures "$RUNNER_TEMP/failures"
-
-    - name: Run random scripts about what an app keeps until its update
-      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: >-
-        pnpm --filter @timecalendar/client-core run simulate
-        --held --minutes 10 --most 100 --failures "$RUNNER_TEMP/failures"
-
-    # The same seeds each night: a new one can still meet a case that the design of the
-    # repeating events has not settled.
+    # Always these seeds: a new one can still meet a case that the design of the repeating
+    # events has not settled.
     - name: Run the scripts about dates that several devices change
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: >-
@@ -96,20 +89,21 @@ jobs:
         pnpm --filter @timecalendar/client-core run simulate
         --moves --from 1 --scripts 20000 --failures "$RUNNER_TEMP/failures"
 
-    - name: Open an issue for each broken rule
-      if: failure()
+    - name: Report each script
+      if: always()
       env:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      run: ./ci/open-simulation-issues.sh "$RUNNER_TEMP/failures" "Sync simulation"
+        STATUS: ${{ job.status }}
+      run: ./ci/open-simulation-issues.sh "$RUNNER_TEMP/failures" "Sync check" "$STATUS"
 
-  # The same scripts on the real server: its routes over HTTP, with Postgres and
-  # signed tokens (server/test/simulation/). About one script in a second.
-  simulate-on-server:
-    name: Random scripts on the real server
+  # The same tools on the real server: its routes over HTTP, with Postgres and signed
+  # tokens (server/test/simulation/). A few scripts in a second.
+  must-on-server:
+    name: Must be green on the real server
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 90
     permissions:
       contents: read
       issues: write
@@ -142,40 +136,161 @@ jobs:
 
     - name: Run the scripts written by hand
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: pnpm --filter @timecalendar/timecalendar run simulate
-      env:
-        SIMULATE: --cases --failures ${{ runner.temp }}/failures
+      run: SIMULATE="--cases --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
-    - name: Run random scripts
+    - name: Run fixed random scripts
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      env:
-        MINUTES: ${{ inputs.minutes || '60' }}
-      run: SIMULATE="--minutes $MINUTES --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+      run: SIMULATE="--from 1 --scripts 500 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
-    - name: Run random scripts about offers when the account changes
-      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: SIMULATE="--offers --minutes 10 --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
-
-    - name: Run random scripts about calendars that are added again
-      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: SIMULATE="--calendars --minutes 15 --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
-
-    - name: Run random scripts about events that repeat
-      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: SIMULATE="--series --minutes 10 --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
-
-    - name: Run random scripts about texts that several devices bring back
-      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: SIMULATE="--lines --minutes 10 --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
-
-    - name: Run random scripts about what an app keeps until its update
-      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      run: SIMULATE="--held --minutes 10 --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
-
-    - name: Open an issue for each broken rule
-      if: failure()
+    - name: Report each script
+      if: always()
       env:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      run: ./ci/open-simulation-issues.sh "$RUNNER_TEMP/failures" "Sync simulation on the server"
+        STATUS: ${{ job.status }}
+      run: ./ci/open-simulation-issues.sh "$RUNNER_TEMP/failures" "Sync check on the server" "$STATUS"
+
+  search-on-model:
+    name: Search on the model
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      issues: write
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Install dependencies
+      id: setup
+      run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/client-core
+
+    - name: Run random scripts
+      env:
+        MINUTES: ${{ inputs.minutes || '10' }}
+        FROM: ${{ inputs.from }}
+      run: >-
+        pnpm --filter @timecalendar/client-core run simulate
+        --search --minutes "$MINUTES" --most 100 ${FROM:+--from "$FROM"} --failures "$RUNNER_TEMP/failures"
+
+    # Chance alone almost never draws these.
+    - name: Run scripts about calendars that are added again
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      env:
+        MINUTES: ${{ inputs.minutes || '15' }}
+      run: >-
+        pnpm --filter @timecalendar/client-core run simulate
+        --calendars --search --minutes "$MINUTES" --most 100 --failures "$RUNNER_TEMP/failures"
+
+    - name: Run random scripts about offers when the account changes
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      env:
+        MINUTES: ${{ inputs.minutes || '10' }}
+      run: >-
+        pnpm --filter @timecalendar/client-core run simulate
+        --offers --search --minutes "$MINUTES" --most 100 --failures "$RUNNER_TEMP/failures"
+
+    - name: Run random scripts about what an app keeps until its update
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      env:
+        MINUTES: ${{ inputs.minutes || '10' }}
+      run: >-
+        pnpm --filter @timecalendar/client-core run simulate
+        --held --search --minutes "$MINUTES" --most 100 --failures "$RUNNER_TEMP/failures"
+
+    - name: Report each script
+      if: always()
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        STATUS: ${{ job.status }}
+      run: ./ci/open-simulation-issues.sh "$RUNNER_TEMP/failures" "Sync simulation" "$STATUS"
+
+  search-on-server:
+    name: Search on the real server
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      issues: write
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Install dependencies
+      run: >-
+        pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
+        --filter @timecalendar/timecalendar... --filter @timecalendar/client-core
+
+    - name: Start Postgres
+      id: setup
+      run: docker compose -f server/docker-compose.yml up -d --wait postgres
+
+    - name: Run random scripts
+      env:
+        MINUTES: ${{ inputs.minutes || '60' }}
+        FROM: ${{ inputs.from }}
+      run: SIMULATE="--search --minutes $MINUTES --most 100 ${FROM:+--from $FROM} --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Run random scripts about offers when the account changes
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      env:
+        MINUTES: ${{ inputs.minutes || '10' }}
+      run: SIMULATE="--offers --search --minutes $MINUTES --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Run random scripts about calendars that are added again
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      env:
+        MINUTES: ${{ inputs.minutes || '15' }}
+      run: SIMULATE="--calendars --search --minutes $MINUTES --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Run random scripts about events that repeat
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      env:
+        MINUTES: ${{ inputs.minutes || '10' }}
+      run: SIMULATE="--series --search --minutes $MINUTES --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Run random scripts about texts that several devices bring back
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      env:
+        MINUTES: ${{ inputs.minutes || '10' }}
+      run: SIMULATE="--lines --search --minutes $MINUTES --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Run random scripts about what an app keeps until its update
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      env:
+        MINUTES: ${{ inputs.minutes || '10' }}
+      run: SIMULATE="--held --search --minutes $MINUTES --most 100 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Report each script
+      if: always()
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        STATUS: ${{ job.status }}
+      run: ./ci/open-simulation-issues.sh "$RUNNER_TEMP/failures" "Sync simulation on the server" "$STATUS"

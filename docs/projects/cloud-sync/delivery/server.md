@@ -50,8 +50,9 @@ merge. Changes of tests only were read by the orchestrator.
 ## How it is proven
 
 - About 1,900 written stories run on the model and on the real server, together with planted bugs that the checks must find.
-- Each night, `nightly-sync-simulation.yml` plays new random scripts for an hour and opens an issue when one fails. A red night is
-  sorted with the rule of [D02](../decisions/D02-conflict-rules.md): only ordinary actions, repaired before accounts open; one rare thing,
+- Each night, `nightly-sync-simulation.yml` plays the planted bugs, the written stories and fixed seeds, which must be green, and
+  searches with new random scripts, for an hour on the real server. The search leaves the night green and reports each alarm in an
+  issue. An alarm is sorted with the rule of [D02](../decisions/D02-conflict-rules.md): only ordinary actions, repaired before accounts open; one rare thing,
   repaired unless a decision accepts it; two rare things, a number in D02.
 - The night of 27 December: green on the real server for the whole hour. On the model, three marks on a class stopped it, all three
   losses 2 and 3 that D02 accepts and the judge did not know yet (#1059). No text was lost.

@@ -237,6 +237,7 @@ pnpm simulate --moves              # about tasks that go to another event
 pnpm simulate --calendars          # about calendars that are added again, and restores
 pnpm simulate --lines              # about texts that several devices bring back
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
+pnpm simulate --search             # as at night: a broken rule is printed, and fails nothing
 ```
 
 - `cases.ts` holds the scripts written by hand about one account, `joiningCases.ts` those
@@ -279,12 +280,25 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
 - `seriesEditCases.ts`, `seriesPlanCases.ts`, `seriesCutCases.ts`, `seriesHiddenCases.ts` and
   `seriesAcceptedCases.ts` are the scripts of these changes. `seriesSeedCases.ts` and
   `seriesRareCases.ts` keep what the random scripts found in the judge.
-- `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
-  `--calendars`, 10 of `--offers` and 10 of `--held`. It also plays the first 4,000 seeds
-  of `--edits` and the first 20,000 of `--moves`, the same ones each night. On the real
-  server it plays `--series` and `--lines`, 10 minutes each. A mode with a time plays on
-  after a failure. An issue for each broken rule shows the script of the first seed, and
-  names the other seeds.
+- `smallestStory.ts` says what an alarm needs. It takes the rare things out of the short
+  script (a restore, a copied phone, a changed clock, a lost calendar, emptied tables, more
+  than 30 days) for as long as the same value is still lost, also when the judge then
+  accepts the loss. Each report ends with that story, its rare things and the reason that
+  the judge gives there. A few alarms name no value: then it looks for the same words of
+  the alarm, which can keep one rare thing too many.
+- `knownAlarms.ts` is the list of the alarms that are sorted and that no rule of the judge
+  covers, each with its short script and the sentence that covers it. A report says when an
+  alarm has the script of one of them. D02, "A new loss is sorted", says when an alarm goes
+  into this list, and when the judge gets a rule.
+- `nightly-sync-simulation.yml` has two kinds of jobs, each on the model and on the real
+  server. **Must be green** plays the same scripts each night: the planted bugs, the scripts
+  written by hand and the first seeds: 20,000 plain ones on the model, 4,000 of `--edits` and
+  20,000 of `--moves`, and 500 plain ones on the server. **Search** plays new seeds: on the
+  model 10 minutes of plain ones, 15 of `--calendars`, 10 of `--offers` and 10 of `--held`,
+  on the server an hour of plain ones, 15 minutes of `--calendars` and 10 of `--offers`,
+  `--series`, `--lines` and `--held`. A broken rule leaves a search green (`--search`). A
+  crash, or 100 alarms in one step, does not. Every seed is reported: each broken rule has
+  one issue, and the next nights are comments on it while it is open.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
   Run it from `server/`: see "The sync on the real server" in `server/README.md`.

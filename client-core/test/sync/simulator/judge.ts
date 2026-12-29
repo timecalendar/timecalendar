@@ -78,12 +78,30 @@ export type Exception = keyof typeof EXCEPTIONS
 const getRead = ({ heard, over }: Write): Heard | null =>
   over ? getRead(over) : heard
 
+/** The change of a student that an alarm or an exception speaks of. */
+export type Loss = {
+  readonly lost: Typed
+  /** The one that stays in its place, when there is one. */
+  readonly kept: Typed | null
+  /** Null for an alarm. */
+  readonly reason: Exception | null
+}
+export type Typed = {
+  /** What the script did then. Null before its first action. */
+  readonly step: object | null
+  readonly what: string
+  readonly value: string
+}
+
 export class Violation extends Error {
   readonly rule: string
-  constructor(rule: string, message: string) {
+  /** What is lost, when the judge names it. */
+  readonly loss: Loss | null
+  constructor(rule: string, message: string, lost?: Typed, kept?: Typed) {
     super(`${rule}: ${message}`)
     this.name = "Violation"
     this.rule = rule
+    this.loss = lost ? { lost, kept: kept ?? null, reason: null } : null
   }
 }
 
@@ -91,6 +109,8 @@ export type Dump = ReadonlyMap<string, LocalRecord>
 
 /** One value written by a student in one field. */
 type Write = {
+  /** The action of the script that wrote it. */
+  step: object | null
   what: string
   /** Its item: a calendar deleted and added again is another one. */
   key: string
@@ -203,6 +223,11 @@ type Carrier = {
   readonly isGone: boolean
   /** The account took this text, and the same request deleted the item after it. */
   readonly isBeforeDeath: boolean
+}
+type Explained = {
+  readonly reason: Exception
+  readonly lost: Write
+  readonly kept: Write
 }
 type Arrival = { readonly write: Write; readonly carrier: Carrier }
 /** A text that a line offers. */
@@ -664,6 +689,10 @@ function findOriginalTask(
 export class Judge {
   /** How often each exception saved a script. */
   readonly used = new Map<Exception, number>()
+  /** The same, with what was lost, where the judge knows it. */
+  readonly losses: Loss[] = []
+  /** The action that is played now. */
+  step: object | null = null
   readonly #now: () => number
   readonly #addressOf: (token: string) => string
   readonly #writes = new Map<string, Write[]>()
@@ -1043,6 +1072,7 @@ export class Judge {
             this.#findTakenAway(what, previous))
           : null
         const write: Write = {
+          step: this.step,
           what,
           key,
           at: this.#now(),
@@ -3055,6 +3085,7 @@ export class Judge {
         throw new Violation(
           "SIGN OUT",
           `device ${device} knows of the restore, and says nothing of ${missing.what}, which only it holds`,
+          missing,
         )
     }
     // The student asked for this text back: its item is what the list names. What
@@ -3166,6 +3197,7 @@ export class Judge {
       throw new Violation(
         "SIGN OUT",
         `device ${device} says nothing of ${silent.what}, which waits`,
+        silent,
       )
     this.#excuse(waiting, reason)
     for (const deletion of deletions) {
@@ -3619,7 +3651,8 @@ export class Judge {
 
   // --- The end ---------------------------------------------------------------
 
-  #use(reason: Exception): void {
+  #use(reason: Exception, lost?: Write, kept?: Write): void {
+    if (lost) this.losses.push({ lost, kept: kept ?? null, reason })
     this.used.set(reason, (this.used.get(reason) ?? 0) + 1)
   }
 
@@ -4080,8 +4113,8 @@ export class Judge {
             write.account === account && !write.isFill && !isOfDeleted(write),
         )
         // D05: the student adds a calendar again, no device does it alone.
-        if (last?.excuse && !isLink(last)) this.#use(last.excuse)
-        else if (last && isOfCopy(last)) this.#use("duplicate")
+        if (last?.excuse && !isLink(last)) this.#use(last.excuse, last)
+        else if (last && isOfCopy(last)) this.#use("duplicate", last)
         return
       }
       const why = this.#whyFirstLink(account, what, final, writes)
@@ -4119,7 +4152,8 @@ export class Judge {
       .map((source) => this.#explain(account, what, writes, source, counts))
     const explained = found.find((one) => !(one instanceof Violation))
     if (!explained) throw found[0] as Violation
-    for (const reason of explained as Exception[]) this.#use(reason)
+    for (const { reason, lost, kept } of explained as Explained[])
+      this.#use(reason, lost, kept)
   }
 
   /**
@@ -4171,9 +4205,9 @@ export class Judge {
     writes: readonly Write[],
     source: Write,
     counts: (write: Write) => boolean,
-  ): Exception[] | Violation {
+  ): Explained[] | Violation {
     const final = source.value
-    const used: Exception[] = []
+    const used: Explained[] = []
     // After a restore only the clocks are left to say which one came first.
     const isByClock = source.isUncertain && this.#restored.has(account)
     // A restore took the deletion of one of the two items, and what was typed in
@@ -4218,8 +4252,12 @@ export class Judge {
       return new Violation(
         "REPLACED",
         `${what} ends as ${final}, although device ${replacing.device} had replaced it with ${replacing.value}`,
+        replacing,
+        source,
       )
     for (const later of writes) {
+      const accept = (reason: Exception) =>
+        used.push({ reason, lost: later, kept: source })
       if (later.at <= source.at || later.value === final) continue
       if (later.account !== account || later.isOfGoneEvent) continue
       if (later.isToGoneEvent) continue
@@ -4227,41 +4265,42 @@ export class Judge {
       if (later.isFill) {
         const why = this.#whyOvertaken(source, later, cameBack)
         if (why instanceof Violation) return why
-        used.push(...why)
+        why.forEach(accept)
         continue
       }
       if (this.#side(account).dead.has(this.#itemOf(later.key))) {
         if (!this.#merged.has(later.key) || isLink(later)) continue
         const why = this.#whyTakenAlong(account, later.key)
-        if (why !== null && why !== "seen") used.push(why)
+        if (why !== null && why !== "seen") accept(why)
         if (why !== null || this.#isRemoved(account, later.key)) continue
       }
-      if (this.#isOldValue(account, later, final)) used.push("restoredCalendar")
-      else if (later.excuse) used.push(later.excuse)
-      else if (isLink(later) && later.isIgnored) used.push("secondLink")
+      if (this.#isOldValue(account, later, final)) accept("restoredCalendar")
+      else if (later.excuse) accept(later.excuse)
+      else if (isLink(later) && later.isIgnored) accept("secondLink")
       // The item came back with its values.
       else if (
         (isSameItem(later) && cameBack(source, later)) ||
         cameBack(later, later)
       )
-        used.push("restoredItem")
-      else if (isOfRemovedCopy(later)) used.push("duplicate")
-      else if (isForgotten(later)) used.push("forgotten")
-      else if (later.isUncertain || source.isUncertain) used.push("clock")
-      else if (this.#isByDelay(source, later)) used.push("delay")
+        accept("restoredItem")
+      else if (isOfRemovedCopy(later)) accept("duplicate")
+      else if (isForgotten(later)) accept("forgotten")
+      else if (later.isUncertain || source.isUncertain) accept("clock")
+      else if (this.#isByDelay(source, later)) accept("delay")
       else if (this.#whyOnlyInCreation(source, later))
-        used.push(this.#whyOnlyInCreation(source, later) as Exception)
+        accept(this.#whyOnlyInCreation(source, later) as Exception)
       else if (this.#whyTimedLater(source, later))
-        used.push(this.#whyTimedLater(source, later) as Exception)
-      else if (isWrongOrder(later)) used.push("wrongOrder")
+        accept(this.#whyTimedLater(source, later) as Exception)
+      else if (isWrongOrder(later)) accept("wrongOrder")
       // The first device to sync decides (D02, 3).
-      else if (this.#isPassed(later, final)) used.push("restore")
-      else if (later.hadLost && later.beatenBy === final)
-        used.push(later.hadLost)
+      else if (this.#isPassed(later, final)) accept("restore")
+      else if (later.hadLost && later.beatenBy === final) accept(later.hadLost)
       else
         return new Violation(
           "LAST",
           `${what} ends as ${final}, and device ${later.device} typed ${later.value} later. ${this.#tell(writes)}`,
+          later,
+          source,
         )
     }
     return used
@@ -4378,6 +4417,8 @@ export class Judge {
       : new Violation(
           "BROUGHT",
           `${what} ends as ${source.value}, which the account had before device ${brought.device} joined with ${value}`,
+          brought,
+          source,
         )
   }
 
@@ -5278,19 +5319,19 @@ export class Judge {
       if (givenBack.includes(value)) continue
       if (this.#isTypedOverWhenBack(account, item, field, value)) continue
       if (last.excuse) {
-        this.#use(last.excuse)
+        this.#use(last.excuse, last)
         continue
       }
       const beaten = this.#whyBeaten(account, last) ?? last.hadLost
       if (beaten) {
-        this.#use(beaten)
+        this.#use(beaten, last)
         continue
       }
       if (last !== latest && this.#isLeftToCopies(last, since)) continue
       // Typed a second time, and a restore took that one: the account has the
       // first, which the deletion saw.
       if (last.isTakenAway && this.#isTypedAgain(last)) {
-        this.#use("restore")
+        this.#use("restore", last)
         continue
       }
       if (last.isSent && this.#now() - first > 30 * DAY) {
@@ -5298,7 +5339,7 @@ export class Judge {
         const isShown = devices.some(({ offers }) =>
           toText(offers).includes(value),
         )
-        if (!isShown) this.#use("lateDevice")
+        if (!isShown) this.#use("lateDevice", last)
         continue
       }
       // The last text typed there, that no other device knows, stays in its offer.
@@ -5408,13 +5449,14 @@ export class Judge {
         : nobody
       const whyLeft = silent && isOfCreator ? this.#whyHoldersLeft(last) : null
       if (whyLeft) {
-        this.#use(whyLeft)
+        this.#use(whyLeft, last)
         continue
       }
       if (silent)
         throw new Violation(
           "TEXT",
           `${value}, typed in ${item} on device ${last.device}, was thrown away by a deletion, and device ${silent.id} says nothing`,
+          last,
         )
     }
   }
