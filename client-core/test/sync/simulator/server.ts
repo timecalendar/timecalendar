@@ -543,11 +543,12 @@ class Exchange {
     const known = this.#calendars.byToken.get(link ?? "")
     if (isCreatedCalendar && !known)
       return refuse([{ field: null, reason: "calendar_not_found" }, ...refused])
-    if (!present && this.#isFull)
-      return refuse([{ field: null, reason: "account_full" }, ...refused])
     const isNothingLeft = refused.length > 0 && Object.keys(valid).length === 0
-    if (isNothingLeft || (!present && required.some(isRefused)))
-      return refuse(refused)
+    const isBlocked = isNothingLeft || (!present && required.some(isRefused))
+    const refuseAsFull = () =>
+      refuse([{ field: null, reason: "account_full" }, ...refused])
+    if (isBlocked)
+      return !present && this.#isFull ? refuseAsFull() : refuse(refused)
 
     const added = present && this.#addAgain(change, present, valid, refused)
     if (added) return added
@@ -566,6 +567,9 @@ class Exchange {
           version: this.#remove(change, kind, record),
         },
       }
+
+    // Only what adds a living item: a marker still has its place in a full account.
+    if (!present && this.#isFull) return refuseAsFull()
 
     // The deletion of the event had not seen this task: all of it is offered back.
     const winning = this.#win(change, target, valid)

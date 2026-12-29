@@ -56,7 +56,8 @@ const lists =
   }
 const [HERE, THERE] = [0, 1]
 const [TIME, NOTE] = [2, 3]
-/** The title of the second event of a script, as `add` writes it. */
+/** The title of the first event of a script, as `add` writes it, and of the second one. */
+const here = "personalEvent title 1"
 const there = "personalEvent title 4"
 const move = (d: number, n: number, to: number): Action => ({
   a: "changeOwner",
@@ -324,6 +325,22 @@ export const GONE_WITH_EVENT: readonly Case[] = [
       three,
     ),
     { check: lists(1, "asked", there, "old") },
+  ),
+  // The task never was in the account: it receives a marker, which has its place there.
+  define(
+    "gone with its event: a task added to an event that is deleted elsewhere, in a full account",
+    script(tasks, 0, [
+      add(0),
+      sync(0),
+      sync(1),
+      remove(0),
+      sync(0),
+      { a: "fillAccounts", isFull: true },
+      add(1, 1),
+      typeTask(1, "asked"),
+      sync(1),
+    ]),
+    { check: lists(1, here, "asked") },
   ),
   // The deletion comes with the answer, and says nothing of the text that lost.
   define(

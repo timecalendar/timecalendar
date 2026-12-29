@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**132 cases:** 13 impossible, 77 covered, 39 accepted, 1 later, 2 out.
+**133 cases:** 13 impossible, 77 covered, 40 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -188,3 +188,4 @@ design. Tickets refer to these numbers.
 | 127 | After a restore, a repeating event gets a new title and its first date another one. A second device has received them, but still shows the old title, which it is giving back. "Jamais" is chosen there on the second date | Accepted | The new title is on no date, and it is not offered back. The kept date has the old title, and the first date its own | D02 |
 | 129 | A date of a repeating event is deleted alone, then the whole event. The server is restored to a backup older than the account. The student signs in again, which makes a new account, and restores the event from its line | Accepted | The date that was deleted alone shows again. A hidden date goes to an account only with its event, and nothing had its event at the sign-in. No text is lost, and the student deletes that date again | D02 |
 | 132 | Two devices delete an event before they have read the last change of its colour or of its exam mark. The server is restored to a backup from before that change, and one of these deletions arrives first | Accepted | The event is still offered back, but with the colour and the exam mark of the backup. The devices that had a later title, time, place or description still offer it. No text is lost | D02 |
+| 133 | Two devices cut a repeating event on the same day. One of them had copied a deleted date into its part before it heard that the deletion was taken back | Accepted | The date is missing again. No text is lost, and the student adds that date again by hand | D02 |
