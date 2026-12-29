@@ -54,8 +54,10 @@ erasure of unused accounts of T17 have no product journey: their proof is in the
 ## Definition of done
 
 - The five demonstrations work: 4 on a local environment, the others on preprod.
-- The simulator passes against the real server, with every planted bug found. The 14 nights in a row are asked before
-  volunteers are invited, not before the epic is closed ([roadmap](../../roadmap.md#after-delivery)).
+- The simulator passes against the real server: every planted bug is found, every script written by hand is green, and no
+  alarm of a complete run is a new loss that needs one rare thing or none ([D02](../../decisions/D02-conflict-rules.md)).
+  The release run is asked before volunteers are invited, not before the epic is closed
+  ([roadmap](../../roadmap.md#after-delivery)).
 - The rehearsals listed in [design.md](../../design.md) each have a dated note.
 - Sync, sign-in and new accounts are switched off in production.
 

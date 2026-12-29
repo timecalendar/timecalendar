@@ -162,7 +162,9 @@ all. A task deleted for itself is offered alone.
    more than the time between this creation and a later change on another device, the name, the colour or the visibility
    of the creation replaces the later one.
 3. After a restore of the server, two devices hold different values of one field. A device that holds the value of the
-   backup, or one from before it, sends nothing. Among the others, a change that still waits on a device wins over a
+   backup, or one from before it, sends nothing, with one exception. After a restore, it can prepare this value to give it
+   back, because another device has already changed the field again. When the server is restored once more before the value
+   could leave, the device still sends it, as a value given back. Among the others, a change that still waits on a device wins over a
    value that another device gives back, even one typed later, unless the backup held, with its time, a value typed
    after that change. A value that a device had given back before that backup, or had brought when it joined, has no
    time of its own: only that of the value that it replaced, if any. Between two values given back, the first one to
@@ -276,8 +278,11 @@ A new loss is sorted in this order:
 5. What loses no text, such as a short notice or one line too many, is an accepted case in
    [edge-cases.md](../edge-cases.md). So is a text that its student deleted on the device that showed it. To know, play
    the script again without the other devices: the text must be gone in the same way.
-6. The shortest story stays as a written case with its accepted result. The nightly random run stays, and each new alarm is
-   sorted in the same way.
+6. A new loss and a repaired fault keep their shortest story as a written case. An alarm about a loss of this list, or a
+   false alarm, gets a line in the list of known alarms, with its short script and the sentence that covers it. A sentence
+   covers an alarm only when a story with no other rare thing than those it names loses the same value in the same way, and
+   when nothing is lost without them. The judge gets a rule only when the same story came back three times, with a planted
+   bug that a wider rule would hide. New random scripts play every night, and each alarm is sorted in the same way.
 
 ## Options considered
 
@@ -292,6 +297,7 @@ A new loss is sorted in this order:
 | Merge the texts (CRDT) | Two half sentences mixed into one note. Made for several people typing together |
 | The whole item instead of the field | A colour chosen on the phone would erase a note written on the laptop |
 | A change brings a deleted item back | An event the student removed reappears on every device, and has to be removed again |
+| After a second restore, drop a waiting repair that has the value of the backup | It saves the later value in one order, and loses the value typed last in the mirror story. Both need two restores |
 
 ## Tradeoffs and consequences
 
@@ -449,3 +455,6 @@ A new loss is sorted in this order:
 - D02, amendment (the deletion of an event names its tasks, loss 8 repaired): approved by advisor (Claude Opus 5.6 xhigh,
   task 93f77451-b3dc-4964-acdb-7c01836b1caf, round 1), 2026-12-26, verdict `revise`, option C chosen; mandate: "auto
   until the end"
+- D02, amendment (a value of the backup given back after a second restore in loss 3, and point 6 of the sorting): approved by
+  advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-stop-sorting-r1, round 1), 2026-12-29, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `dd9bec5ba`, run 52440245001 at `58e8ec535`
