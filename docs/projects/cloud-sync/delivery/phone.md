@@ -4,7 +4,7 @@ Run `cloud-sync-phone-1`, generation 1. Backend: T3 Code delegated tasks, at mos
 [README](../README.md#delivery), the order and the reviews are in the [roadmap](../roadmap.md).
 
 This thread writes code only (owner, 2026-12-24). Production, the login server, secrets, store builds and T39 belong to the thread
-"Sign-in setup". Accounts stay off everywhere until T39.
+"Sign-in setup". Accounts are on in preprod since 2026-12-26, and off in production.
 
 The proofs of each ticket were read by the orchestrator before the merge. R3 and R4 were made by another model than the author.
 
@@ -29,6 +29,15 @@ Made beside the tickets: green phone checks asked before a production release (#
 changes (#884), the types and required fields of each sync format held by a test (#889), the simulator of the engine played on the phone's
 own storage (#950, #953), a build cache of its own for each checkout (#978), and the link of a calendar given whenever the phone holds one
 (#983). Without the build cache of its own, a build could hold the pages of another checkout of the same computer.
+
+After the tickets, the last checks found these faults. Each one was repaired in a pull request of its own:
+
+| What a student could meet | Pull request |
+| --- | --- |
+| Texts removed with "Remove from this phone" stayed readable in the files of the app | #1094 |
+| An iPhone kept a copy of the server's answers about one student | #1100, on the server |
+| The largest text size cut the end of a row, the advice about sensitive data included | #1101 |
+| On an iPhone, a page came back under its header after a moment out of the app | #1105 |
 
 ## Reviews
 
@@ -66,10 +75,37 @@ decision lives.
 - **The nightly journeys, Android and iPhone**, on a `main` with #724, #825 and #855: green (run 51771918265).
 - **Two phones and one account, every night.** Three runs in a row passed on Android before R8. Runs by hand passed after each repair.
 
+## Last check of E01
+
+Played on `ddeb536c1`, on 2026-12-28 and 29: Android emulator in CI, iPhone 17 simulator with iOS 27, and the website.
+
+- The four demonstrations and the six journeys pass on the two phones, and on the website where they apply. The returns after 5, 15 and
+  60 minutes, online and offline, were real waits on the phones.
+- Demonstrations 3 and 4 ran on preprod. The iPhone used a development build for them, not the preview build.
+- The phone journeys of the night: green on 2026-12-27 and 2026-12-28, then once in full on `main`, run 52352172856.
+- The update from the Flutter app: no edit lost, in CI with named calendars, then on an Android emulator with an unnamed one (#1103).
+- The first tap in a form that has just opened: 50 of 50 on the iPhone. Two opens of one class from the widget: right on both phones.
+- One fault, repaired in #1105: 56 returns without a wrong one, and the keyboard, the rotation and the largest text played again.
+
+## Last check of E03, the part of the phones
+
+Played with 5 calendars, 201 events, 500 tasks, 60 subjects and 100 marks. The last three journeys ran on `58e8ec535`.
+
+| Demonstration | Where | Result |
+| --- | --- | --- |
+| 1. Two phones show the same | Local and preprod | Pass. From iPhone to Android, 866 records have the same ids and the same values |
+| 2. Both offline, then back | Local with both phones offline. On preprod only Android was offline | Pass. Both deletions win, one event keeps the two changes, each text is offered where D02 says, and a restored one lives once |
+| 3. A classmate's phone, closed at the question | Preprod | Pass |
+| 4. Sync paused from the server | Local | Pass |
+| 5. The account deleted on one phone | Local and preprod | Pass. No row of the account stays but the one that says it is closed, and a second student with the same titles keeps every row |
+
 ## Not proven
 
-- A real iPhone, a tablet, the real pages of Apple and Google, real notifications and alarms.
-- On an iPhone: taps faster than 0.4 second, a long press on the back button, the widget, and joining with repeating events (#970).
+- By this thread: a real iPhone and a tablet. The owner signed in with Google and Apple on a real iPhone ([setup.md](setup.md)).
+- VoiceOver on a real iPhone, real notifications and alarms, and a paired watch that empties when an account leaves.
+- On an iPhone: the update from the Flutter app, the update of this check while signed in, and two taps less than one second apart.
+- Both phones offline with Android back first. Only the iPhone first was played.
+- How long an open iPhone says nothing after the account was deleted on the public page. Nothing in 45 seconds, said at the next start.
 - An app stopped in the middle of a database update or of the restore of a copy.
 - An update that comes from the store.
 - Fast swipes in a calendar of 900 classes.
@@ -88,12 +124,17 @@ decision lives.
 - An e-mail address of about 60 letters is cut on the account page at the largest text.
 - Home lists an event that passes midnight on both days, with its first hour. This is older than accounts.
 - "Colour" on the account page and "Color" on the subject sheet, straight and curly apostrophes: mixed in the whole app.
+- After "Remove from this phone", the picture of the app switcher stays when the app is stopped without leaving it first. The file of the
+  widget empties about 8 seconds later.
+- The server reads the calendar of one school at most every 30 minutes. A change can take that long to show.
 
 ## Still open
 
-- The first planned night with two phones, 2026-12-26.
-- The integrated QA of [E01](../epics/E01-reliable-calendar/README.md) and [E03](../epics/E03-phones-share-an-account/README.md). E01 waits
-  for the phone journeys of the night: passed twice in full, and once more in full on `main` after the last repair. E03 waits for T39.
+- E03: one complete green run of the random scripts, sorted by the thread "Engine", and T39.
+- Before the public version 4: `30593e87a` (#1094) and `a108009e4` (#1105) in the store build, and `4e3758738` (#1100) on the production
+  server ("Sign-in setup").
+- The app crashed twice in about 320 starts on an iPhone simulator, inside Apple's framework for the watch. The thread "Apple Watch" has it,
+  and it is settled before the store build.
 - Before the public version: publish, go back, and see the phone land on the version of the store ("Sign-in setup").
 
 Task keys: `cloud-sync-phone-1-<ticket>-<role>-<n>`.

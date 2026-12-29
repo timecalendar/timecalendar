@@ -24,8 +24,8 @@ launch itself are in [Before version 4](../v4-launch/README.md).
 - Technical design: `approved`, with D01 to D12
 - Roadmap: `approved`, 4 epics and 44 tickets
 - Readiness: `implementable`. The setup is not finished, and only T39 waits for it, by choice
-- Delivery: in progress. T05 is merged, the website with #729 and the phone with #730. The website is built and tested (E02 and
-  E04). The receipts below have the state of the other tickets
+- Delivery: in progress. T05 is merged, the website with #729 and the phone with #730. E01, E02 and
+  E04 are done. The receipts below have the state of the other tickets
 - Setup in the consoles and the platform repository: in progress in a thread of its own, which also delivers T39. Only T39 waits
   for all of it
 
