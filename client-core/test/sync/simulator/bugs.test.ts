@@ -22,6 +22,7 @@ import { NEVER_SET_SPOTS } from "./neverSetCases"
 import { SERIES_SPOTS } from "./seriesCases"
 import { SERIES_FAMILY_SPOTS } from "./seriesFamilyCases"
 import { SERIES_REPAIR_SPOTS } from "./seriesRepairCases"
+import { SERIES_SEED_SPOTS } from "./seriesSeedCases"
 
 describe("the bugs planted in the engine and in the model", () => {
   it("are the 54 of the research, and those of newer rules", () => {
@@ -61,6 +62,7 @@ describe("the bugs planted in the engine and in the model", () => {
     ...SERIES_SPOTS,
     ...SERIES_FAMILY_SPOTS,
     ...SERIES_REPAIR_SPOTS,
+    ...SERIES_SEED_SPOTS,
   ]
   it.each(spots)("$one.name: finds $bug", async (spot) => {
     const planted = [...RESEARCH_BUGS, ...NEW_BUGS].find(

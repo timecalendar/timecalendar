@@ -40,6 +40,22 @@ const tablet = 2
 const syncAll = [sync(laptop), sync(phone), sync(laptop)]
 const judo = save(laptop, first, 0, { title: "Judo" })
 
+const writtenByTheSeries: readonly Action[] = [
+  save(laptop, third, "this", { title: "Match" }),
+  sync(laptop),
+  sync(phone),
+  backUpServer,
+  save(phone, third, "this", { place: "Stadium" }),
+  sync(phone),
+  restoreServer,
+  sync(laptop),
+  save(laptop, first, "all", { place: "Gym" }),
+  sync(laptop),
+  sync(phone),
+  remove(phone, third, "this"),
+  save(laptop, first, "all", { place: "Pool" }),
+  ...syncAll,
+]
 const RESTORED: readonly Case[] = [
   devices(
     "the server comes back from a backup, and a changed date is given back before all change",
@@ -228,22 +244,7 @@ const RESTORED: readonly Case[] = [
   // Seed 1840045615: the student deletes a date that already shows the place of the series.
   devices(
     "the server comes back from a backup, the series writes in a changed date before its own place is given back, and it is deleted",
-    [
-      save(laptop, third, "this", { title: "Match" }),
-      sync(laptop),
-      sync(phone),
-      backUpServer,
-      save(phone, third, "this", { place: "Stadium" }),
-      sync(phone),
-      restoreServer,
-      sync(laptop),
-      save(laptop, first, "all", { place: "Gym" }),
-      sync(laptop),
-      sync(phone),
-      remove(phone, third, "this"),
-      save(laptop, first, "all", { place: "Pool" }),
-      ...syncAll,
-    ],
+    writtenByTheSeries,
     all(
       shows(
         "10-08 18:00 Club, Pool",
@@ -929,6 +930,19 @@ const LOST_RULE: readonly Case[] = [
   ),
 ]
 
+/** The place of the series may stay there only when the phone did give its own back. */
+export const SERIES_SEED_SPOTS = [
+  {
+    bug: "noRepair",
+    one: devices(
+      "the server comes back from a backup, and the series writes in a changed date, for the judge alone",
+      writtenByTheSeries,
+      () => undefined,
+      { accepts: ["restore"] },
+    ),
+  },
+]
+
 export const SERIES_SEED_CASES: readonly Case[] = [
   ...REFUSED,
   ...RESTORED,
@@ -939,4 +953,5 @@ export const SERIES_SEED_CASES: readonly Case[] = [
   ...COPIED,
   ...BACK_ON_SERIES,
   ...LOST_RULE,
+  ...SERIES_SEED_SPOTS.map(({ one }) => one),
 ]

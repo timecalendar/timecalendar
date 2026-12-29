@@ -221,8 +221,6 @@ type Carrier = {
   readonly isRefused: boolean
   /** The deletion of its item had taken it along: a copy of the device sends it later. */
   readonly isGone: boolean
-  /** The account took this text, and the same request deleted the item after it. */
-  readonly isBeforeDeath: boolean
 }
 type Explained = {
   readonly reason: Exception
@@ -2305,10 +2303,6 @@ export class Judge {
     }
     const { live } = this.#side(account)
     const isIn = (one: Write) => this.#holds(dump, one)
-    const { deaths } = this.#side(account)
-    const isLastText = ({ key, what, value }: Write) =>
-      deaths.get(key)?.at === this.#now() &&
-      encode(this.#textsBeforeDeath(key, settled)[fieldOf({ what })]) === value
     for (const [index, answered] of settled.entries()) {
       const { change, result } = answered
       const { id, kind, record, link, at } = change
@@ -2356,7 +2350,6 @@ export class Judge {
             isWritten: isApplied && (isIn(write) || next.some(isIn)),
             isRefused: result?.status === "refused",
             isGone: result?.status === "gone",
-            isBeforeDeath: isApplied && isLastText(write),
           },
         ]
         if (result?.status === "gone" && write.device === device)
@@ -4402,17 +4395,7 @@ export class Judge {
     if (cameBack(source, brought) || cameBack(brought, brought)) return []
     // Two copies of one calendar came together: the one that stays keeps its values (D05).
     if (source.broughtAt === broughtAt) return []
-    // The restore took the value that this device brings, which had taken the place of the
-    // one that is back (D02, 3 and 5).
-    const isBackUnder =
-      brought.previous === source.value &&
-      this.#isGivenBack(
-        source,
-        brought,
-        ({ at, before }) => brought.at <= at && this.#holds(before, brought),
-      )
-    const why =
-      this.#whyFillStays(source, brought) ?? (isBackUnder ? "restore" : null)
+    const why = this.#whyFillStays(source, brought)
     return why
       ? [why]
       : new Violation(
@@ -4423,36 +4406,23 @@ export class Judge {
         )
   }
 
-  /** A restore took one of the two, and this one came back since the other was brought. */
-  #isGivenBack(
-    source: Write,
-    { broughtAt, account, key }: Write,
-    isTakenBy: (restore: Restored) => boolean,
-  ): boolean {
-    if (broughtAt === null || account === null) return false
-    return (
-      source.account === account &&
-      this.#itemOf(source.key) === this.#itemOf(key) &&
-      source.enteredAt.some((at) => at >= broughtAt) &&
-      this.#side(account).restores.some(
-        (restore) =>
-          restore.at <= broughtAt &&
-          isTakenBy(restore) &&
-          !this.#holds(restore.backUp.live, source),
-      )
-    )
-  }
-
   /** Why the value that a device brought did not fill the field (D02, 3 and 5). */
-  #whyFillStays(source: Write, brought: Write) {
-    const { broughtAt, account, key } = brought
+  #whyFillStays(source: Write, { broughtAt, account, key }: Write) {
     if (broughtAt === null || account === null) return null
     // The same value in another account explains nothing here.
     if (source.account !== account) return null
     if (source.acceptedAt.some((at) => at >= broughtAt)) return "overtaken"
     // A restore had taken it, and its device gave it back after that (D02, 3).
-    const isTakenBy = ({ before }: Restored) => this.#holds(before, source)
-    if (this.#isGivenBack(source, brought, isTakenBy)) return "restore"
+    const isTaken =
+      this.#itemOf(source.key) === this.#itemOf(key) &&
+      source.enteredAt.some((at) => at >= broughtAt) &&
+      this.#side(account).restores.some(
+        ({ at, backUp, before }) =>
+          at <= broughtAt &&
+          this.#holds(before, source) &&
+          !this.#holds(backUp.live, source),
+      )
+    if (isTaken) return "restore"
     // The device had compared with an older backup, which did not have this value.
     // A newer one has it, and "the value of the newer backup stays" (D02, 3). It
     // was made before that restore: one made later has what the account had since.
@@ -4654,9 +4624,7 @@ export class Judge {
     // takes their time over.
     const written = write.carriers.filter(
       (one) =>
-        isIn(spans, one.at) &&
-        (one.isWritten || one.isBeforeDeath) &&
-        this.#isNew(write, one, spans),
+        isIn(spans, one.at) && one.isWritten && this.#isNew(write, one, spans),
     )
     for (const carrier of written) {
       const { time, from } = this.#timeOf(write, carrier)

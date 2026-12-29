@@ -810,6 +810,66 @@ export const KNOWN_ALARMS: readonly KnownAlarm[] = [
     },
   },
   {
+    seed: "--seed 1810263515",
+    rule: "BROUGHT",
+    verdict: "accepted",
+    story:
+      "A class has an exam mark on a phone, and the student takes it off on a copy of that phone. The server is restored to before the account existed, so the copy joins again with no mark. It is restored again, and the first phone gives its mark back. The mark shows again.",
+    because:
+      'D02, 3: "Between two values given back, the first one to sync decides, even when its value is not the last one typed". No text is lost. The judge knows it with one restore, and not when the copy joins again between two.',
+    script: {
+      devices: 3,
+      signedIn: true,
+      oldApp: false,
+      accounts: 2,
+      kinds: [4],
+      shared: 1,
+      page: 1000,
+      isCut: false,
+      actions: [
+        { a: "signOut", d: 1, mode: "ended" },
+        { a: "signIn", d: 1, account: 1, choice: "add", fates: [] },
+        { a: "backUpServer" },
+        { a: "clone", d: 1 },
+        {
+          a: "sync",
+          d: 3,
+          fates: ["ok", "loseAnswer", "loseRequest", "loseAnswer"],
+          busy: { before: 0, kind: 4, n: 2, field: 1 },
+        },
+        { a: "restoreServer", back: 1 },
+        { a: "signIn", d: 3, account: 1, choice: "add" },
+        { a: "restoreServer" },
+      ],
+    },
+  },
+  {
+    seed: "--seed 1830085687 --moves",
+    rule: "TEXT",
+    verdict: "accepted",
+    story:
+      "The clock of B is five hours late. B types the text of a task, then A types a later one, both offline. B also puts the task on an event that A deleted, so the task is deleted with it. The line offers the text of B.",
+    because:
+      'D02, 2: "the earlier one can stay instead, when a clock is changed between typing and sending". The deletion that arrives with the text hides it from the judge.',
+    script: {
+      devices: 2,
+      signedIn: true,
+      oldApp: false,
+      accounts: 1,
+      kinds: [1, 2],
+      shared: 3,
+      page: 1000,
+      isCut: true,
+      actions: [
+        { a: "delete", d: 2, kind: 2, n: 1 },
+        { a: "edit", d: 1, kind: 5, n: 1, field: 6 },
+        { a: "clock", d: 1, minutes: -315 },
+        { a: "edit", d: 2, kind: 5, n: 5, field: 4 },
+        { a: "changeOwner", d: 1, n: 5, to: 1 },
+      ],
+    },
+  },
+  {
     seed: "--seed 1810586743",
     rule: null,
     verdict: "accepted",
