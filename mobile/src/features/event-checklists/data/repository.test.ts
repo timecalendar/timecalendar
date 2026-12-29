@@ -306,6 +306,26 @@ describe("changes of a task", () => {
     expect(shown()).toEqual(placed)
   })
 
+  it("a task without a position takes one after the others, which move only without room", () => {
+    const place = (position: string) =>
+      writeSyncOperations([
+        { do: "put", kind: "task", record: "a", fields: { position } },
+      ])
+    for (const uuid of ["a", "y", "z"]) learnUnplaced(uuid, "gone")
+    place("W0V")
+    removeTask("z")
+    expect(readTaskRows().get("a")!.position).toBe("W0V")
+    expect(readTaskRows().get("y")!.position! > "W0V").toBe(true)
+
+    learnUnplaced("z", "gone")
+    place(FULL)
+    writeSyncOperations([{ do: "remove", kind: "task", record: "y" }])
+    undoTaskEdit(attachTask("z", "C-2"), "Europe/Paris")
+    const rows = readTaskRows()
+    expect(rows.get("a")!.position).not.toBe(FULL)
+    expect(rows.get("a")!.position! < rows.get("z")!.position!).toBe(true)
+  })
+
   it("attach puts the task on an event of the student", () => {
     attachTask("a", "pers-1")
     expect(ownerOf("a")).toEqual({ personalEvent: "pers-1" })

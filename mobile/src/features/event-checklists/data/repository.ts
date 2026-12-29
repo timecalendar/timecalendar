@@ -77,17 +77,24 @@ const makeRoom = (task: PlacedTask): StudentEdit => ({
 })
 
 /**
- * These tasks of one list, in the order the student sees. When an account sent one without
- * a position, the list takes new ones in that same order.
+ * These tasks of one list, in the order the student sees. Those that an account sent
+ * without a position are the last ones: they take one after the others, which only move
+ * when there is no room.
  */
 function placeList(tx: Transaction, tasks: readonly Task[]): PlacedTask[] {
-  const isPlaced = tasks.every(({ position }) => position !== null)
-  const positions = isPlaced ? [] : placeAfter("", tasks.length)!
-  const list = tasks.map(({ item, position }, index) => ({
+  const placed = tasks.filter(({ position }) => position !== null)
+  const missing = tasks.length - placed.length
+  const last = placed.at(-1)?.position ?? ""
+  const added = missing === 0 ? [] : placeAfter(last, missing)
+  const positions = added
+    ? [...placed.map(({ position }) => position!), ...added]
+    : placeAfter("", tasks.length)!
+  const list = tasks.map(({ item }, index) => ({
     id: item.uuid,
-    position: positions[index] ?? position!,
+    position: positions[index]!,
   }))
-  if (!isPlaced) writeStudentEdits(list.map(makeRoom), { tx })
+  const changed = list.filter((task, i) => task.position !== tasks[i]!.position)
+  if (changed.length > 0) writeStudentEdits(changed.map(makeRoom), { tx })
   return list
 }
 
