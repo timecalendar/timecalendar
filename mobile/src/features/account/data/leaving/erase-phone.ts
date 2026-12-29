@@ -15,6 +15,7 @@ import { recordUnknownError } from "@/firebase"
 import {
   clearBackendBoundStorage,
   getString,
+  has,
   isStringArray,
   overwriteRemovedValues,
   parseJsonArray,
@@ -38,7 +39,16 @@ const DATA: readonly PhoneStore[] = [
   // The tokens of the session (T25) are keys of `SECURE_KEYS`: nothing to add here.
   { name: "secure storage", erase: eraseSecrets },
   { name: "database", erase: emptyAndCloseDatabase },
-  { name: "key-value storage", erase: clearBackendBoundStorage },
+  {
+    name: "key-value storage",
+    erase: () => {
+      clearBackendBoundStorage()
+      // The old import no longer compares preferences after a phone wipe.
+      remove(STORAGE_KEYS.migrationNativeEdits)
+      if (has(STORAGE_KEYS.migrationNativeEdits))
+        throw new Error("The migration edits were not removed")
+    },
+  },
 ]
 
 interface PhoneCopy extends PhoneStore {

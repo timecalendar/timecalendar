@@ -1,3 +1,4 @@
+import { isRemovingData } from "@/config/data-removal"
 import type {
   Counters,
   Dataset,
@@ -6,12 +7,18 @@ import type {
   Outcome,
   Row,
 } from "@/features/legacy-migration/data/types"
-import { DATASETS, ERROR_CODES } from "@/features/legacy-migration/data/types"
+import {
+  DATASETS,
+  ERROR_CODES,
+  newCounters,
+  newDiagnostics,
+} from "@/features/legacy-migration/data/types"
 import { STORAGE_KEYS } from "@/storage"
 
 import { ID_PADDING } from "./record-kinds"
 import type { Transaction } from "./write-records"
 
+const REMOVED = "data-removed"
 const KNOWN_STORAGE_KEYS = new Set<string>(Object.values(STORAGE_KEYS))
 
 export type SqlValue = string | number | null
@@ -177,6 +184,36 @@ export function createMigrationRepository(
       run.outcome,
     )
   }
+  // Replace even a partial or unreadable journal without decoding it. The fixed
+  // terminal run prevents reimport and integrity reports without retaining the
+  // old report ID, source fingerprint, preference hashes or diagnostics.
+  function eraseReports(): void {
+    transaction(() => {
+      if (
+        !sqlite.getFirstSync(
+          "SELECT 1 FROM legacy_migration_run UNION ALL SELECT 1 FROM legacy_migration_report_outbox LIMIT 1",
+        )
+      )
+        return
+      sqlite.runSync("DELETE FROM legacy_migration_report_outbox")
+      sqlite.runSync("DELETE FROM legacy_migration_run")
+      saveRun({
+        state: "SETTLED_FAILED",
+        outcome: "failed",
+        reportId: REMOVED,
+        attemptCount: 1,
+        startedAt: new Date(0).toISOString(),
+        completedAt: new Date(0).toISOString(),
+        sourceVersion: null,
+        sourceSizeBytes: null,
+        sourceFingerprint: null,
+        sqliteCommitted: false,
+        progress: { version: 1, participants: {}, integrityReportId: REMOVED },
+        counters: newCounters(),
+        diagnostics: newDiagnostics(),
+      })
+    })
+  }
   function readEntity({ store, id }: EntityCandidate): Row | null {
     // Its padding is not a part of the id of an event: the exact one first.
     if (store === "personal_events")
@@ -196,6 +233,15 @@ export function createMigrationRepository(
   return {
     getRun,
     saveRun,
+    eraseReports,
+    // Older versions marked an erased import but kept its reports, including
+    // delivered ones. Clear them before the first drain can select a payload.
+    discardReportsIfErased(): boolean {
+      const run = getRun()
+      if (run?.progress.integrityReportId !== REMOVED) return false
+      if (run.reportId !== REMOVED) eraseReports()
+      return true
+    },
     transaction,
     readEntity,
     /** What is here already for an entity of the old app. */
@@ -216,6 +262,8 @@ export function createMigrationRepository(
       return existing ? "already_present" : "new"
     },
     enqueue(reportId: string, payload: string, at: string): void {
+      if (isRemovingData() || getRun()?.progress.integrityReportId === REMOVED)
+        return
       if (new TextEncoder().encode(payload).length > 16_384)
         throw new Error("MIGRATION_REPORT_LIMIT")
       sqlite.runSync(

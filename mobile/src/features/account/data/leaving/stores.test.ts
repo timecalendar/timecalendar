@@ -77,9 +77,7 @@ const SETTING = "a setting of the app, not data of the student"
 
 const STAYS: Record<string, string> = {
   "table legacy_migration_run":
-    "counts what the old app gave, holds no content",
-  "table legacy_migration_report_outbox":
-    "a report of counts, waits to be sent",
+    "a fixed terminal marker prevents importing the old data again",
 
   "key settings.themePreference": SETTING,
   "key settings.languagePreference": SETTING,
@@ -93,7 +91,6 @@ const STAYS: Record<string, string> = {
   "key navigation.startupTab": SETTING,
   "key classReminders.prefs.v1": SETTING,
   "key changelogSeenVersion": "the version whose news was read",
-  "key legacyMigration.nativeEdits.v1": "hashes of settings, for the import",
   "key backendEnvironment.selected": "the server of a test build",
   "key backendEnvironment.resetJournal": "the change of server of a test build",
   "key dev.screenshotNowIso": "the clock of a development build",
