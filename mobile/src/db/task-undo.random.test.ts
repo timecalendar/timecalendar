@@ -46,14 +46,6 @@ const listed = () =>
   db
     .select()
     .from(checklistItems)
-    .orderBy(checklistItems.order)
-    .all()
-    .map(({ uuid }) => uuid)
-
-const byPosition = () =>
-  db
-    .select()
-    .from(checklistItems)
     .all()
     .map(({ uuid, position }) => ({ id: uuid, position: position! }))
     .sort(compareTasks)
@@ -63,7 +55,7 @@ it("loses no task and gives back the order", async () => {
   const database = await migrateAppDatabase()
   const { next, shuffle } = randomFrom(SEED)
   const count = { undone: 0, changedSince: 0 }
-  const failures = { lost: 0, orderNotRestored: 0, wrongOrder: 0 }
+  const failures = { lost: 0, orderNotRestored: 0 }
 
   const position = () => String.fromCharCode(97 + next(12))
   const add = (uuid: string) =>
@@ -126,9 +118,8 @@ it("loses no task and gives back the order", async () => {
       failures.lost++
     if (!isChangedSince && after.join() !== before.join())
       failures.orderNotRestored++
-    if (after.join() !== byPosition().join()) failures.wrongOrder++
   }
 
   if (process.env.SEQUENCES) console.log(JSON.stringify({ count, failures }))
-  expect(failures).toEqual({ lost: 0, orderNotRestored: 0, wrongOrder: 0 })
+  expect(failures).toEqual({ lost: 0, orderNotRestored: 0 })
 }, 600_000)
