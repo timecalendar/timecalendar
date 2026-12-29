@@ -32,7 +32,7 @@ import {
 } from "@/features/personal-events/data"
 
 import { isAsShown, type PickedClass } from "./picked-class"
-import { loadTasks } from "./tasks"
+import { loadTasks, type Task } from "./tasks"
 import { copyPresentClass, loadTimetable } from "./timetable"
 import type { ChecklistItem } from "./types"
 
@@ -77,11 +77,10 @@ const makeRoom = (task: PlacedTask): StudentEdit => ({
 })
 
 /**
- * The tasks of a class or an event, in the order the student sees. When an account sent
- * one without a position, the list takes new ones in that same order.
+ * These tasks of one list, in the order the student sees. When an account sent one without
+ * a position, the list takes new ones in that same order.
  */
-function readList(tx: Transaction, eventUid: string): PlacedTask[] {
-  const tasks = loadTasks(tx).byEvent.get(eventUid) ?? []
+function placeList(tx: Transaction, tasks: readonly Task[]): PlacedTask[] {
   const isPlaced = tasks.every(({ position }) => position !== null)
   const positions = isPlaced ? [] : placeAfter("", tasks.length)!
   const list = tasks.map(({ item, position }, index) => ({
@@ -90,6 +89,30 @@ function readList(tx: Transaction, eventUid: string): PlacedTask[] {
   }))
   if (!isPlaced) writeStudentEdits(list.map(makeRoom), { tx })
   return list
+}
+
+/** The tasks of a class or an event. */
+const readList = (tx: Transaction, eventUid: string): PlacedTask[] =>
+  placeList(tx, loadTasks(tx).byEvent.get(eventUid) ?? [])
+
+/**
+ * Before a task leaves its list: an undo puts it back at its position, so it needs one.
+ * Those that were not found have one list. Gives the date that shows it.
+ */
+function leaveList(tx: Transaction, uuid: string): DateOfTasks | null {
+  const { tasks, byEvent } = loadTasks(tx)
+  const task = tasks.find(({ item }) => item.uuid === uuid)
+  if (!task) return null
+  const { place, position, item } = task
+  if (position === null)
+    placeList(
+      tx,
+      place === "notFound"
+        ? tasks.filter((other) => other.place === "notFound")
+        : (byEvent.get(item.eventUid) ?? []),
+    )
+  // Null for a task that was on a class, or on nothing: it can go back there.
+  return place === "personalEvent" ? dateOfTasks(tx, item.eventUid) : null
 }
 
 /**
@@ -124,14 +147,6 @@ const hasTask = (tx: Transaction, uuid: string): boolean =>
 
 /** The date of the student that showed a task, before the edit that this takes back. */
 const dateBefore = new WeakMap<TaskUndo, DateOfTasks>()
-
-/** Null for a task that was on a class, or on nothing: it can go back there. */
-function readDateOfTask(tx: Transaction, uuid: string): DateOfTasks | null {
-  const task = loadTasks(tx).tasks.find(({ item }) => item.uuid === uuid)
-  return task?.place === "personalEvent"
-    ? dateOfTasks(tx, task.item.eventUid)
-    : null
-}
 
 function keepDateBefore(undo: TaskUndo, date: DateOfTasks | null): TaskUndo {
   if (date) dateBefore.set(undo, date)
@@ -239,7 +254,7 @@ export function attachTask(
   const undo = editLists((tx, say) => {
     // Removed since: no date becomes an event for it, and its text stays in its field.
     if (!hasTask(tx, uuid)) throw new EventChangedError()
-    before = readDateOfTask(tx, uuid)
+    before = leaveList(tx, uuid)
     const { uid, owner } = findOwner(tx, target, say)
     const list = readList(tx, uid).filter(({ id }) => id !== uuid)
     const { position, neighbours } = placeLast(list, uuid)
@@ -377,15 +392,12 @@ export function reorderTasks(event: string, order: readonly string[]): void {
 export function removeTask(shown: string): TaskUndo {
   const uuid = idNow(shown)
   let before: DateOfTasks | null = null
-  const { undo } = writeStudentEdits(
-    [{ do: "delete", kind: "task", record: uuid }],
-    {
-      check: (tx) => {
-        placeLearned(tx)
-        before = readDateOfTask(tx, uuid)
-      },
-    },
-  )
+  const undo = editLists((tx) => {
+    before = leaveList(tx, uuid)
+    return writeStudentEdits([{ do: "delete", kind: "task", record: uuid }], {
+      tx,
+    }).undo
+  })
   return keepDateBefore(undo, before)
 }
 

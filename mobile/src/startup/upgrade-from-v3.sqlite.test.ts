@@ -135,7 +135,10 @@ const STUDENT = [
   legacyLine("calendar_logs", "cache", { text: "NOT_IMPORTED" }),
 ]
 
-/** The packs of `app/tool/migration_seed.dart`, that the rehearsals use on devices. */
+/**
+ * Data as large as the packs of `app/tool/migration_seed.dart`, that the rehearsals use on
+ * devices. The values are not the same.
+ */
 function seedPack(size: {
   calendars: number
   events: number

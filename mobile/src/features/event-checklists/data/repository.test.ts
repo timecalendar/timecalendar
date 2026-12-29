@@ -83,6 +83,17 @@ const listOf = (event: string) =>
     ?.map(({ item }) => item) ?? []
 const texts = (event: string) => listOf(event).map(({ content }) => content)
 
+/** A task that an account sent without a position. */
+const learnUnplaced = (record: string, personalEvent: string) =>
+  writeSyncOperations([
+    {
+      do: "put",
+      kind: "task",
+      record,
+      fields: { owner: { personalEvent }, text: `Task ${record}` },
+    },
+  ])
+
 describe("addTask", () => {
   it("keeps a copy of the class, and puts the task last", () => {
     const first = addTask(" C-1 ", "First")
@@ -130,20 +141,8 @@ describe("addTask", () => {
 
   it("comes after the tasks that an account sent without a position", () => {
     insertOldTask("z", "pers-1", 1)
-    const put = (record: string) =>
-      writeSyncOperations([
-        {
-          do: "put",
-          kind: "task",
-          record,
-          fields: {
-            owner: { personalEvent: "pers-1" },
-            text: `Task ${record}`,
-          },
-        },
-      ])
-    put("b")
-    put("a")
+    learnUnplaced("b", "pers-1")
+    learnUnplaced("a", "pers-1")
     expect(texts("pers-1")).toEqual(["Task z", "Task a", "Task b"])
     addTask("pers-1", "Last")
     expect(texts("pers-1")).toEqual(["Task z", "Task a", "Task b", "Last"])
@@ -282,6 +281,29 @@ describe("changes of a task", () => {
       owner: null,
       eventUid: "LATER",
     })
+  })
+
+  // An undo can give the task another id: only a position keeps its place.
+  it.each([
+    ["on an event", "pers-1"],
+    ["on nothing that the phone has", "gone"],
+  ])("undo keeps the order of tasks without a position, %s", (_name, event) => {
+    for (const uuid of ["x", "y", "z"]) learnUnplaced(uuid, event)
+    const shown = () =>
+      readTasks()
+        .tasks.filter(({ item }) => "xyz".includes(item.uuid))
+        .map(({ item, position }) => [item.uuid, position !== null])
+    const placed = ["x", "y", "z"].map((uuid) => [uuid, true])
+
+    undoTaskEdit(attachTask("z", "C-2"), "Europe/Paris")
+    expect(shown()).toEqual(placed)
+
+    for (const uuid of ["x", "y", "z"]) {
+      removeTask(uuid)
+      learnUnplaced(uuid, event)
+    }
+    undoTaskEdit(removeTask("y"), "Europe/Paris")
+    expect(shown()).toEqual(placed)
   })
 
   it("attach puts the task on an event of the student", () => {
