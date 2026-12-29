@@ -191,3 +191,5 @@ every date, on the phone and on the website. Today they type it again every week
 - Autonomy mandate `end`: finished on 2026-12-27. Opening "Répéter" in production stays with the owner
 - Opening on the website, with the amendments of the product and of D04: approved by human (owner), 2026-12-28; T3 Code thread of the project: "go ahead if you want to add repeating events to everyone
   just know we'll launch v4 rollout in the stores in a few weeks so it will be only available on web"
+- Roadmap and D04, amendment (one release run of the simulator in the place of 14 nights in a row): approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-stop-sorting-r1, round 1), 2026-12-29, verdict
+  `approve_with_edits`, all edits applied; the approval of Cloud sync that these two lines follow ([its roadmap](../cloud-sync/roadmap.md#after-delivery))

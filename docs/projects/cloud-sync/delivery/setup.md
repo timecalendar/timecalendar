@@ -56,6 +56,7 @@ a new Apple key. The key that hashes the deletion records must never change.
 | Each R2 key refused on the other buckets | pass | pass |
 | Backup user reads, and is refused a change and the other environment | pass | pass |
 | Preview build on the simulator: Maestro taps through the welcome screens, and the schools of preprod appear | pass | |
+| An unused session ends at its limit, a used one goes on | pass, with a limit of 3 minutes on a temporary client ([X08](../research/X08-real-login-preprod.md)) | not tried |
 | Restart of the login server for other products | | about 1,100 requests in two restarts, none failed |
 
 ## T39, line by line
@@ -79,7 +80,6 @@ Not tried: email sign-in on a preview build with the shorter pages, and any sign
 
 ## Left
 
-- A refresh after a shortened idle limit, on the preprod realm.
 - The mail to a hidden address with its final text, by the daily job for unused accounts.
 - Not tried with the real Google and Apple: another person who answers while a deletion is confirmed, or after an unfinished sign-in.
   The first is proven on the local login server (#902).
