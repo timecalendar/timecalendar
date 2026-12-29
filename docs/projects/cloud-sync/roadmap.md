@@ -204,10 +204,10 @@ What was done, and what is left, is in the [receipt of the setup](delivery/setup
   their access tokens. The optional scope `offline_access` is open to both clients.
   The realms `timecalendarpreprod` and `timecalendarproduction` are applied with the values of
   [D07](decisions/D07-identity.md), the same as those of the local realm of T53. *Agent.* Used by T39.
-- [ ] **Proven on the preprod realm with real credentials,** using a throwaway script: Google, Apple with a real
+- [x] **Proven on the preprod realm with real credentials,** using a throwaway script: Google, Apple with a real
   address, Apple with a hidden address that receives our mail, email sign-up opened in the mail app of a real
-  iPhone, a refresh after the shortened idle limit, and the withdrawal at Apple. Results in a dated note under
-  `research/`. If Apple fails, [product.md](product.md), assumption 6, says what opens. *Agent, with the owner
+  iPhone, a refresh after the shortened idle limit, and the withdrawal at Apple. Results in
+  [X08](research/X08-real-login-preprod.md). If Apple fails, [product.md](product.md), assumption 6, says what opens. *Agent, with the owner
   signing in, 40 minutes.* Used by T39.
 
 **Secrets of our own, sealed by a workflow without anybody seeing them** (preprod and production)
