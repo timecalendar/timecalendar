@@ -70,7 +70,7 @@ describe("Changelog screens", () => {
     expect(view.getByText("Version 4.0").props.accessibilityRole).toBe("header")
     expect(view.getByText("New design")).toBeTruthy()
     expect(view.getByText("Faster calendar")).toBeTruthy()
-    expect(view.getByText("Native navigation")).toBeTruthy()
+    expect(view.getByText("Class alerts")).toBeTruthy()
     // On iOS a page that scrolls under the header leaves the bottom inset to
     // its self-insetting scroll view (RootPage, 03fc15ca).
     expect(view.getByTestId("changelog-safe-area").props.edges).toEqual({
@@ -89,7 +89,7 @@ describe("Changelog screens", () => {
     const view = await render(<ChangelogHistoryScreen />)
     expect(view.getByText("Nouveau design")).toBeTruthy()
     expect(view.getByText("Calendrier plus rapide")).toBeTruthy()
-    expect(view.getByText("Navigation native")).toBeTruthy()
+    expect(view.getByText("Alertes de cours")).toBeTruthy()
     expect(view.queryByText(/changelog\./)).toBeNull()
     await view.unmount()
   })
@@ -179,7 +179,7 @@ describe.each(["ios", "android"] as const)(
       expect(names).toEqual([
         `New design, ${i18n.t("changelog.item.design.subtitle")}`,
         `Faster calendar, ${i18n.t("changelog.item.speed.subtitle")}`,
-        `Native navigation, ${i18n.t("changelog.item.native.subtitle")}`,
+        `Class alerts, ${i18n.t("changelog.item.alerts.subtitle")}`,
       ])
       expect(view.queryByTestId("changelog-release-4-item-3")).toBeNull()
       await view.unmount()
@@ -224,7 +224,7 @@ describe.each(["ios", "android"] as const)(
       ).toEqual([
         `New design, ${i18n.t("changelog.item.design.subtitle")}`,
         `Faster calendar, ${i18n.t("changelog.item.speed.subtitle")}`,
-        `Native navigation, ${i18n.t("changelog.item.native.subtitle")}`,
+        `Class alerts, ${i18n.t("changelog.item.alerts.subtitle")}`,
       ])
       expect(view.queryByText("Version 4.0")).toBeNull()
     })

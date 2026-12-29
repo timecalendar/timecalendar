@@ -9,8 +9,8 @@ export type ChangelogTranslationKey =
   | "changelog.item.design.subtitle"
   | "changelog.item.speed.title"
   | "changelog.item.speed.subtitle"
-  | "changelog.item.native.title"
-  | "changelog.item.native.subtitle"
+  | "changelog.item.alerts.title"
+  | "changelog.item.alerts.subtitle"
 
 export interface ChangelogIcon {
   readonly ios: SFSymbol
@@ -45,9 +45,9 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
         subtitleKey: "changelog.item.speed.subtitle",
       },
       {
-        icon: { ios: "iphone", android: "smartphone" },
-        titleKey: "changelog.item.native.title",
-        subtitleKey: "changelog.item.native.subtitle",
+        icon: { ios: "bell", android: "notifications" },
+        titleKey: "changelog.item.alerts.title",
+        subtitleKey: "changelog.item.alerts.subtitle",
       },
     ],
   },

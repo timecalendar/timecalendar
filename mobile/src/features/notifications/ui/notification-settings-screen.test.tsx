@@ -199,7 +199,7 @@ describe("NotificationSettingsScreen on iOS", () => {
   it("footers each setting with its help and shows sync failure first", async () => {
     const view = await render(<NotificationSettingsScreen />)
     for (const help of [
-      /^To send you alerts.*push token.*calendar IDs.*notification preferences/,
+      /^TimeCalendar receives a code.*calendar IDs.*alert settings/,
       /^Immediately: within a few minutes.*Choose how far ahead/,
     ]) {
       expect(view.getByText(help)).toBeOnTheScreen()
