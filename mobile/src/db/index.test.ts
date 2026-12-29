@@ -14,8 +14,8 @@ it("opens the one database with a busy timeout so concurrent writers wait instea
   expect(handle.execSync).toHaveBeenCalledWith("PRAGMA busy_timeout = 5000;")
 })
 
-// Before the first unlock of an iPhone the native code looks at the file itself. With
-// another name it would find none, and think that the data can be read.
+// The native code of the iPhone looks at the file itself before it accepts a message in the
+// background. With another name it would find none, and refuse every message.
 it("has the name of the file that the native code of the iPhone looks at", () => {
   const [[name]] = (openDatabaseSync as jest.Mock).mock.calls as [[string]]
   const swift = readFileSync(
