@@ -10,7 +10,6 @@ import {
 } from "react-native"
 import {
   KeyboardAvoidingView,
-  KeyboardAwareScrollView,
   type KeyboardAwareScrollViewRef,
 } from "react-native-keyboard-controller"
 
@@ -18,6 +17,7 @@ import { PageRhythm, type ResponsiveLane, Spacing } from "@/theme"
 
 import { useAdaptiveLayout } from "./adaptive-content"
 import { headerScrollProps } from "./header-scroll-props"
+import { KeyboardAwareScrollView } from "./keyboard-aware-scroll-view"
 import { RevealProvider } from "./reveal"
 
 type KeyboardSafeActionLayoutProps = {

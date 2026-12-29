@@ -73,6 +73,7 @@ export {
   useAdaptiveLayout,
 } from "./layout/adaptive-content"
 export { headerScrollProps } from "./layout/header-scroll-props"
+export { KeyboardAwareScrollView } from "./layout/keyboard-aware-scroll-view"
 export { KeyboardSafeActionLayout } from "./layout/keyboard-safe-action-layout"
 export {
   PageHero,
