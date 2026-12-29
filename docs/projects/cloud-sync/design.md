@@ -772,7 +772,7 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 | --- | --- |
 | Google and Apple were tested with stand-ins only | The screens are built against stand-ins with the same settings, and nothing opens before the proof on preprod with real credentials. Email and password alone is an acceptable opening |
 | The Apple extension could block a Keycloak upgrade for every product | It is used unmodified. If it falls behind, Apple sign-in is switched off, not the upgrade: the provider is first removed from the realms by Terraform, then the file from the image |
-| A rare script where devices disagree | Nightly runs. Two consecutive weeks without a new failure before opening |
+| A rare script where devices disagree | Nightly runs, and the release run before the volunteers ([roadmap](roadmap.md#after-delivery)) |
 | The shared Postgres cluster runs an old version | The owner plans its move to the latest version as a project of its own. For our backups, the version is one value to change |
 | Calendars whose classes have random ids | Counted on a sample of production calendars on 2026-12-23: well below the limit of [D06](decisions/D06-class-identity.md) |
 | The queue and the winning rule never ran on a real phone, and four details have no prototype: one request that both sends and downloads, the discarded text sent to every device, the repair field by field after one or several restores, and the memory of merged calendars | They are written first in their tickets, and no version is public before the random scripts pass on the real server |

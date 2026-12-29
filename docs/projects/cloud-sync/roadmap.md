@@ -260,17 +260,32 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
    and after one night where the three journeys passed on Android and iPhone, on a `main` that contains T55. The
    candidate also contains two repairs about what an app keeps without knowing it. The first is the sign-out list: what
    the account lacks counts as not in the account, at a joining and after a restore, and is sent after the update. The
-   second is the undo of a deletion on the phone, which must not drop it. The first one changes the engine, so the quiet
-   nights count from its merge. Both hold every production candidate, the first one given to the team included, and no
+   second is the undo of a deletion on the phone, which must not drop it. The first one changes the engine, so the release
+   run of the simulator is played after its merge. Both hold every production candidate, the first one given to the team included, and no
    account opens in production before them, on the website either. They do not hold the merge of #906.
 6. **Opening in stages.** Each stage starts only when the previous one is quiet.
 
    | Stage | Who | Lasts | Ends when |
    | --- | --- | --- | --- |
-   | Team | Owner and friends, TestFlight and Play internal test, production | 2 weeks | No lost record, the simulator passed 14 nights in a row, the rehearsals of [design.md](design.md) are dated, second session on real phones done (90 minutes). The load was played with each server held to its memory in production, and its result is written in [design.md](design.md): no server stopped, no error, and every answer within 10 seconds |
+   | Team | Owner and friends, TestFlight and Play internal test, production | 2 weeks | No lost record, the release run of the simulator passed on the commit that the volunteers get, the rehearsals of [design.md](design.md) are dated, second session on real phones done (90 minutes). The load was played with each server held to its memory in production, and its result is written in [design.md](design.md): no server stopped, no error, and every answer within 10 seconds |
    | Volunteers | 50 to 200 students, an external TestFlight group, which Apple reviews once, and a closed test track on Play | 2 weeks | No open bug that loses data or blocks imports. The alerts are quiet. Five people tried to find the option without help. The load limits of [design.md](design.md) are met, with each server held to its memory in production. The busiest hour of production was read on a weekday with classes: database, memory of the servers, imports and refreshes. An alert says when syncs are slow |
    | Everyone, phones | 4.0.0 in both stores, staged release, between February and June | 1 to 2 weeks | No alert |
    | Everyone, website | The website's value of the sign-in switch is turned on | | |
+
+   **Release run of the simulator.** A seed gives the same script on any day, so scripts count, not nights. Everything
+   plays on one commit, side by side, and each job has its own range of seeds.
+
+   - On the real server: the planted bugs, the scripts written by hand, 250,000 plain random scripts and 10,000 of each
+     other mode.
+   - On the model: the planted bugs, the scripts written by hand, the fixed seeds, 2,000,000 plain random scripts, 20,000
+     of `--edits` and 100,000 of each other mode.
+
+   It passes when every planted bug is found, the written scripts and the fixed seeds are green, and each other alarm has a
+   written verdict. A new loss is one that no sentence of [D02](decisions/D02-conflict-rules.md) and no line of
+   [edge-cases.md](edge-cases.md) covers. If it needs one rare thing or none, it fails the run: it is repaired, and the run
+   is played again. If it needs one rare thing and loses no text, it can get a line in edge-cases.md instead, with its
+   reason. A later change of the sync engine, the contract, the storage or the sync of the server asks for a new run. The
+   nightly run goes on during both stages.
 
    The switches are yes or no for everybody, so the staged release of the stores is what opens to a share. If the server becomes slow: stop the staged release, then turn off new accounts, then pause sync.
 
@@ -325,3 +340,6 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
 - Roadmap, amendment (the load on a calm machine is played before the volunteers start): approved by advisor (Claude
   Opus 5.6 xhigh, task cloud-sync-server-1-advisor-load-missed-r2, round 3), 2026-12-25, verdict `revise` for the texts,
   with the replacement given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`
+- Roadmap, amendment (one release run of the simulator in the place of 14 nights in a row): approved by advisor (Claude Opus
+  5.6 xhigh, task cloud-sync-server-1-advisor-stop-sorting-r1, round 1), 2026-12-29, verdict `approve_with_edits`, required edits
+  applied; mandate: "auto until the end"; evidence `main` at `dd9bec5ba`, run 52440245001 at `58e8ec535`
