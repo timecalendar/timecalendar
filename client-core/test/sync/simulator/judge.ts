@@ -2690,6 +2690,7 @@ export class Judge {
           (write) => !this.#isOnlyElsewhere(device, write),
         )
         const write: Write = known ?? {
+          step: this.step,
           what,
           key,
           at: this.#now(),

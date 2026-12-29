@@ -181,6 +181,8 @@ function describeRare(rare: readonly string[]): string {
 
 export function describeStory(story: Story): string {
   const { script, rare, loss, reasons, alarm } = story
+  // An alarm of the calendar begins with the whole story, and ends with what is wrong.
+  const wrong = alarm?.split("\n").at(-1) ?? "nothing"
   const says = reasons.map((name) => `accepted, ${name}. ${EXCEPTIONS[name]}`)
   return [
     loss
@@ -192,6 +194,6 @@ export function describeStory(story: Story): string {
       : []),
     ...(loss?.kept ? [`It finds: ${loss.kept.value}`] : []),
     `Rare things in it: ${describeRare(rare)}`,
-    `What the judge says there: ${says.length > 0 ? says.join("; ") : `the alarm, ${alarm ?? "nothing"}`}`,
+    `What the judge says there: ${says.length > 0 ? says.join("; ") : `the alarm, ${wrong}`}`,
   ].join("\n")
 }

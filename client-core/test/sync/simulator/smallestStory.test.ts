@@ -73,4 +73,11 @@ describe("the smallest story of an alarm", () => {
       /^What the judge says there: accepted, clock\. D02, 2:/u,
     )
   })
+
+  it("says only what is wrong at the end of an alarm of the calendar", async () => {
+    const [seed, restored] = ["910006000 --edits", "1: a restore of the server"]
+    const lines = describeStory(await findIn(seed)).split("\n")
+    expect(lines).toContain(`Rare things in it: ${restored}`)
+    expect(lines.at(-1)).toMatch(/there: the alarm, .* has location "Place 3"/u)
+  })
 })
