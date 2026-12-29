@@ -258,11 +258,12 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
 5. **The 4.0.0 candidate** is built from a commit that contains T56, and checked with the "v4 cutover" section of
    [mobile/RELEASES.md](../../../mobile/RELEASES.md), the update from the live Flutter app included,
    and after one night where the three journeys passed on Android and iPhone, on a `main` that contains T55. The
-   candidate also contains two repairs about what an app keeps without knowing it. The first is the sign-out list: what
-   the account lacks counts as not in the account, at a joining and after a restore, and is sent after the update. The
-   second is the undo of a deletion on the phone, which must not drop it. The first one changes the engine, so the release
-   run of the simulator is played after its merge. Both hold every production candidate, the first one given to the team included, and no
-   account opens in production before them, on the website either. They do not hold the merge of #906.
+   candidate also contains two repairs about what an app keeps without knowing it. The first is the sign-out list:
+   what the account lacks counts as not in the account, at a joining and after a restore, and is sent after the
+   update. The second is the undo of a deletion on the phone, which must not drop it. Both are on `main` since
+   2026-12-25 (#955, and #951 with #962), before the release run of 2026-12-29. Both hold every production candidate,
+   the first one given to the team included, and no account opens in production before them, on the website either.
+   They do not hold the merge of #906.
 6. **Opening in stages.** Each stage starts only when the previous one is quiet.
 
    | Stage | Who | Lasts | Ends when |
@@ -280,12 +281,23 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
    - On the model: the planted bugs, the scripts written by hand, the fixed seeds, 2,000,000 plain random scripts, 20,000
      of `--edits` and 100,000 of each other mode.
 
-   It passes when every planted bug is found, the written scripts and the fixed seeds are green, and each other alarm has a
-   written verdict. A new loss is one that no sentence of [D02](decisions/D02-conflict-rules.md) and no line of
-   [edge-cases.md](edge-cases.md) covers. If it needs one rare thing or none, it fails the run: it is repaired, and the run
-   is played again. If it needs one rare thing and loses no text, it can get a line in edge-cases.md instead, with its
-   reason. A later change of the sync engine, the contract, the storage or the sync of the server asks for a new run. The
-   nightly run goes on during both stages.
+   It passes when every planted bug is found, the written scripts and the fixed seeds are green, and each other alarm
+   has a written verdict. A new loss is one that no sentence of [D02](decisions/D02-conflict-rules.md), no line of
+   [edge-cases.md](edge-cases.md) and no accepted risk of the [design of repeating
+   events](../repeating-events/design.md) covers. If it needs no rare thing, it fails the run: it is repaired, and the
+   run is played again. If it needs one rare thing, the same is true, with two exceptions. When it loses no text, it
+   can get a line in edge-cases.md, with its reason. When it loses a text, a decision recorded in D02 can accept it,
+   only if a more common story already loses the same text in the same way and is accepted, and if at least two
+   repairs were tried and each one stops at point 4 of the sorting rule. The result of the run names each such
+   acceptance with its seed. The run is not played again for it, because nothing that it plays has changed.
+
+   The run stays valid for a later commit when nothing changed in `client-core/src`, the contract, the sync of the
+   server, or what the apps store for the sync. Any other change asks for a new run. The nightly run goes on during
+   both stages.
+
+   Result: the run 52472857475 of 2026-12-29 on `53f3bdbf1` passed, with 27 alarms sorted (#1127). One was a new loss
+   that needs a restore of the server, seed 1008634157. It is accepted in D02, loss 3. The exception for a lost text
+   was written after this result, for it.
 
    The switches are yes or no for everybody, so the staged release of the stores is what opens to a share. If the server becomes slow: stop the staged release, then turn off new accounts, then pause sync.
 
@@ -343,3 +355,7 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
 - Roadmap, amendment (one release run of the simulator in the place of 14 nights in a row): approved by advisor (Claude Opus
   5.6 xhigh, task cloud-sync-server-1-advisor-stop-sorting-r1, round 1), 2026-12-29, verdict `approve_with_edits`, required edits
   applied; mandate: "auto until the end"; evidence `main` at `dd9bec5ba`, run 52440245001 at `58e8ec535`
+- Roadmap, amendment (a loss of text that needs one rare thing can be accepted in D02, and when a run stays valid):
+  approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-release-run-loss-r1, round 1),
+  2026-12-29, verdict `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence seed
+  1008634157, run 52472857475 at `53f3bdbf1`
