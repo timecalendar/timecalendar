@@ -77,8 +77,8 @@ the open tabs.
 
 ## Tradeoffs and consequences
 
-- The sync changes shortly before the first public version with accounts. The merges stop at the quiet period, and the quiet nights of Cloud sync count
-  from the last merge that changes the engine, the contract or the storage.
+- The sync changes shortly before the first public version with accounts. The merges stop at the quiet period, and the release run of
+  [Cloud sync](../../cloud-sync/roadmap.md#after-delivery) is played after the last merge that changes the engine, the contract or the storage.
 - If 4.0.0 leaves without series, a student who updated one phone and not the other sees one date on the old one, and that app also offers back the series
   that was just deleted on it.
 
@@ -90,3 +90,5 @@ the open tabs.
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `3efe43abee4f` (without this section)
 - D04, amendment (the website opens first, while accounts are closed): approved by human (owner), 2026-12-28; T3 Code thread of the project: "go ahead if you want to add repeating events to everyone
   just know we'll launch v4 rollout in the stores in a few weeks so it will be only available on web"
+- D04, amendment (the release run of the simulator in the place of the quiet nights): approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-stop-sorting-r1, round 1), 2026-12-29, verdict
+  `approve_with_edits`, all edits applied; the approval of Cloud sync that this follows ([its roadmap](../../cloud-sync/roadmap.md#after-delivery))
