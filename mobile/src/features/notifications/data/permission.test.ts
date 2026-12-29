@@ -110,7 +110,7 @@ describe("on iOS", () => {
     expect(requestedInstallId).toBe("ios:ios-device-a")
   })
 
-  it("does not stamp a legacy pre-stamp backup while permission is still undecided", async () => {
+  it("does not stamp a request without an install id while permission is still undecided", async () => {
     requested = true
     requestedInstallId = undefined
     mockStatus.mockResolvedValue("not_determined")
@@ -350,7 +350,7 @@ describe("on Android", () => {
     await expect(promptNotificationPermission()).resolves.toBe("authorized")
   })
 
-  it("backfills a legacy pre-stamp record when OS permission is already settled", async () => {
+  it("adds the missing install id when OS permission is already settled", async () => {
     requested = true
     requestedInstallId = undefined
     mockStatus.mockResolvedValue("authorized")
@@ -359,7 +359,7 @@ describe("on Android", () => {
     expect(requestedInstallId).toBe("android:1700000000000")
   })
 
-  it("keeps a pre-stamp legacy backup with undecided Android permission open for an explicit prompt", async () => {
+  it("keeps an undecided Android permission open for a request without an install id", async () => {
     requested = true
     requestedInstallId = undefined
     mockInstallTime.mockResolvedValue(new Date(1_800_000_000_000))

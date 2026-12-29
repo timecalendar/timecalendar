@@ -20,23 +20,6 @@ export type CalendarPreferenceBucket = "compact" | "regular"
 // Phase 09). Read by the tabs' StartupTabsGate through the same key.
 export type StartupTab = "home" | "calendar"
 
-// Legacy identifiers retained as a regression inventory. The active preference
-// accepts exact identifiers from the generated worldwide catalog; this list is
-// not the validation boundary.
-export const CURATED_TIMEZONES = [
-  "Europe/Paris",
-  "America/Guadeloupe",
-  "America/Martinique",
-  "America/Cayenne",
-  "America/Miquelon",
-  "Indian/Reunion",
-  "Indian/Mayotte",
-  "Pacific/Noumea",
-  "Pacific/Wallis",
-  "Pacific/Tahiti",
-] as const
-
-export type CuratedTimezone = (typeof CURATED_TIMEZONES)[number]
 export type TimezonePreference = "system" | (string & {})
 
 export type TimezonePreferenceRead =

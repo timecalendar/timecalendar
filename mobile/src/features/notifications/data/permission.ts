@@ -100,10 +100,9 @@ function isPermissionRequestedForInstall(installId: string | null): boolean {
   if (!getPermissionRequested()) return false
   const storedInstallId = getPermissionRequestedInstallId()
   if (storedInstallId === undefined) {
-    // Pre-stamp legacy backup (permissionRequested=true without an install ID):
-    // keep an undecided Android permission open so a backup restored onto a
-    // replacement phone can still prompt explicitly without falsely showing
-    // "Open settings".
+    // The install ID could not be read when the permission was requested. The
+    // flag may then come from a backup of another phone: keep an undecided
+    // Android permission open, so the app can still ask.
     return false
   }
   if (installId === null) return true
@@ -124,7 +123,7 @@ async function readPermission() {
   ])
   const androidRuntime = Platform.OS === "android" && raw === "not_determined"
   const rationale = androidRuntime && (await shouldShowNotificationRationale())
-  // A positive OS signal overrides even a denial stamped by an older build.
+  // A positive OS signal overrides even a stored denial.
   const status: NotificationPermissionStatus =
     androidRuntime && !rationale && isPermissionRequestedForInstall(installId)
       ? "denied"

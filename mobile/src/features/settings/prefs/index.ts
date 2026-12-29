@@ -38,8 +38,6 @@ export {
 export {
   type CalendarPreferenceBucket,
   type CalendarView,
-  CURATED_TIMEZONES,
-  type CuratedTimezone,
   type LanguagePreference,
   parseCalendarView,
   parseCalendarZoomPixelsPerHour,

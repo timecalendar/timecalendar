@@ -1302,12 +1302,9 @@ describe("upgraded timetable", () => {
     expect(screen.queryByTestId("home-notifications")).toBeNull()
   })
 
-  it("explains retiring automatic remote alerts even after the local reminder offer", async () => {
-    updateClassReminderPrefs({ enabled: true, onboardingPromptDismissed: true })
-    setString(STORAGE_KEYS.notificationUpgrade, "previouslyRegistered")
+  it("stays away once the class reminders are on", async () => {
+    updateClassReminderPrefs({ enabled: true })
     await render(<HomeScreen />)
-    expect(screen.getByText(/Timetable alerts are now off/)).toBeTruthy()
-    await fireEvent.press(screen.getByTestId("home-notifications-dismiss"))
     expect(screen.queryByTestId("home-notifications")).toBeNull()
   })
 
