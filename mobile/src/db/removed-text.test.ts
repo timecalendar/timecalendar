@@ -4,7 +4,6 @@ import fs from "node:fs"
 import path from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
-import { saveTaskPositions } from "@/features/event-checklists/data/first-positions"
 import {
   clearAppDatabase,
   dump,
@@ -96,9 +95,6 @@ describe.each(["delete", "wal"])("with the journal %s", (journal) => {
   })
 
   it("keeps the removed text and the old edits until the file is written again", () => {
-    // What every start of the app reads leaves no statement open.
-    saveTaskPositions()
-
     emptyAndCloseDatabase()
     expect(rows()).toEqual([])
     expect(textsInFiles()).toEqual([OLD, LAST])

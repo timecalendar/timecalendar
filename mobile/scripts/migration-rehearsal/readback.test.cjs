@@ -41,7 +41,7 @@ function fixtureReadback() {
           : `migration-fixture-event-${index}`,
       content: `Synthetic checklist ${index}`,
       is_checked: index % 2 ? 0 : 1,
-      order: index,
+      position: `V${index}V`,
       created_at: index % 2 ? at() : null,
       updated_at: index % 2 ? at(0, 0, 1) : null,
       deleted_at: index === 4 ? at(0, 0, 2) : null,
@@ -110,6 +110,16 @@ test("colour equality is exact and nullable school/timestamp fields are checked"
   state.user_calendars[0].school_name = null
   state.user_calendars[0].created_at = "2020-01-01T00:00:00.000Z"
   assert.equal(snapshot().checks.calendarSourceFields, false)
+})
+
+test("tasks of one class in another order are refused", () => {
+  const { state, snapshot } = fixtureReadback()
+  assert.equal(snapshot().checks.checklistOrder, true)
+  const [, first, , second] = state.checklist_items
+  ;[first.position, second.position] = [second.position, first.position]
+  assert.equal(snapshot().checks.checklistOrder, false)
+  second.position = null
+  assert.equal(snapshot().checks.checklistOrder, false)
 })
 
 test("unknown entity identities refuse readback before any content projection", () => {

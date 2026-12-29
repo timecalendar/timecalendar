@@ -49,7 +49,6 @@ import {
   splitFields,
   takeFromUnknown,
 } from "./sync-unknown"
-import { getTaskOrder } from "./task-order-source"
 
 /** A transaction that is open. The database itself is not one. */
 export type Transaction = Parameters<
@@ -178,8 +177,6 @@ export type DeviceWrite =
     }
   /** Gives what waits in every copy its place (sync-unknown.ts). */
   | { do: "placeLearned" }
-  /** Every task has its position now: `order` follows in every list. */
-  | { do: "numberTasks" }
   /** Empties every table that belongs to one server. */
   | { do: "empty" }
 
@@ -325,10 +322,6 @@ interface Context {
   typed: Map<string, Fields>
   /** The undos that this call plays. */
   played: Map<DeviceWrite, Undo>
-  /** The classes and events whose tasks have to be numbered again. */
-  lists: Set<string>
-  /** False while `order` alone says what the student saw (task-order-source.ts). */
-  hasPositions: boolean
 }
 
 /** An app writes these with a meaning of their own, also when they are empty. */
@@ -549,8 +542,8 @@ function newRow(kind: RecordKind, id: string, now: string): Row {
       return {
         uuid: id,
         isChecked: false,
-        // `numberTasks` gives the real order.
-        order: Number.MAX_SAFE_INTEGER,
+        // Nothing reads it: the tasks are in the order of their positions.
+        order: 0,
         createdAt: now,
         updatedAt: now,
         fieldStates: canonicalJson({ done: "unset" }),
@@ -810,7 +803,7 @@ function fillMissing(context: Context, edit: CreateEdit): Outcome {
 }
 
 function save(context: Context, edit: Save): Outcome {
-  const { tx, statements, now, byStudent, lists } = context
+  const { tx, statements, now, byStudent } = context
   const { kind, isRepair } = edit
   const back =
     edit.do === "create" && edit.deletion
@@ -871,7 +864,6 @@ function save(context: Context, edit: Save): Outcome {
     if (changed && !back?.isAsBefore)
       announce(context, { ...reduce(action, id, before), unknown }, [])
     noteTyped(context, edit, id, before)
-    if (kind === "task") lists.add((patch.eventUid as string).trim())
     statements.insert(table, { ...base, ...patch, ...beside })
     // Before the copy of an undo: what a column refused stays in it.
     takeFromUnknown(context, { kind, record: id }, Object.keys(before))
@@ -921,14 +913,6 @@ function save(context: Context, edit: Save): Outcome {
   if (kind === "personalEvent") rekeyTasks(context, id)
   if (kind === "calendar" && beside.id !== undefined && beside.id !== row.id)
     replaceServerCalendar(tx, row.id as string, beside.id as string)
-
-  if (kind === "task") {
-    const list = (row.eventUid as string).trim()
-    const nextList = ((patch.eventUid as string | undefined) ?? list).trim()
-    // An owner found for an old task leaves it where it is: `order` is then the only
-    // trace of its place, until it has a position.
-    if ("position" in patch || nextList !== list) lists.add(list).add(nextList)
-  }
 
   const update = {
     ...(row[idName] === record ? {} : { [idName]: record }),
@@ -1020,7 +1004,7 @@ function remove(
   context: Context,
   { kind, record }: Extract<StudentEdit, { do: "delete" }>,
 ): Outcome {
-  const { tx, lists, typed } = context
+  const { tx, typed } = context
   const id = presentId(context, kind, record)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
   const found = findRows(context, kind, id)
@@ -1042,7 +1026,6 @@ function remove(
       const { owner } = fieldsOf(context, "task", task) as RecordFields["task"]
       return "personalEvent" in owner
     })
-  if (kind === "task") lists.add((rows[0]!.eventUid as string).trim())
   const deletion =
     announce(context, { do: "delete", kind, record: id, fields: {} }, [
       { kind, row: rows[0]! },
@@ -1137,38 +1120,6 @@ function tasksOf(queries: Queries, eventUid: string) {
     .all({ id: eventUid })
 }
 
-const { order, position, uuid } = checklistItems
-
-/** The rule of `compareTasks` (`client-core`), then the tasks without a position. */
-const byPlace = sql`${position} is null, ${position}, case when ${position} is null then ${order} end, ${uuid}`
-
-/**
- * Keeps the integer `order` in line with the positions, at the end of the call. Only
- * an older build reads it: it knows nothing of the positions.
- *
- * While the positions could not be saved, `order` is all that is left of what the
- * student saw: the tasks keep it, and those that arrive come after.
- */
-function numberTasks({ tx, statements, lists, hasPositions }: Context): void {
-  const list = trimmedId(checklistItems.eventUid)
-  const tasks = tx
-    .select({ uuid, list, order })
-    .from(checklistItems)
-    // One read of the table, whatever the number of lists.
-    .where(
-      sql`${list} in (select value from json_each(${JSON.stringify([...lists])}))`,
-    )
-    .orderBy(hasPositions ? byPlace : sql`${order}, ${byPlace}`)
-    .all()
-  const counts = new Map<string, number>()
-  for (const task of tasks) {
-    const rank = (counts.get(task.list) ?? 0) + 1
-    counts.set(task.list, rank)
-    if (task.order !== rank)
-      statements.update(checklistItems, { order: rank }, uuid, task.uuid)
-  }
-}
-
 /** What waits for one item, and this version accepts. */
 interface Waiting extends RecordRef {
   kind: RecordKind
@@ -1229,7 +1180,7 @@ function findWaiting(
 
 /** What waits for the items that a write reads, changes or takes away. */
 function waitingFor(context: Context, change: DeviceWrite): readonly Waiting[] {
-  if (change.do === "numberTasks" || change.do === "empty") return []
+  if (change.do === "empty") return []
   if (change.do === "placeLearned") return findWaiting(context)
   // Found by the id of the server too: with so few calendars, all of them.
   if (change.do === "describeCalendar" || change.kind === "calendar")
@@ -1258,8 +1209,6 @@ function place(context: Context, waiting: Waiting): void {
   if (!isHere && !canCreate) return
   const names = Object.keys(fields)
   takeFromUnknown(context, waiting, names)
-  // Its order is the one of the account, also while the older ones are not saved.
-  if (names.includes("position")) context.hasPositions = true
   // An account names the events by the ids that they have there, not those of an undo.
   save(
     { ...context, byStudent: false, restored: new Map(), typed: new Map() },
@@ -1286,14 +1235,6 @@ function write(context: Context, change: DeviceWrite): Outcome {
     case "describeCalendar":
       return describeCalendar(context, change)
     case "placeLearned":
-      return { record: "", outcome: "saved" }
-    case "numberTasks":
-      for (const { list } of context.tx
-        .selectDistinct({ list: trimmedId(checklistItems.eventUid) })
-        .from(checklistItems)
-        .all())
-        context.lists.add(list)
-      context.hasPositions = true
       return { record: "", outcome: "saved" }
     case "empty":
       emptyEveryTable(context.tx)
@@ -1370,11 +1311,8 @@ export function createRecordWriter(
         restored: new Map(),
         typed: new Map(),
         played,
-        lists: new Set(),
-        hasPositions: getTaskOrder() !== "integer",
       }
       const outcomes = changes.map((change) => play(context, change))
-      if (context.lists.size > 0) numberTasks(context)
       // The last write is taken back first.
       const undo = [...outcomes].reverse().flatMap((one) => one.undo ?? [])
       // Nobody takes back what the device wrote.

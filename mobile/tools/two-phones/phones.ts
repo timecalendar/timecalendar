@@ -19,7 +19,6 @@ import {
 } from "@/features/account/data/session/id-token"
 import { eraseIdentity } from "@/features/account/data/session/identity"
 import { addCalendarFromToken } from "@/features/calendar-sources/data/user-calendars/add-from-token"
-import { saveTaskPositionsAtStart } from "@/features/event-checklists/data"
 import { remove, STORAGE_KEYS } from "@/storage"
 import {
   type AppUnderTest,
@@ -212,7 +211,6 @@ export function newPhone(): Phone {
       eraseIdentity()
       remove(STORAGE_KEYS.accountLeaving)
       if (phone.disk) writeDisk(database, phone.disk)
-      saveTaskPositionsAtStart()
       const app = await openApp()
       try {
         await what(app)

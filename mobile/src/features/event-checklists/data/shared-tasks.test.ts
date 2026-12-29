@@ -56,7 +56,7 @@ const uidOf = (name: string) => classes[name]!.uid.trim()
 const orderOn = (uid: string) =>
   (readTasks().byEvent.get(uid) ?? []).map(({ item }) => item.uuid)
 
-/** Tasks of one event, with these positions and an old order that says the opposite. */
+/** Tasks of one event, with these positions, stored in the opposite order. */
 function insertPlaced(positions: Record<string, string | undefined>) {
   insertPersonalEvent("event-1")
   Object.entries(positions)
@@ -64,7 +64,10 @@ function insertPlaced(positions: Record<string, string | undefined>) {
     .forEach(([uuid, position], index) => {
       insertOldTask(uuid, "event-1", index)
       db.update(checklistItems)
-        .set({ owner: '{"personalEvent":"event-1"}', position })
+        .set({
+          owner: '{"personalEvent":"event-1"}',
+          position: position ?? null,
+        })
         .where(eq(checklistItems.uuid, uuid))
         .run()
     })

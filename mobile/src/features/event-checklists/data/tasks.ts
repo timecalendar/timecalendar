@@ -17,14 +17,12 @@ import {
   checklistItems,
   dateMarks,
   db,
-  getTaskOrder,
   ID_PADDING,
   inArray,
   personalEvents,
   readTaskOwner,
   sql,
   subscribeToTableChanges,
-  type TaskOrder,
   type TaskOwner,
   trackTableChanges,
   userCalendars,
@@ -148,27 +146,8 @@ function readOwnerOnce(row: Row, today: () => StudentTimetable): Owner {
   return owner
 }
 
-/** Without a position it comes after the others, in the order of an older version. */
-const placeOf = ({ position, order }: Row): string =>
-  position ?? `~${String(Math.max(order, 0)).padStart(16, "0")}`
-
-const compareText = (a: string, b: string): number =>
-  a < b ? -1 : a > b ? 1 : 0
-
-const byInteger = (a: Found, b: Found): number =>
-  a.row.order - b.row.order || compareText(a.id, b.id)
-
-/**
- * The list of a class or an event as the version before sorted it: by `order`, except
- * a class that the school made again. Its tasks come from several lists, and each one
- * has an `order` of its own.
- */
-function compareAsBefore(tasks: readonly Found[]): typeof byInteger {
-  const lists = new Set(tasks.map(({ row }) => row.eventUid.trim()))
-  return lists.size === 1
-    ? byInteger
-    : (a, b) => compareText(a.position, b.position) || byInteger(a, b)
-}
+/** An account can send a task without a position: it comes after those that have one. */
+const LAST = "~"
 
 const toTask =
   (eventUid: string | null) =>
@@ -203,13 +182,9 @@ function tasksByDate(
   return byDate
 }
 
-/**
- * Reads and finds every task. `readTasks` keeps the answer. With "integer", each list
- * has the order that the version before showed.
- */
+/** Reads and finds every task. `readTasks` keeps the answer. */
 export function loadTasks(
   reader: Reader = db,
-  order: TaskOrder = getTaskOrder(),
   today: () => StudentTimetable = readTimetable,
 ): TaskBook {
   const rows = reader.select().from(checklistItems).all()
@@ -220,7 +195,7 @@ export function loadTasks(
   const tasks = rows.map((row): Found => ({
     ...readOwnerOnce(row, today),
     id: row.uuid,
-    position: placeOf(row),
+    position: row.position ?? LAST,
     row,
   }))
   const needsClasses = tasks.some(({ owner }) => "class" in owner)
@@ -240,18 +215,15 @@ export function loadTasks(
   const byEvent = new Map(
     [...groups].map(([uid, own]) => [
       uid,
-      own
-        .sort(order === "integer" ? compareAsBefore(own) : compareTasks)
-        .map(toTask(uid)),
+      own.sort(compareTasks).map(toTask(uid)),
     ]),
   )
   const first = firstDates(stored)
-  const withoutOwner =
-    order === "integer"
-      ? [...matched.withoutOwner].sort(byInteger)
-      : matched.withoutOwner
   return {
-    tasks: [...[...byEvent.values()].flat(), ...withoutOwner.map(toTask(null))],
+    tasks: [
+      ...[...byEvent.values()].flat(),
+      ...matched.withoutOwner.map(toTask(null)),
+    ],
     byEvent,
     byDate: tasksByDate(byEvent, first.shown),
     classRows:
@@ -301,7 +273,7 @@ export function readTasks(): TaskBook {
  */
 export function loadTasksOfNow(): TaskBook {
   let timetable: StudentTimetable | undefined
-  return loadTasks(undefined, undefined, () => (timetable ??= loadTimetable()))
+  return loadTasks(undefined, () => (timetable ??= loadTimetable()))
 }
 
 /**

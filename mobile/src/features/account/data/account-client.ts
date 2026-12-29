@@ -16,8 +16,7 @@ import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { randomUUID } from "expo-crypto"
 
 import { getApiBaseUrl } from "@/api/config"
-import { getTaskOrder, syncStorage } from "@/db"
-import { saveTaskPositionsAtStart } from "@/features/event-checklists/data"
+import { syncStorage } from "@/db"
 import { createSyncNetwork } from "@/features/sync/data/network"
 import { recordUnknownError } from "@/firebase"
 
@@ -41,9 +40,6 @@ const NO_ANSWER = { status: "none", isOffline: false } as const
 /** A joining that [Cancel] or another sign-in ended. Nobody waits for this answer. */
 const STOPPED: JoinStep = { step: "failed", reason: "unavailable" }
 
-/** The tasks here have no positions yet, and saving them failed for lack of room. */
-const NO_POSITIONS: JoinStep = { step: "failed", reason: "noSpace" }
-
 const JOINING: SyncState = { status: "joining", keeps: syncStorage.keeps }
 
 /** What the data says when the session of its student goes on. */
@@ -62,16 +58,6 @@ function isLeaving(operation: SyncOperation): boolean {
   if (operation.do === "remember") return operation.memory.status === "kept"
   if (operation.do === "erase") return operation.parts.includes("memory")
   return operation.do === "putBack"
-}
-
-/**
- * The first start of this version gives positions to the tasks, and a full phone can
- * refuse it. No data of an account comes here before: the positions saved later would
- * go over a move made on another device.
- */
-function hasTaskPositions(): boolean {
-  if (getTaskOrder() !== "position") saveTaskPositionsAtStart()
-  return getTaskOrder() === "position"
 }
 
 export type AccountClient = {
@@ -127,8 +113,7 @@ export function createAccountClient(session: PhoneSession): AccountClient {
   const network: SyncNetwork = {
     sync: (request) =>
       // A sync of the student before may still run when the next one signs in.
-      (isUnjoined() && engine.getState().status !== "joining") ||
-      !hasTaskPositions()
+      isUnjoined() && engine.getState().status !== "joining"
         ? Promise.resolve(NO_ANSWER)
         : heard(calls.sync(request)),
     readAccount: () => heard(calls.readAccount()),
@@ -147,15 +132,7 @@ export function createAccountClient(session: PhoneSession): AccountClient {
           asked[0].some(isLeaving)
         )
           throw new Error("Somebody else has signed in")
-        const result = await syncStorage.apply(...asked)
-        const [operations] = asked
-        // The copy can be older than the positions. Checked before any screen reads it.
-        if (
-          result === "applied" &&
-          operations.some((operation) => operation.do === "putBack")
-        )
-          saveTaskPositionsAtStart()
-        return result
+        return syncStorage.apply(...asked)
       }
       await session.whenSaved()
       // The engine decides again, for the student who is there now.
@@ -207,7 +184,6 @@ export function createAccountClient(session: PhoneSession): AccountClient {
     turn = own
     const run = async (): Promise<JoinStep> => {
       if (turn !== own) return STOPPED
-      if (!hasTaskPositions()) return NO_POSITIONS
       const answer = await ask(own)
       if (answer.step !== "done") return answer
       await session.whenSaved()

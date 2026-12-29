@@ -51,14 +51,13 @@ function placeAll(
   )
   const positions = new Map<string, string>()
   for (const [id, list] of lists) {
-    // None fits after a damaged position: the next start of the app places them all.
-    const free = placeAfter(last.get(id) ?? "", list.length) ?? []
+    // None fits after a damaged position: they still keep their own order.
+    const free =
+      placeAfter(last.get(id) ?? "", list.length) ??
+      placeAfter("", list.length)!
     list
       .sort((a, b) => a.order - b.order || (a.uuid < b.uuid ? -1 : 1))
-      .forEach(({ uuid }, index) => {
-        const position = free[index]
-        if (position) positions.set(uuid, position)
-      })
+      .forEach(({ uuid }, index) => positions.set(uuid, free[index]!))
   }
   return positions
 }
@@ -100,12 +99,12 @@ export function importTasks(
         : events.has(id)
           ? { personalEvent: id }
           : { classId: id }
-      const position = positions.get(uuid)
+      const position = positions.get(uuid)!
       return {
         do: "create",
         kind: "task",
         record: uuid,
-        fields: { owner, text, done, ...(position && { position }) },
+        fields: { owner, text, done, position },
         details: {
           createdAt,
           updatedAt,

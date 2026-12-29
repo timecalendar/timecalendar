@@ -28,7 +28,6 @@ import {
 } from "@/test-support/task-database"
 
 import { saveTaskOwnersAtStart } from "./class-copies"
-import { saveTaskPositionsAtStart } from "./first-positions"
 import {
   addTask,
   attachTask,
@@ -83,17 +82,23 @@ const listOf = (event: string) =>
     .byEvent.get(event)
     ?.map(({ item }) => item) ?? []
 const texts = (event: string) => listOf(event).map(({ content }) => content)
-const orders = () =>
-  Object.fromEntries(
-    [...readTaskRows()].map(([uuid, { order }]) => [uuid, order]),
-  )
+
+/** A task that an account sent without a position. */
+const learnUnplaced = (record: string, personalEvent: string) =>
+  writeSyncOperations([
+    {
+      do: "put",
+      kind: "task",
+      record,
+      fields: { owner: { personalEvent }, text: `Task ${record}` },
+    },
+  ])
 
 describe("addTask", () => {
   it("keeps a copy of the class, and puts the task last", () => {
     const first = addTask(" C-1 ", "First")
-    const second = addTask("C-1", "Second")
+    addTask("C-1", "Second")
     expect(texts("C-1")).toEqual(["First", "Second"])
-    expect(orders()).toEqual({ [first]: 1, [second]: 2 })
     expect(ownerOf(first)).toMatchObject({
       class: { uid: "C-1", title: "Algèbre TD", start: "2026-10-05T06:00:00Z" },
     })
@@ -134,11 +139,16 @@ describe("addTask", () => {
     expect(texts("C-1")).toEqual(["Notebook"])
   })
 
-  it("comes after the tasks of an older version, that have no position", () => {
-    insertOldTask("a", "C-1", 1)
-    insertOldTask("b", "C-1", 2)
-    addTask("C-1", "Last")
-    expect(texts("C-1")).toEqual(["Task a", "Task b", "Last"])
+  it("comes after the tasks that an account sent without a position", () => {
+    insertOldTask("z", "pers-1", 1)
+    learnUnplaced("b", "pers-1")
+    learnUnplaced("a", "pers-1")
+    expect(texts("pers-1")).toEqual(["Task z", "Task a", "Task b"])
+    addTask("pers-1", "Last")
+    expect(texts("pers-1")).toEqual(["Task z", "Task a", "Task b", "Last"])
+    // They have one now, and stay where the student saw them.
+    const rows = [...readTaskRows().values()]
+    expect(rows.map(({ position }) => position)).not.toContain(null)
   })
 })
 
@@ -148,7 +158,6 @@ describe("changes of a task", () => {
     insertOldTask("b", "C-1", 2)
     insertOldTask("c", "C-1", 3)
     saveTaskOwnersAtStart()
-    saveTaskPositionsAtStart()
   })
 
   it("change the text and the tick of that task only", () => {
@@ -161,15 +170,14 @@ describe("changes of a task", () => {
     expect(after.get("b")).toEqual(before.get("b"))
   })
 
-  it("reorder writes only the task that moved, once the positions are there", () => {
+  it("reorder writes only the task that moved", () => {
     reorderTasks("C-1", ["a", "c", "b"])
     expect(texts("C-1")).toEqual(["Task a", "Task c", "Task b"])
-    expect(orders()).toEqual({ a: 1, b: 3, c: 2 })
 
     const before = readTaskRows()
     reorderTasks("C-1", ["b", "a", "c"])
     const after = readTaskRows()
-    expect(orders()).toEqual({ a: 2, b: 1, c: 3 })
+    expect(texts("C-1")).toEqual(["Task b", "Task a", "Task c"])
     for (const uuid of ["a", "c"])
       expect(after.get(uuid)?.position).toBe(before.get(uuid)?.position)
   })
@@ -259,8 +267,6 @@ describe("changes of a task", () => {
     expect(texts("C-2")).toEqual(["Already there", "Bring the coat"])
     expect(texts("C-1")).toEqual(["Task a", "Task c"])
     expect(ownerOf("b")).toMatchObject({ class: { uid: "C-2" } })
-    // What an older version reads.
-    expect(readTaskRows().get("b")).toMatchObject({ eventUid: "C-2", order: 2 })
 
     undoTaskEdit(undo, "Europe/Paris")
     expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
@@ -275,6 +281,49 @@ describe("changes of a task", () => {
       owner: null,
       eventUid: "LATER",
     })
+  })
+
+  // An undo can give the task another id: only a position keeps its place.
+  it.each([
+    ["on an event", "pers-1"],
+    ["on nothing that the phone has", "gone"],
+  ])("undo keeps the order of tasks without a position, %s", (_name, event) => {
+    for (const uuid of ["x", "y", "z"]) learnUnplaced(uuid, event)
+    const shown = () =>
+      readTasks()
+        .tasks.filter(({ item }) => "xyz".includes(item.uuid))
+        .map(({ item, position }) => [item.uuid, position !== null])
+    const placed = ["x", "y", "z"].map((uuid) => [uuid, true])
+
+    undoTaskEdit(attachTask("z", "C-2"), "Europe/Paris")
+    expect(shown()).toEqual(placed)
+
+    for (const uuid of ["x", "y", "z"]) {
+      removeTask(uuid)
+      learnUnplaced(uuid, event)
+    }
+    undoTaskEdit(removeTask("y"), "Europe/Paris")
+    expect(shown()).toEqual(placed)
+  })
+
+  it("a task without a position takes one after the others, which move only without room", () => {
+    const place = (position: string) =>
+      writeSyncOperations([
+        { do: "put", kind: "task", record: "a", fields: { position } },
+      ])
+    for (const uuid of ["a", "y", "z"]) learnUnplaced(uuid, "gone")
+    place("W0V")
+    removeTask("z")
+    expect(readTaskRows().get("a")!.position).toBe("W0V")
+    expect(readTaskRows().get("y")!.position! > "W0V").toBe(true)
+
+    learnUnplaced("z", "gone")
+    place(FULL)
+    writeSyncOperations([{ do: "remove", kind: "task", record: "y" }])
+    undoTaskEdit(attachTask("z", "C-2"), "Europe/Paris")
+    const rows = readTaskRows()
+    expect(rows.get("a")!.position).not.toBe(FULL)
+    expect(rows.get("a")!.position! < rows.get("z")!.position!).toBe(true)
   })
 
   it("attach puts the task on an event of the student", () => {
