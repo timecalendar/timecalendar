@@ -15,7 +15,6 @@ import {
 } from "@/features/legacy-migration/data/types"
 import { STORAGE_KEYS } from "@/storage"
 
-import { ID_PADDING } from "./record-kinds"
 import type { Transaction } from "./write-records"
 
 const REMOVED = "data-removed"
@@ -215,14 +214,11 @@ export function createMigrationRepository(
     })
   }
   function readEntity({ store, id }: EntityCandidate): Row | null {
-    // Its padding is not a part of the id of an event: the exact one first.
+    // Written without its padding, which is not a part of the id of an event.
     if (store === "personal_events")
       return sqlite.getFirstSync<Row>(
-        `SELECT * FROM personal_events WHERE trim(uid, ?) = ?
-         ORDER BY uid = ? DESC LIMIT 1`,
-        ID_PADDING,
+        "SELECT * FROM personal_events WHERE uid = ?",
         id.trim(),
-        id,
       )
     const primary = store === "user_calendars" ? "id" : "uuid"
     return sqlite.getFirstSync<Row>(

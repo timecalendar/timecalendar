@@ -71,7 +71,7 @@ beforeEach(() => {
       }),
     ])
     .run()
-  insertPersonalEvent("  pers-1  ")
+  insertPersonalEvent("pers-1")
 })
 
 /** The last position there is. */
@@ -348,13 +348,4 @@ it("orders the tasks of a class that the school made again under another id", ()
   const uuid = listOf("NEW")[2]!.uuid
   reorderTasks("NEW", ["b", uuid, "a"])
   expect(texts("NEW")).toEqual(["Task b", "Later", "Task a"])
-})
-
-it("changes a task whose stored id has spaces around it", () => {
-  insertOldTask("a", "  pers-1  ")
-  expect(listOf("pers-1")).toMatchObject([{ uuid: "a", eventUid: "pers-1" }])
-  setTaskDone("a", true)
-  expect(listOf("pers-1")[0]?.isChecked).toBe(true)
-  removeTask("a")
-  expect(listOf("pers-1")).toEqual([])
 })

@@ -123,7 +123,7 @@ describe("the first start", () => {
   })
 
   it("moves nothing onto a personal event: the old app hid none by its id", () => {
-    insertPersonalEvent(" \u00a0pers-1\u00a0")
+    insertPersonalEvent("pers-1")
     saveOldText({ uidHiddenEvents: ["pers-1"] })
     expect(marksOfToday()).toEqual(NOTHING)
     expect(readMarkTable()).toEqual([])

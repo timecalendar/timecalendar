@@ -15,7 +15,6 @@ import {
   type RecordFields,
   type StudentEdit,
   type Transaction,
-  trimmedId,
   writeStudentEdits,
 } from "@/db"
 import {
@@ -142,7 +141,7 @@ const hasEvent = (tx: Transaction, eventUid: string): boolean =>
   tx
     .select({ uid: personalEvents.uid })
     .from(personalEvents)
-    .where(eq(trimmedId(personalEvents.uid), eventUid))
+    .where(eq(personalEvents.uid, eventUid))
     .get() !== undefined
 
 const hasTask = (tx: Transaction, uuid: string): boolean =>

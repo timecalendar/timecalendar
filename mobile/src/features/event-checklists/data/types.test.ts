@@ -38,10 +38,4 @@ describe("rowToChecklistItem", () => {
       new Date("2026-06-16T08:00:00.000Z"),
     )
   })
-
-  it("takes away the blanks around the id of an event of the old app", () => {
-    expect(rowToChecklistItem({ ...row, eventUid: " ev-1 " }, 1).eventUid).toBe(
-      "ev-1",
-    )
-  })
 })

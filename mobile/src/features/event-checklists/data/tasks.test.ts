@@ -58,7 +58,7 @@ describe("readTasks", () => {
 
   it("gives the class and the event of each task with it", () => {
     insertCalendars("cal-1")
-    insertPersonalEvent(" pers-1 ")
+    insertPersonalEvent("pers-1")
     insertPersonalEvent("pers-2")
     db.insert(calendarEvents)
       .values([classRow({ uid: "C-1" }), classRow({ uid: "C-2" })])
@@ -67,7 +67,7 @@ describe("readTasks", () => {
     insertOldTask("b", "pers-1")
     const { classRows, eventRows } = readTasks()
     expect(classRows.map(({ uid }) => uid)).toEqual(["C-1"])
-    expect(eventRows.map(({ uid }) => uid)).toEqual([" pers-1 "])
+    expect(eventRows.map(({ uid }) => uid)).toEqual(["pers-1"])
   })
 
   it("keeps a task whose owner cannot be read, on no class and beside the others", () => {

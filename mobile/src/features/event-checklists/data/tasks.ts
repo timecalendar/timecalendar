@@ -17,11 +17,9 @@ import {
   checklistItems,
   dateMarks,
   db,
-  ID_PADDING,
   inArray,
   personalEvents,
   readTaskOwner,
-  sql,
   subscribeToTableChanges,
   type TaskOwner,
   trackTableChanges,
@@ -109,7 +107,7 @@ interface Found extends Owner {
 const NO_CLASSES: Index = indexTimetable([], [])
 
 function readOwner(row: Row, today: () => StudentTimetable): Owner {
-  const id = row.eventUid.trim()
+  const id = row.eventUid
   const known = readTaskOwner(row.owner)
   // The id beside a damaged copy may be the one of another class today.
   if (known === "damaged")
@@ -201,7 +199,7 @@ export function loadTasks(
   const matched = matchTasks(
     tasks,
     needsClasses ? today().index : NO_CLASSES,
-    stored.rows.map(({ uid }) => ({ id: uid.trim() })),
+    stored.rows.map(({ uid }) => ({ id: uid })),
   )
 
   const groups = new Map<string, Found[]>()
@@ -232,15 +230,10 @@ export function loadTasks(
             .select(classColumns)
             .from(calendarEvents)
             .where(
-              and(
-                preferredClass,
-                inArray(sql`trim(${classEventId}, ${ID_PADDING})`, [
-                  ...byEvent.keys(),
-                ]),
-              ),
+              and(preferredClass, inArray(classEventId, [...byEvent.keys()])),
             )
             .all(),
-    eventRows: first.rows.filter(({ uid }) => byEvent.has(uid.trim())),
+    eventRows: first.rows.filter(({ uid }) => byEvent.has(uid)),
   }
 }
 

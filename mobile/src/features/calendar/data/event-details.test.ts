@@ -59,7 +59,6 @@ jest.mock("@/db", () => {
           : mockSyncedLive,
     // The row→domain mappers now live on the @/db seam — supply the real impls.
     ...jest.requireActual<object>("@/db/mappers"),
-    trimmedId: (column: string) => `trimmed ${column}`,
     eventOfPartOf: (column: string) => `event of ${column}`,
   }
 })
@@ -241,41 +240,25 @@ describe("useEventDetails", () => {
     expect(result.current.event?.kind).toBe("synced")
   })
 
-  it("finds a legacy whitespace-padded personal row by its trimmed uid", async () => {
+  it("finds a personal row by its uid, with its series", async () => {
     mockSyncedLive = { data: [], updatedAt: new Date() }
     mockPersonalLive = {
-      data: [personalRow({ uid: "  pers-1\t" })],
+      data: [personalRow({ uid: "pers-1" })],
       updatedAt: new Date(),
     }
     const { result } = await renderHook(() => useEventDetails("pers-1"))
     expect(result.current.event?.kind).toBe("personal")
     expect(result.current.event?.title).toBe("Dentist")
-    // Routed onward under the trimmed uid, like every other surface.
     expect(result.current.event?.id).toBe("pers-1")
-    // The personal lookup matches the exact uid OR the trimmed stored one,
-    // and takes the series too, and the events that changed dates name.
+    // The lookup takes the series too, and the events that changed dates name.
     expect(mockWhere.personalEvents).toEqual({
       op: "or",
       terms: [
         { op: "eq", col: "personalEvents.uid", val: "pers-1" },
-        { op: "eq", col: "trimmed personalEvents.uid", val: "pers-1" },
         expect.objectContaining({ op: "or" }),
-        { op: "inArray", col: "trimmed personalEvents.uid" },
+        { op: "inArray", col: "personalEvents.uid" },
       ],
     })
-  })
-
-  it("prefers the exact personal row over a padded duplicate", async () => {
-    mockSyncedLive = { data: [], updatedAt: new Date() }
-    mockPersonalLive = {
-      data: [
-        personalRow({ uid: " pers-1 ", title: "Old" }),
-        personalRow({ uid: "pers-1", title: "Current" }),
-      ],
-      updatedAt: new Date(),
-    }
-    const { result } = await renderHook(() => useEventDetails("pers-1"))
-    expect(result.current.event?.title).toBe("Current")
   })
 
   it("resolves not-found (never loading) for a missing uid", async () => {

@@ -41,7 +41,7 @@ const at = (uid: string, day?: string) => {
 
 describe("without an event that repeats", () => {
   // The screens draw again when this array is another one.
-  const stored = storedEvents([DENTIST, { ...DENTIST, uid: " padded " }], [])
+  const stored = storedEvents([DENTIST, { ...DENTIST, uid: "oral" }], [])
 
   it("gives back the very rows of the database", () => {
     expect(datesInRange(stored, FIRST_FIVE_WEEKS.range)).toBe(stored.rows)
@@ -55,7 +55,7 @@ describe("without an event that repeats", () => {
     expect(eventAtDate(stored, { uid: "dentist", day: "2026-11-01" })).toBe(
       DENTIST,
     )
-    expect(eventAtDate(stored, { uid: "padded" })).toBe(stored.rows[1])
+    expect(eventAtDate(stored, { uid: " oral " })).toBe(stored.rows[1])
     expect(eventAtDate(stored, { uid: "gone" })).toBeUndefined()
   })
 })

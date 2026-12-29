@@ -82,9 +82,9 @@ const breakWrites = () => {
 }
 
 describe("useChecklist", () => {
-  it("gives the tasks of the class, in order, also those with a padded id", async () => {
+  it("gives the tasks of the class, in order", async () => {
     insertOldTask("b", "C-1", 2)
-    insertOldTask("a", " C-1 ", 1)
+    insertOldTask("a", "C-1", 1)
     insertOldTask("other", "C-10", 1)
     const list = await openList()
     expect(list.uuids()).toEqual(["a", "b"])

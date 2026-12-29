@@ -5,7 +5,7 @@ import {
   type SyncMemory,
   type SyncOperation,
 } from "@timecalendar/client-core/sync"
-import { and, eq, inArray, ne, sql } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 
 import { copiesBeforeRemoval } from "./class-removal"
@@ -28,13 +28,11 @@ import {
   type RequiredFields,
   type Row,
   serverColumns,
-  trimmedId,
 } from "./record-kinds"
 import { emptyEveryTable } from "./reset"
 import {
   calendarEvents,
   checklistItems,
-  personalEvents,
   syncUnknown,
   userCalendars,
 } from "./schema"
@@ -344,66 +342,22 @@ const idOf = (kind: RecordKind, record: string): string => {
   return id
 }
 
-type PaddedColumn = typeof personalEvents.uid | typeof checklistItems.eventUid
-
-/** The ids that a row writes with blanks around them. Read once for each call. */
-const paddedIds = ({ tx, statements }: Queries, column: PaddedColumn) =>
-  statements.reuse(`padded ${column.name}`, () => {
-    const id = trimmedId(column)
-    const rows = tx
-      .select({ id })
-      .from(column.table)
-      .where(ne(id, column))
-      .all()
-    return new Set(rows.map((row) => row.id))
-  })
-
-/**
- * Among trimmed ids SQLite has to read the whole table, and a first download looks
- * thousands of items up. So only an id that is known to be padded is found that way.
- */
-const isId = (column: PaddedColumn, isPadded: boolean) =>
-  isPadded
-    ? eq(trimmedId(column), sql.placeholder("id"))
-    : eq(column, sql.placeholder("id"))
-
-/**
- * The rule of every search by id in this file. Blanks do not count in this column, and
- * the ids of the other kinds are exact.
- */
-const paddedColumnOf = (kind: RecordKind) =>
-  kind === "personalEvent" ? personalEvents.uid : null
-
-function findRows(queries: Queries, kind: RecordKind, id: string): Row[] {
-  const { tx, statements } = queries
+function findRow(
+  { tx, statements }: Queries,
+  kind: RecordKind,
+  id: string,
+): Row | undefined {
   const { table, id: column } = KIND_TABLES[kind]
-  const padded = paddedColumnOf(kind)
-  const isPadded = padded !== null && paddedIds(queries, padded).has(id)
-  const rows: Row[] = statements
-    .reuse(`find ${isPadded ? "padded " : ""}${kind}`, () =>
+  const [row]: Row[] = statements
+    .reuse(`find ${kind}`, () =>
       tx
         .select()
         .from(table)
-        .where(
-          padded ? isId(padded, isPadded) : eq(column, sql.placeholder("id")),
-        )
+        .where(eq(column, sql.placeholder("id")))
         .prepare(),
     )
     .all({ id })
-  // The exact id first: a padded double is what an older version left.
-  return rows.sort((a, b) => Number(b.uid === id) - Number(a.uid === id))
-}
-
-/**
- * The item, then its doubles with the same contents: those can go with it. Two events
- * whose ids only differ by blanks can also be two events, and the other one stays.
- */
-function sameItem(kind: RecordKind, rows: readonly Row[]): Row[] {
-  if (rows.length < 2) return [...rows]
-  const contents = rows.map((row) =>
-    canonicalJson(readFields(kind, row, () => false)),
-  )
-  return rows.filter((_, index) => contents[index] === contents[0])
+  return row
 }
 
 const isClassId = ({ tx, statements }: Queries, uid: string): boolean =>
@@ -423,7 +377,7 @@ const fieldsOf = (context: Queries, kind: RecordKind, row: Row): Fields =>
     kind,
     row,
     (uid) =>
-      findRows(context, "personalEvent", uid).length > 0 &&
+      findRow(context, "personalEvent", uid) !== undefined &&
       // On the same id, a page shows the class.
       !isClassId(context, uid),
   )
@@ -519,11 +473,6 @@ function diff(
     const unset = isOff ? false : (shown[name] ?? null)
     before[name] = name in known ? known[name] : unset
   }
-
-  // A class can have such an id too, and its tasks are read again in this call.
-  const eventUid = patch.eventUid as string | undefined
-  if (eventUid !== undefined && eventUid !== eventUid.trim())
-    paddedIds(context, checklistItems.eventUid).add(eventUid.trim())
 
   const changed = Object.keys(before).length > 0
   // Always written: the row can hold a state that is no longer true.
@@ -671,10 +620,7 @@ function bringBack(
   const { hooks, restored } = context
   const { kind } = edit
   const id = idOf(kind, edit.record)
-  // Another event can be left under the same id with blanks: it is not this one.
-  const row = findRows(context, kind, id).find(
-    ({ uid }) => kind !== "personalEvent" || uid === id,
-  )
+  const row = findRow(context, kind, id)
   if (
     row &&
     (!hooks.bringBack ||
@@ -758,7 +704,7 @@ const hasSameAccount = (context: Context, deletion?: Deletion): boolean =>
 function fillMissing(context: Context, edit: CreateEdit): Outcome {
   const { kind, deletion } = edit
   const ref = { kind, record: idOf(kind, edit.record) }
-  const [row] = findRows(context, kind, ref.record)
+  const row = findRow(context, kind, ref.record)
   const unchanged: Outcome = { record: ref.record, outcome: "unchanged" }
   if (!row || !hasSameAccount(context, deletion)) return unchanged
   const copy = findUnknown(context, ref)
@@ -797,9 +743,7 @@ function save(context: Context, edit: Save): Outcome {
   const { id, fields } = resolveRestored(context, edit)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
 
-  let [row, ...doubles] = back
-    ? []
-    : sameItem(kind, findRows(context, kind, id))
+  let row = back ? undefined : findRow(context, kind, id)
   if (!row && edit.do === "create" && edit.kind === "calendar" && edit.calendar)
     // The same school calendar added again is the subscription already here.
     row = tx
@@ -852,7 +796,6 @@ function save(context: Context, edit: Save): Outcome {
     // Before the copy of an undo: what a column refused stays in it.
     takeFromUnknown(context, { kind, record: id }, Object.keys(before))
     if (unknown) keepUnknown(context, { kind, record: id }, unknown, false)
-    if (kind === "personalEvent") rekeyTasks(context, id)
     return {
       record: id,
       outcome: "saved",
@@ -892,9 +835,6 @@ function save(context: Context, edit: Save): Outcome {
   else if (changed)
     announce(context, reduce("change", record, before), [{ kind, row }])
   noteTyped(context, edit, record, before)
-  for (const double of doubles)
-    tx.delete(table).where(eq(idColumn, double[idName])).run()
-  if (kind === "personalEvent") rekeyTasks(context, id)
   if (kind === "calendar" && beside.id !== undefined && beside.id !== row.id)
     replaceServerCalendar(tx, row.id as string, beside.id as string)
 
@@ -989,29 +929,26 @@ function remove(
 ): Outcome {
   const { tx, typed } = context
   const id = presentId(context, kind, record)
-  const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
-  const found = findRows(context, kind, id)
-  if (found.length === 0) return { record: id, outcome: "missing" }
-  const rows = sameItem(kind, found)
+  const { table, id: idColumn } = KIND_TABLES[kind]
+  const row = findRow(context, kind, id)
+  if (!row) return { record: id, outcome: "missing" }
 
   if (kind === "calendar")
-    for (const row of rows)
-      for (const edit of copiesBeforeRemoval(tx, row.id as string))
-        // The account sent the deletion. The phone supplies these
-        // repairs, so they go back to the account without an edit time.
-        save({ ...context, byStudent: true }, edit)
+    for (const edit of copiesBeforeRemoval(tx, row.id as string))
+      // The account sent the deletion. The phone supplies these
+      // repairs, so they go back to the account without an edit time.
+      save({ ...context, byStudent: true }, edit)
 
   let tasks: ReturnType<typeof tasksOf> = []
-  // A class can have the same id: its tasks stay. And another event with this id
-  // keeps them all: nothing says which of the two they are on.
-  if (kind === "personalEvent" && rows.length === found.length)
+  // A class can have the same id: its tasks stay.
+  if (kind === "personalEvent")
     tasks = tasksOf(context, id).filter((task) => {
       const { owner } = fieldsOf(context, "task", task) as RecordFields["task"]
       return "personalEvent" in owner
     })
   const deletion =
     announce(context, { do: "delete", kind, record: id, fields: {} }, [
-      { kind, row: rows[0]! },
+      { kind, row },
       ...tasks.map((row) => ({ kind: "task" as const, row })),
     ]) ?? WITHOUT_ACCOUNT
 
@@ -1019,7 +956,7 @@ function remove(
   const copies = [copy]
   const undo: StudentEdit[] = []
   if (kind !== "calendar")
-    undo.push(undoDelete(context, kind, id, rows[0]!, copy, deletion))
+    undo.push(undoDelete(context, kind, id, row, copy, deletion))
   for (const task of tasks) {
     const ofTask = findUnknown(context, { kind: "task", record: task.uuid })
     copies.push(ofTask)
@@ -1031,12 +968,10 @@ function remove(
   for (const { uuid } of tasks)
     tx.delete(checklistItems).where(eq(checklistItems.uuid, uuid)).run()
   if (kind === "calendar")
-    for (const row of rows)
-      tx.delete(calendarEvents)
-        .where(eq(calendarEvents.userCalendarId, row.id as string))
-        .run()
-  for (const row of rows)
-    tx.delete(table).where(eq(idColumn, row[idName])).run()
+    tx.delete(calendarEvents)
+      .where(eq(calendarEvents.userCalendarId, row.id as string))
+      .run()
+  tx.delete(table).where(eq(idColumn, id)).run()
   // Another item under this id would be typed by nobody yet.
   typed.delete(`${kind} ${id}`)
   for (const { uuid } of tasks) typed.delete(`task ${uuid}`)
@@ -1072,36 +1007,12 @@ function describeCalendar(
   return { record: calendarId, outcome: changes > 0 ? "saved" : "missing" }
 }
 
-/** Tasks of an event imported with a padded id follow it to the clean one. */
-function rekeyTasks(queries: Queries, id: string): void {
-  const { tx, statements } = queries
-  if (!paddedIds(queries, checklistItems.eventUid).has(id)) return
-  statements
-    .reuse("rekey tasks", () =>
-      tx
-        .update(checklistItems)
-        .set({ eventUid: sql`${sql.placeholder("id")}` })
-        .where(
-          and(
-            eq(trimmedId(checklistItems.eventUid), sql.placeholder("id")),
-            ne(checklistItems.eventUid, sql.placeholder("id")),
-          ),
-        )
-        .prepare(),
-    )
-    .run({ id })
-}
-
-function tasksOf(queries: Queries, eventUid: string) {
-  const { tx, statements } = queries
-  const { eventUid: column } = checklistItems
-  const isPadded = paddedIds(queries, column).has(eventUid)
-  return statements
-    .reuse(`tasks of a ${isPadded ? "padded " : ""}list`, () =>
-      tx.select().from(checklistItems).where(isId(column, isPadded)).prepare(),
-    )
-    .all({ id: eventUid })
-}
+const tasksOf = ({ tx }: Queries, eventUid: string) =>
+  tx
+    .select()
+    .from(checklistItems)
+    .where(eq(checklistItems.eventUid, eventUid))
+    .all()
 
 /** What waits for one item, and this version accepts. */
 interface Waiting extends RecordRef {
@@ -1140,8 +1051,7 @@ function findWaiting(
   const here = new Set(
     [...new Set(parts.map(({ kind }) => kind))].flatMap((kind) => {
       const { table, id: column } = KIND_TABLES[kind]
-      const padded = paddedColumnOf(kind)
-      const id = padded ? trimmedId(padded) : sql<string>`${column}`
+      const id = sql<string>`${column}`
       const ids = JSON.stringify(
         parts.flatMap((part) =>
           part.kind === kind ? [cleanId(kind, part.record)] : [],
@@ -1171,14 +1081,11 @@ function waitingFor(context: Context, change: DeviceWrite): readonly Waiting[] {
   const { kind } = change
   const record = presentId(context, kind, change.record)
   const copy = findUnknown(context, { kind, record })
-  // Tasks go or move with their event, and one can wait for this very owner.
-  const areTasksMoved =
-    kind === "personalEvent" &&
-    (change.do === "delete" ||
-      paddedIds(context, checklistItems.eventUid).has(record))
+  // Tasks go with their event, and one can wait for this very owner.
+  const doTasksGo = kind === "personalEvent" && change.do === "delete"
   return [
     ...(copy ? acceptedOf(copy) : []),
-    ...(areTasksMoved ? findWaiting(context, "task") : []),
+    ...(doTasksGo ? findWaiting(context, "task") : []),
   ]
 }
 
@@ -1188,7 +1095,7 @@ function waitingFor(context: Context, change: DeviceWrite): readonly Waiting[] {
  */
 function place(context: Context, waiting: Waiting): void {
   const { kind, record, fields, canCreate } = waiting
-  const isHere = findRows(context, kind, cleanId(kind, record)).length > 0
+  const isHere = findRow(context, kind, cleanId(kind, record)) !== undefined
   if (!isHere && !canCreate) return
   const names = Object.keys(fields)
   takeFromUnknown(context, waiting, names)
@@ -1342,7 +1249,7 @@ export function createRecordWriter(
       { tx = database }: { tx?: Writer } = {},
     ): Partial<RecordFields[K]> | undefined {
       const context = { tx, statements: createStatements(tx) }
-      const [row] = findRows(context, kind, idOf(kind, record))
+      const row = findRow(context, kind, idOf(kind, record))
       return row && (fieldsOf(context, kind, row) as Partial<RecordFields[K]>)
     },
   }

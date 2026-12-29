@@ -19,7 +19,6 @@ import {
   readJsonObject,
   type RecordKind,
   type Row,
-  trimmedId,
 } from "./record-kinds"
 import {
   calendarEvents,
@@ -52,11 +51,8 @@ export function toAccountFields(fields: Fields): AccountFields {
   return renamed as AccountFields
 }
 
-/** An event imported with blanks around its id is known without them. */
-const idOfRow = (kind: RecordKind, row: Row): string => {
-  const id = String(row[KIND_TABLES[kind].idColumn])
-  return kind === "personalEvent" ? id.trim() : id
-}
+const idOfRow = (kind: RecordKind, row: Row): string =>
+  String(row[KIND_TABLES[kind].idColumn])
 
 // A subject is found by its key here. An account has a fingerprint in place of a
 // very long one, and no subject without a name.
@@ -118,15 +114,7 @@ function readRows(
   const { table, id } = KIND_TABLES[kind]
   if (ids === "all") return tx.select().from(table).all()
   return [...chunksOf([...ids])].flatMap((chunk): Row[] =>
-    tx
-      .select()
-      .from(table)
-      .where(
-        kind === "personalEvent"
-          ? inArray(trimmedId(id), chunk)
-          : inArray(id, chunk),
-      )
-      .all(),
+    tx.select().from(table).where(inArray(id, chunk)).all(),
   )
 }
 
@@ -185,12 +173,12 @@ export function createRowReader(tx: Writer) {
         // On the same id, a page shows the class.
         .where(
           notInArray(
-            trimmedId(personalEvents.uid),
+            personalEvents.uid,
             tx.select({ uid: calendarEvents.uid }).from(calendarEvents),
           ),
         )
         .all()
-        .map((event) => event.uid.trim()),
+        .map((event) => event.uid),
     )
     return events.has(uid)
   }
@@ -224,11 +212,7 @@ export function readRecords(tx: Writer, wanted: Wanted): LocalRecord[] {
     const some = ids === "all" ? ids : ids.get(kind)
     if (!some) continue
     for (const row of readRows(tx, kind, some)) {
-      const id = idOfRow(kind, row)
-      const key = keyOf({ kind, record: id })
-      // An older build can leave an event twice. The clean id is the present one,
-      // as in write-records.ts.
-      if (records.has(key) && row.uid !== id) continue
+      const key = keyOf({ kind, record: idOfRow(kind, row) })
       const record = toRecord(kind, row, unknown.get(key))
       if (record) records.set(key, record)
     }

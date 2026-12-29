@@ -2,11 +2,9 @@ import {
   checklistItems,
   db,
   eq,
-  ID_PADDING,
   isNull,
   personalEvents,
   placeLearned,
-  sql,
   type StudentEdit,
   type TaskOwner,
   type Transaction,
@@ -14,7 +12,6 @@ import {
 } from "@/db"
 import { recordUnknownError } from "@/firebase"
 
-import { trimmedChecklistEventUid } from "./owner-uid"
 import {
   copyPresentClass,
   hasEmptyCalendar,
@@ -25,17 +22,17 @@ import {
   type StudentTimetable,
 } from "./timetable"
 
-// A task saved by an older version, or imported from the old app, only knows the id
+// A task imported from the old app only knows the id
 // of its class. Schools change these ids, and use some again for another class. So
 // the task takes a copy of its class while the id is still the right one, and after
 // that an id alone finds nothing.
 
 type Task = { uuid: string; eventUid: string }
 
-const taskColumns = () => ({
+const taskColumns = {
   uuid: checklistItems.uuid,
-  eventUid: trimmedChecklistEventUid(),
-})
+  eventUid: checklistItems.eventUid,
+}
 
 const repair = ({ uuid }: Task, owner: TaskOwner): StudentEdit => ({
   do: "change",
@@ -49,7 +46,7 @@ const repair = ({ uuid }: Task, owner: TaskOwner): StudentEdit => ({
 // personal id we need to know whether the class was there before.
 const findTasksWithoutOwner = (tx: Transaction): Task[] =>
   tx
-    .select(taskColumns())
+    .select(taskColumns)
     .from(checklistItems)
     .where(isNull(checklistItems.owner))
     .all()
@@ -59,7 +56,7 @@ const isEvent = (tx: Transaction, uid: string): boolean =>
   tx
     .select({ uid: personalEvents.uid })
     .from(personalEvents)
-    .where(eq(sql`trim(${personalEvents.uid}, ${ID_PADDING})`, uid))
+    .where(eq(personalEvents.uid, uid))
     .limit(1)
     .all().length > 0
 

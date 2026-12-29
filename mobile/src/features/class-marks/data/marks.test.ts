@@ -336,8 +336,7 @@ describe("a hidden subject", () => {
 
 describe("a personal event", () => {
   it("carries its mark through an edit, and takes it away with it", async () => {
-    // Stored with blanks around its id, as the old app did.
-    insertPersonalEvent(" pers-1 ")
+    insertPersonalEvent("pers-1")
     setClassExam("pers-1", "forced")
     await changeEvent({ uid: "pers-1" }, { title: "Oral" })
     expect(examOfEvent("pers-1")).toBe("forced")
@@ -349,12 +348,6 @@ describe("a personal event", () => {
     await deleteEvent({ uid: "pers-1" })
     expect(exams()).toEqual([])
     expect(readMarkTable()).toEqual([])
-  })
-
-  it("is marked when its id is stored between no-break spaces", () => {
-    insertPersonalEvent("\u00a0pers-1\u00a0")
-    setClassExam("pers-1", "forced")
-    expect(exams()).toEqual(["pers-1"])
   })
 
   it("is marked and unmarked, with an undo", () => {

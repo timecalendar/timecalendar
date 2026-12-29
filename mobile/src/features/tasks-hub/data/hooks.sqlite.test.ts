@@ -108,7 +108,7 @@ it("reaches every task of the database, whatever its owner", async () => {
     .where(eq(userCalendars.id, "cal-off"))
     .run()
   insertPersonalEvent("pers-1")
-  insertPersonalEvent(" pers-2 ")
+  insertPersonalEvent("pers-2")
   await commitSync([
     classOf("C-1"),
     classOf("hidden"),
@@ -122,7 +122,6 @@ it("reaches every task of the database, whatever its owner", async () => {
 
   for (const uid of [
     "C-1",
-    " C-1 ",
     "hidden",
     "moved",
     "removed",
@@ -170,7 +169,7 @@ it("reaches every task of the database, whatever its owner", async () => {
     ...["C-1", "hidden", "off", "pers-1"].flatMap(screens.onScreenOf),
   ])
   expect(everyTask.filter((uuid) => !reached.has(uuid))).toEqual([])
-  expect(everyTask).toHaveLength(19)
+  expect(everyTask).toHaveLength(18)
 
   // Hidden by the student: not in the list, back with the class.
   expect(screens.inHub()).not.toContain("on hidden")

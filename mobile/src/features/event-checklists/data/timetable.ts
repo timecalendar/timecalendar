@@ -31,7 +31,7 @@ export type StudentClass = TimetableClass & {
 
 /** Only for local display. Copies and matching always use the school uid. */
 export const displayIdOf = (event: StudentClass): string =>
-  event.displayUid ?? event.uid.trim()
+  event.displayUid ?? event.uid
 
 export interface StudentTimetable {
   /** One representative per meeting, by its local id. */
@@ -150,9 +150,8 @@ export function readTimetable(): StudentTimetable {
 export function sourcesByUid(timetable?: StudentTimetable) {
   const sources = new Map<string, Set<string>>()
   for (const { uid, calendarId } of timetable?.sources ?? []) {
-    const id = uid.trim()
-    let calendars = sources.get(id)
-    if (!calendars) sources.set(id, (calendars = new Set()))
+    let calendars = sources.get(uid)
+    if (!calendars) sources.set(uid, (calendars = new Set()))
     calendars.add(calendarId)
   }
   return sources

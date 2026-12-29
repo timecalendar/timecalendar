@@ -189,11 +189,9 @@ export type {
 } from "./record-kinds"
 export {
   eventOfPartOf,
-  ID_PADDING,
   readFields,
   readJsonObject,
   readTaskOwner,
-  trimmedId,
 } from "./record-kinds"
 export type {
   DeviceWrite,
