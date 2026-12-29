@@ -3,6 +3,8 @@ import {
   backUpServer,
   bringBack,
   type Case,
+  demand,
+  offersOf,
   remove as removeTask,
   restoreServer,
   step,
@@ -55,6 +57,90 @@ const writtenByTheSeries: readonly Action[] = [
   remove(phone, third, "this"),
   save(laptop, first, "all", { place: "Pool" }),
   ...syncAll,
+]
+/** The first date shows no "Pool", in one place or the other, and no device offers it. */
+const showsCut = (first: string) =>
+  all(
+    shows(
+      first,
+      "10-15 18:00 Club, Notes",
+      "10-22 18:00 Club, Notes",
+      "10-29 18:00 Club, Notes",
+      "11-05 18:00 Club, Notes",
+    ),
+    (end) => {
+      const found = [laptop, phone].flatMap((d) => offersOf(end, d))
+      demand(found.length === 0, "no device to offer anything", found)
+    },
+  )
+const withoutPool = showsCut("10-08 18:00 Club, [Racket]")
+const withPool = showsCut("10-08 18:00 Club, Pool, [Racket]")
+
+// Seed 1008634157. The laptop cut the series, so only its first date is left there. That
+// date is an event of its own, with a task. The phone does not know of the cut, and types
+// a place for all: the series keeps it, and has no date left to show it.
+const cutUnseen: readonly Action[] = [
+  task(phone, first, "Racket"),
+  sync(phone),
+  sync(laptop),
+  save(laptop, second, "following", { notes: "Notes" }),
+]
+const poolForAll = save(phone, third, "all", { place: "Pool" })
+const CUT_UNSEEN: readonly Case[] = [
+  devices(
+    "D02, loss 3: the server comes back from a backup, a place is typed for all, and the laptop, which had cut the series, syncs first: no date shows it",
+    [
+      ...cutUnseen,
+      restoreServer,
+      poolForAll,
+      sync(laptop),
+      sync(phone),
+      sync(laptop),
+      sync(phone),
+    ],
+    null,
+    { breaks: "CALENDAR" },
+  ),
+  devices(
+    "the server comes back from a backup, a place is typed for all on the phone, which has not seen that the series is cut, and it syncs first: the first date shows the place",
+    [
+      ...cutUnseen,
+      restoreServer,
+      poolForAll,
+      sync(phone),
+      sync(laptop),
+      sync(phone),
+      sync(laptop),
+    ],
+    all(withPool, meets("partMadeMeanwhile")),
+  ),
+  devices(
+    "a place typed for all still waits when the server comes back from a backup, and the laptop, which had cut the series, syncs first: no date shows it",
+    [
+      ...cutUnseen,
+      poolForAll,
+      restoreServer,
+      sync(laptop),
+      sync(phone),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(withoutPool, meets("serverRestored", "partMadeMeanwhile")),
+  ),
+  ...inBothOrders(
+    "the first date gets a task and the series is cut here, a place is typed for all there, without any restore: no date shows it",
+    {
+      laptop: [
+        task(laptop, first, "Racket"),
+        save(laptop, second, "following", { notes: "Notes" }),
+      ],
+      phone: [poolForAll],
+    },
+    all(
+      withoutPool,
+      meets("hiddenMeanwhile", "dateMadeMeanwhile", "partMadeMeanwhile"),
+    ),
+  ),
 ]
 const RESTORED: readonly Case[] = [
   devices(
@@ -946,6 +1032,7 @@ export const SERIES_SEED_SPOTS = [
 export const SERIES_SEED_CASES: readonly Case[] = [
   ...REFUSED,
   ...RESTORED,
+  ...CUT_UNSEEN,
   ...ONE_DAY,
   ...FIRST_TAKEN,
   ...OTHERS,

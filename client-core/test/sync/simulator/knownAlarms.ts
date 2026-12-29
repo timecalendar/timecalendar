@@ -318,7 +318,7 @@ export const KNOWN_ALARMS: readonly KnownAlarm[] = [
     story:
       "B types a note offline. A types a later one and syncs. The server is restored to before. The note of B still waits, and it stays.",
     because:
-      'D02, 3: "a change that still waits on a device wins over a value that another device gives back, even one typed later". The copied phone and the emptied tables hide it from the judge.',
+      'D02, 3: "a change typed on the item itself, and that still waits on a device, wins over a value that another device gives back, even one typed later". The copied phone and the emptied tables hide it from the judge.',
     script: {
       devices: 2,
       signedIn: true,
@@ -1077,7 +1077,7 @@ export const KNOWN_ALARMS: readonly KnownAlarm[] = [
     story:
       "The title of an event waits on device 1. A copied phone sends a later title, and the server is restored to a backup from before it. The copy gives its title back, without a time, so the one that waited wins. The first phone, whose tables were emptied, sends nothing.",
     because:
-      'D02, loss 3: "a change that still waits on a device wins over a value that another device gives back, even one typed later". The judge accepts the same story without the copy and without the emptied tables.',
+      'D02, loss 3: "a change typed on the item itself, and that still waits on a device, wins over a value that another device gives back, even one typed later". The judge accepts the same story without the copy and without the emptied tables.',
     script: {
       devices: 2,
       signedIn: true,
@@ -1296,6 +1296,76 @@ export const KNOWN_ALARMS: readonly KnownAlarm[] = [
         { a: "edit", d: 2, kind: 1, n: 4, field: 8 },
         { a: "together", d: 2, e: 2 },
       ],
+    },
+  },
+  {
+    seed: "--seed 1008634157 --edits",
+    rule: "CALENDAR",
+    verdict: "accepted",
+    story:
+      "A phone adds a task to the first date of a series, and both devices have it. Then the phone deletes the second date, and the laptop gives notes to the dates from a later one on. The server is restored to before the task. The phone, which does not know of the notes, types a place for all the dates, and the laptop syncs first: no date shows the place.",
+    because:
+      'D02, loss 3: "When the other device had cut or ended the series, or deleted the following dates, no other date may be left: what was typed then shows nowhere, and is not offered back." Without any restore, the same place is lost when the other device adds the task to that date and cuts the series, in both orders of arrival.',
+    script: {
+      devices: 3,
+      signedIn: true,
+      oldApp: false,
+      accounts: 1,
+      kinds: [2],
+      shared: 1,
+      page: 1000,
+      actions: [
+        {
+          a: "addEvent",
+          d: 0,
+          title: "Title 1",
+          day: "2026-10-08",
+          hour: ["19:30", 60],
+          repeat: { until: "2026-11-23" },
+        },
+        { a: "sync", d: 0, fates: [] },
+        { a: "sync", d: 2, fates: [] },
+        {
+          a: "editDate",
+          d: 2,
+          on: 0,
+          edit: { do: "task", text: "Task 4" },
+          answer: 0,
+        },
+        {
+          a: "slow",
+          e: 2,
+          minutes: 0,
+          kind: 0,
+          field: 0,
+          fate: "ok",
+          d: 2,
+          n: 5,
+          does: "press",
+        },
+        { a: "editDate", d: 2, on: 1, edit: { do: "delete" }, answer: 0 },
+        { a: "step", d: 1, fate: "ok" },
+        {
+          a: "editDate",
+          d: 0,
+          on: 9,
+          edit: { do: "change", notes: "Notes 6" },
+          answer: 1,
+        },
+        { a: "restoreServer" },
+        {
+          a: "editDate",
+          d: 2,
+          on: 1,
+          edit: {
+            do: "change",
+            repeat: { until: "2026-11-18" },
+            place: "Place 8",
+          },
+          answer: 1,
+        },
+      ],
+      isCut: false,
     },
   },
   {
@@ -1720,9 +1790,9 @@ export const KNOWN_ALARMS: readonly KnownAlarm[] = [
     ruleOnServer: "CALENDAR",
     verdict: "accepted",
     story:
-      'Device 1 gives one date of a series an exam mark. Device 0 has not seen it, and gives the whole series other days, another title and another place. Then it keeps that date with "Jamais", receives the exam mark, and makes the date repeat again: the new part has the earlier title and place. The model ends the same, and says nothing.',
+      'Device 1 gives one date of a series an exam mark. Device 0 has not seen it, and gives the whole series other days, another title and another place. Then it keeps that date with "Jamais", receives the exam mark, and makes the date repeat again: the new part has the earlier title and place. The end is the one that the model gives with the same script: only the place where an answer is cut differs.',
     because:
-      'Design of the repeating events: "A device that changes all the dates cannot update a changed date that another device has just made offline. It keeps the earlier title, day, hour, place or notes". The new title and place stay on the dates of the first series.',
+      'Design of the repeating events: "A device that changes all the dates cannot update a changed date that another device has just made offline. It keeps the earlier title, day, hour, place or notes". The new title and place stay on the dates of the first series. The real server cuts its answers by bytes: here one answer takes the new days, title and place, and not yet the date that was kept. The model gives the same alarm when its answer is cut there.',
     script: {
       devices: 2,
       signedIn: true,
