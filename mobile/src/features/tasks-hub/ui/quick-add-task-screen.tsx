@@ -14,7 +14,6 @@ import {
   StyleSheet,
   View,
 } from "react-native"
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 
 import { SheetHeader } from "@/components/chrome"
 import {
@@ -22,6 +21,7 @@ import {
   ErrorNotice,
   haptics,
   headerScrollProps,
+  KeyboardAwareScrollView,
   ListCell,
   ListRow,
   listRowPosition,

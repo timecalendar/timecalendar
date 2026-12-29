@@ -306,6 +306,14 @@ const rawKeyboardAvoidingImportPath = {
     "Use KeyboardSafeActionLayout from @/design (react-native-keyboard-controller, runtime.md → Native deps).",
 }
 
+// The library's own scroller leaves a page under its header each time an iPhone comes
+// back to the app. The shared one sets the mode that does not.
+const rawKeyboardAwareImportPath = {
+  name: "react-native-keyboard-controller",
+  importNames: ["KeyboardAwareScrollView"],
+  message: "Use KeyboardAwareScrollView from @/design.",
+}
+
 // L11: zone offsets come from the instant. The root and
 // `fp` barrels expose getTimezoneOffset (also as a default-import member), and
 // each has its own sub-path export; dynamic import() is banned in
@@ -415,6 +423,7 @@ const restrictedImports = (
       ...(banZoneOffsetTrap ? zoneOffsetTrapImportPaths : []),
       rawTouchablesImportPath,
       rawKeyboardAvoidingImportPath,
+      rawKeyboardAwareImportPath,
     ],
   },
 ]

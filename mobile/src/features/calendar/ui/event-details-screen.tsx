@@ -2,10 +2,10 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Alert, Platform, StyleSheet } from "react-native"
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 
 import {
   ErrorNotice,
+  KeyboardAwareScrollView,
   pageBlockStyle,
   pageContentInsets,
   RootPage,
