@@ -1,39 +1,11 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { clientOf } from "@/test-support/app-database"
-
-import { db } from "."
-import {
-  ID_PADDING,
-  isUsableCopy,
-  readClassCopy,
-  readTaskOwner,
-} from "./record-kinds"
+import { isUsableCopy, readClassCopy, readTaskOwner } from "./record-kinds"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
 )
 jest.unmock("drizzle-orm/expo-sqlite")
-
-describe("the blanks around an id", () => {
-  it("are the ones that trim() removes, and no other", () => {
-    const blanks = Array.from({ length: 0x1_0000 }, (_, code) =>
-      String.fromCharCode(code),
-    ).filter((character) => character.trim() === "")
-    expect([...ID_PADDING].toSorted()).toEqual(blanks.toSorted())
-  })
-
-  it("are removed by SQLite too", () => {
-    for (const blank of ID_PADDING)
-      expect(
-        clientOf(db).getFirstSync(
-          "SELECT trim(?, ?) AS id",
-          `${blank}e${blank}1${blank}`,
-          ID_PADDING,
-        ),
-      ).toEqual({ id: `e${blank}1` })
-  })
-})
 
 describe("a saved text", () => {
   it.each([

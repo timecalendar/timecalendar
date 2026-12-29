@@ -9,7 +9,6 @@ import {
   writeDeviceData,
 } from "@/db"
 
-import { trimmedChecklistEventUid } from "./owner-uid"
 import { copyPresentClass, loadTimetable } from "./timetable"
 
 /** A task written whole, with the place and the dates it had. */
@@ -41,11 +40,11 @@ function placeAll(
   const last = new Map(
     tx
       .select({
-        id: trimmedChecklistEventUid(),
+        id: checklistItems.eventUid,
         position: sql<string | null>`max(${checklistItems.position})`,
       })
       .from(checklistItems)
-      .groupBy(trimmedChecklistEventUid())
+      .groupBy(checklistItems.eventUid)
       .all()
       .map(({ id, position }) => [id, position]),
   )
@@ -78,7 +77,7 @@ export function importTasks(
       .select({ uid: personalEvents.uid })
       .from(personalEvents)
       .all()
-      .map(({ uid }) => uid.trim()),
+      .map(({ uid }) => uid),
   )
   const timetable = loadTimetable(tx)
   const positions = placeAll(tx, tasks)

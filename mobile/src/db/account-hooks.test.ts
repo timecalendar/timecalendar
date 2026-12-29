@@ -358,19 +358,6 @@ describe("with an account", () => {
     expect(dump(database).sync_unknown).toEqual([])
   })
 
-  it("names an event without the blanks of its imported id", async () => {
-    student(newEvent())
-    database.sqlite.exec("UPDATE personal_events SET uid = '  event-1  '")
-    await signIn()
-    student({
-      do: "change",
-      kind: "personalEvent",
-      record: "  event-1  ",
-      fields: { title: "Médecin" },
-    })
-    expect(await readQueue()).toEqual(["set personalEvent event-1 title"])
-  })
-
   it("names a subject by the fingerprint of a very long key", async () => {
     await signIn()
     const rawTitle = "Projet ".repeat(120).trim()

@@ -242,7 +242,7 @@ describe("the tasks of the old app", () => {
 
   it("show on an event of the student that has the id, and go to the class that comes", async () => {
     insertCalendars("cal-1")
-    insertPersonalEvent("  C-1  ")
+    insertPersonalEvent("C-1")
     importOne()
     expect(ownerOf("t1")).toBeNull()
     expect(placeOf("t1")).toBe("personalEvent")

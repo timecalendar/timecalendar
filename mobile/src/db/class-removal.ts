@@ -61,7 +61,7 @@ export function copiesBeforeRemoval(
 
   const edits: Repair[] = []
   for (const task of tasks) {
-    const uid = task.uid.trim()
+    const { uid } = task
     if (!removed.has(uid)) continue
     const saved = copy(uid)
     edits.push({

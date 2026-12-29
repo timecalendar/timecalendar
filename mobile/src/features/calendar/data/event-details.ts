@@ -164,9 +164,7 @@ export function rowToEventDetails(row: CalendarEventRow): EventDetails {
 export function personalRowToEventDetails(row: PersonalEventRow): EventDetails {
   return {
     kind: "personal",
-    // Trimmed like the decoder's event id, so a legacy padded row routes (edit,
-    // checklist) under the same uid as everywhere else.
-    id: row.uid.trim(),
+    id: row.uid,
     day: row.day,
     series: row.series,
     title: optionalText(row.title),

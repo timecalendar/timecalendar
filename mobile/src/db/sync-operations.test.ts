@@ -18,7 +18,6 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { readDevice } from "@/test-support/sync-device"
-import { insertPersonalEvent } from "@/test-support/task-database"
 
 import {
   activityLogs,
@@ -117,8 +116,8 @@ function seedPhone(): void {
   db.insert(personalEvents)
     .values([
       { ...event, uid: "event-1", exam: "forced" },
-      // The same event as the account has, and with an imported id.
-      { ...event, uid: " event-2 ", title: "Oral", location: "B12" },
+      // The same event as the account has.
+      { ...event, uid: "event-2", title: "Oral", location: "B12" },
     ])
     .run()
   const task = { isChecked: false, createdAt: FROM, updatedAt: FROM }
@@ -140,7 +139,7 @@ function seedPhone(): void {
       {
         ...task,
         uuid: "task-2",
-        eventUid: " event-2 ",
+        eventUid: "event-2",
         content: 'Relire "la fiche"\nles notes 📘',
       },
     ])
@@ -631,19 +630,4 @@ describe("a calendar that moves", () => {
     ])
     expect(row(db.select().from(userCalendars).all()).name).toBe("A")
   })
-})
-
-it("changes an event whose id an older build stored between no-break spaces", () => {
-  insertPersonalEvent("\u00a0e\u00a0")
-  writeSyncOperations([
-    {
-      do: "put",
-      kind: "personalEvent",
-      record: "e",
-      fields: { title: "Changed" },
-    },
-  ])
-  expect(db.select().from(personalEvents).all()).toMatchObject([
-    { uid: "e", title: "Changed" },
-  ])
 })

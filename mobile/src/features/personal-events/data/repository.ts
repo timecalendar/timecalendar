@@ -14,7 +14,6 @@ import {
   or,
   personalEvents,
   type Transaction,
-  trimmedId,
   writeStudentEdits,
 } from "@/db"
 
@@ -51,7 +50,7 @@ const inSeries = () => {
 // read of a range does not ask for it, or the event would show outside of its days.
 const isNamed = () =>
   inArray(
-    trimmedId(personalEvents.uid),
+    personalEvents.uid,
     db
       .select({ event: eventOfPartOf(personalEvents.partOf) })
       .from(personalEvents)
@@ -74,12 +73,7 @@ export async function findAll(): Promise<PersonalEvent[]> {
   return rows.map(rowToEvent)
 }
 
-// Uids are trimmed on write and on lookup — the decoder trims them too, so the
-// rendered event id is always the trimmed uid. A legacy row stored with a
-// whitespace-padded uid is still found by its trimmed uid (a fallback scan:
-// the table is small and the miss path is rare).
-//
-// It has the hours of the date that is asked: the form opened from a date shows them.
+// Uids are trimmed on write and on lookup. The event has the hours of the date that is asked: the form opened from a date shows them.
 export async function getById(
   uid: string,
   day?: string,
@@ -139,8 +133,7 @@ export async function create(
   )
 }
 
-// The row of one event, also when an older version stored its id with spaces around it.
-// Every series comes with it, and the events that the changed dates name.
+// The row of one event. Every series comes with it, and the events that the changed dates name.
 export function selectPersonalEventRow(
   uid: string,
   reader: Pick<Transaction, "select"> = db,
@@ -149,14 +142,7 @@ export function selectPersonalEventRow(
   return reader
     .select()
     .from(personalEvents)
-    .where(
-      or(
-        eq(personalEvents.uid, trimmed),
-        eq(trimmedId(personalEvents.uid), trimmed),
-        inSeries(),
-        isNamed(),
-      ),
-    )
+    .where(or(eq(personalEvents.uid, trimmed), inSeries(), isNamed()))
 }
 
 // Half-open intersection with [from, to), plus point events starting inside it.

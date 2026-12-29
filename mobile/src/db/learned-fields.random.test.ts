@@ -23,9 +23,9 @@ import { runMigrations } from "./migrate"
 
 // An event with a task, and a subject, on this phone and in an account. The version before
 // does not know where an event is, nor the note of a subject, nor that a task is done. The
-// ids of the event and the task can have blanks, as the old app gave them. Then the phone is
-// updated, once, and the student goes on: types here and elsewhere, resets, deletes and
-// takes it back, signs out and in, opens the app again, on a disk that is full at times.
+// id of the task can have blanks, as the old app gave it. Then the phone is updated, once,
+// and the student goes on: types here and elsewhere, resets, deletes and takes it back,
+// signs out and in, opens the app again, on a disk that is full at times.
 // The test knows what was typed, on each side, and when. One rule then: the last one typed
 // stays, on the screen, for the sync and in the account.
 
@@ -69,7 +69,7 @@ const NAMES = Object.keys(FIELDS) as Field[]
 const namesOf = (kind: string) =>
   NAMES.filter((field) => FIELDS[field].kind === kind)
 
-/** An account has the id of a task as it is, and the one of an event without them. */
+/** An account has the id of a task as it is. */
 const BLANKS = [
   (id: string) => id,
   (id: string) => ` ${id} `,
@@ -130,7 +130,6 @@ async function play(seed: number): Promise<Set<string>> {
     subject: "anglais",
     task: pick(BLANKS)("task-1"),
   }
-  const importedId = pick(BLANKS)(ids.personalEvent)
   const refOf = (kind: Kind) => ({ kind, record: ids[kind] })
   let inAccount: Side = { ...EMPTY, text: { value: "Carte", at: now } }
   let inBackup = inAccount
@@ -535,9 +534,6 @@ async function play(seed: number): Promise<Set<string>> {
   const liveBefore = async () => {
     await run("opens the app")
     await run("signs in")
-    // As the old app had them: the first write on the event cleans its id.
-    database.runSync("UPDATE personal_events SET uid = ?", importedId)
-    database.runSync("UPDATE checklist_items SET event_uid = ?", importedId)
     await live(random(STEPS))
     // What it receives last is a copy.
     await run("types the learned fields elsewhere")

@@ -74,19 +74,12 @@ export const storedEvents = (
   })),
 })
 
-/**
- * The row of an id. An older version could store two events whose ids differ by blanks
- * alone: every read of one event takes the one that an edit would reach, the exact id.
- */
 export function rowOf(
   rows: readonly PersonalEventRow[],
   uid: string,
 ): PersonalEventRow | undefined {
   const id = uid.trim()
-  return (
-    rows.find((row) => row.uid === id) ??
-    rows.find((row) => row.uid.trim() === id)
-  )
+  return rows.find((row) => row.uid === id)
 }
 
 type DatedRow = DatedEvent &
@@ -102,7 +95,7 @@ export const readRule = (repeat: object): Repeat | null =>
 
 /** As the shared rules read it. */
 export const toDatedEvent = (row: PersonalEventRow): DatedRow => ({
-  id: row.uid.trim(),
+  id: row.uid,
   time: { startsAt: isoToDate(row.startsAt), endsAt: isoToDate(row.endsAt) },
   repeat: readObject(row.repeat),
   partOf: readObject(row.partOf),
@@ -548,13 +541,10 @@ export const ofSeenDate = ({
   startsAt: shownAt,
 })
 
-/** The events where a date on screen can be. Of two ids that differ by blanks, one alone. */
+/** The events where a date on screen can be. */
 function contentAround({ rows, marks }: StoredEvents, uid: string) {
   const own = rowOf(rows, uid)
-  const id = uid.trim()
-  const events = split(rows).inSeries.filter(
-    (event) => event.id !== id || event.row === own,
-  )
+  const events = [...split(rows).inSeries]
   if (own && !isInSeries(own)) events.push(toDatedEvent(own))
   return { events, marks }
 }

@@ -21,7 +21,6 @@ import {
   NATURAL_KINDS,
   readJsonObject,
   type RecordKind,
-  trimmedId,
 } from "./record-kinds"
 import {
   calendarEvents,
@@ -81,8 +80,7 @@ const readIds = (tx: Writer, table: SQLiteTable, id: AnySQLiteColumn) =>
     .select({ id: sql<string>`${id}` })
     .from(table)
     .all()
-    // An id imported with blanks around it is known without them.
-    .map((row) => (id === personalEvents.uid ? row.id.trim() : row.id))
+    .map((row) => row.id)
 
 const toText = (value: unknown): string => JSON.stringify(value)
 
@@ -347,14 +345,8 @@ export function createSyncOperationWriter({
     else if (isKnown(kind)) {
       // The event alone. The engine names each task that goes with it: the others
       // are on their way to the event that this one became.
-      // Known limit: an account has one item for two events whose ids differ only by
-      // blanks, and both go. No version of the app ever gave such ids.
       const { table, id } = KIND_TABLES[kind]
-      tx.delete(table)
-        .where(
-          kind === "personalEvent" ? eq(trimmedId(id), record) : eq(id, record),
-        )
-        .run()
+      tx.delete(table).where(eq(id, record)).run()
     }
     tx.delete(syncUnknown).where(isUnknown(ref)).run()
   }

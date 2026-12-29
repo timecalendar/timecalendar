@@ -31,7 +31,7 @@ it("gives the open tasks of each class in display order, also after the school r
     ])
     .run()
   insertOldTask("b", "C-1", 3)
-  insertOldTask("a", "C-1  ", 1)
+  insertOldTask("a", "C-1", 1)
   insertOldTask("c", "C-1", 2)
   insertOldTask("d", "C-1", 4)
   insertOldTask("e", "C-2")

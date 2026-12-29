@@ -536,32 +536,7 @@ describe("deleting", () => {
   })
 })
 
-describe("ids the old app padded with blanks", () => {
-  const seedPadded = () => {
-    const row = {
-      title: "Old",
-      color: "#1E88E5",
-      startsAt: time.startsAt,
-      endsAt: time.endsAt,
-      exportedAt: time.startsAt,
-    }
-    db.insert(personalEvents)
-      .values([
-        { ...row, uid: "  pers-1 " },
-        { ...row, uid: "pers-10" },
-      ])
-      .run()
-    db.insert(checklistItems)
-      .values(
-        [" pers-1", "pers-1  ", "pers-10"].map((eventUid, index) => ({
-          uuid: `task-${index}`,
-          eventUid,
-          content: "A",
-          isChecked: false,
-        })),
-      )
-      .run()
-  }
+describe("an id with blanks around it", () => {
   const owners = () =>
     db
       .select()
@@ -569,146 +544,26 @@ describe("ids the old app padded with blanks", () => {
       .all()
       .map(({ eventUid }) => eventUid)
 
-  it("cleans the event and its tasks when it is changed", () => {
-    seedPadded()
-    const { records } = student({
+  it("names the event that has the clean one", () => {
+    student(newEvent("  pers-1 "))
+    student({
       do: "change",
       kind: "personalEvent",
       record: " pers-1  ",
       fields: { title: "New" },
     })
-    expect(records).toEqual([{ record: "pers-1", outcome: "saved" }])
-    expect(
-      db
-        .select()
-        .from(personalEvents)
-        .all()
-        .map(({ uid, title }) => [uid, title]),
-    ).toEqual([
-      ["pers-1", "New"],
-      ["pers-10", "Old"],
+    expect(db.select().from(personalEvents).all()).toMatchObject([
+      { uid: "pers-1", title: "New" },
     ])
-    expect(owners()).toEqual(["pers-1", "pers-1", "pers-10"])
   })
 
-  it("changes the clean one when a padded one exists too", () => {
-    seedPadded()
-    db.insert(personalEvents)
-      .values({
-        uid: "pers-1",
-        title: "Clean",
-        color: "#1E88E5",
-        startsAt: time.startsAt,
-        endsAt: time.endsAt,
-        exportedAt: time.startsAt,
-      })
-      .run()
-    student({
-      do: "change",
-      kind: "personalEvent",
-      record: "pers-1",
-      fields: { location: "B12" },
-    })
-    // The padded one has another title: it stays.
-    expect(db.select().from(personalEvents).all()).toHaveLength(3)
-    expect(readRecord("personalEvent", "pers-1")).toMatchObject({
-      title: "Clean",
-      location: "B12",
-    })
-  })
-
-  it("deletes the event and its tasks", () => {
-    seedPadded()
-    student({ do: "delete", kind: "personalEvent", record: "pers-1" })
-    expect(
-      db
-        .select()
-        .from(personalEvents)
-        .all()
-        .map(({ uid }) => uid),
-    ).toEqual(["pers-10"])
-    expect(owners()).toEqual(["pers-10"])
-  })
-
-  describe("on two events that are not the same", () => {
-    const NBSP = "\u00a0"
-    const other = {
-      uid: `${NBSP}pers-1${NBSP}`,
-      title: "Other",
-      description: "only here",
-      color: "#1E88E5",
-      startsAt: time.startsAt,
-      endsAt: time.endsAt,
-      exportedAt: time.startsAt,
-    }
-    const events = () =>
-      db
-        .select()
-        .from(personalEvents)
-        .all()
-        .map(({ uid, title }) => [uid, title])
-    const seedBoth = () => {
-      seedPadded()
-      db.insert(personalEvents).values(other).run()
-    }
-    const readOther = () =>
-      db
-        .select()
-        .from(personalEvents)
-        .all()
-        .find(({ uid }) => uid === other.uid)
-
-    it("changes one, and leaves the other as it is", () => {
-      seedBoth()
-      student({
-        do: "change",
-        kind: "personalEvent",
-        record: "pers-1",
-        fields: { title: "New" },
-      })
-      expect(events()).toEqual([
-        ["pers-1", "New"],
-        ["pers-10", "Old"],
-        [other.uid, "Other"],
-      ])
-      expect(readOther()).toMatchObject(other)
-    })
-
-    it("deletes one, keeps the other with the tasks, and undo adds it again", () => {
-      seedBoth()
-      const { undo } = student({
-        do: "delete",
-        kind: "personalEvent",
-        record: "pers-1",
-      })
-      expect(events()).toEqual([
-        ["pers-10", "Old"],
-        [other.uid, "Other"],
-      ])
-      // Nothing says which of the two they are on.
-      expect(owners()).toHaveLength(3)
-      student(...undo)
-      expect(events()).toContainEqual(["pers-1", "Old"])
-      expect(readOther()).toMatchObject(other)
-    })
-
-    it("still removes a double with the same contents", () => {
-      seedPadded()
-      const { uid: _, ...same } = db.select().from(personalEvents).get()!
-      db.insert(personalEvents)
-        .values({ ...same, uid: other.uid })
-        .run()
-      student({ do: "delete", kind: "personalEvent", record: "pers-1" })
-      expect(events()).toEqual([["pers-10", "Old"]])
-    })
-  })
-
-  it("reads the event and the owner of a task without blanks", () => {
-    seedPadded()
-    expect(readRecord("personalEvent", "pers-1")?.title).toBe("Old")
-    expect(readRecord("task", "task-0")?.owner).toEqual({
-      personalEvent: "pers-1",
-    })
+  it.each([
+    ["an event", { personalEvent: "\u00a0pers-1 " }],
+    ["a class known by its id", { classId: " pers-1\t" }],
+    ["the copy of a class", { class: { uid: " pers-1 ", title: "Maths" } }],
+  ])("is written clean beside a task on %s", (_, owner) => {
+    student(newTask("a", { owner }))
+    expect(owners()).toEqual(["pers-1"])
   })
 })
 
@@ -1151,7 +1006,7 @@ describe("a row that does not say who set its fields", () => {
     expect(readRecord("task", "task-1")?.owner).toEqual({ personalEvent: "u" })
   })
 
-  it.each(["u", "  "])(
+  it.each(["u", ""])(
     "gives back a task whose owner is an event without an id, beside '%s'",
     (eventUid) => {
       bareTask("task-1", eventUid)
@@ -1159,7 +1014,7 @@ describe("a row that does not say who set its fields", () => {
       student(...student(remove("task", "task-1")).undo)
       expect(readRecord("task", "task-1")).toMatchObject({
         text: "task-1",
-        owner: { classId: eventUid.trim() },
+        owner: { classId: eventUid },
       })
     },
   )

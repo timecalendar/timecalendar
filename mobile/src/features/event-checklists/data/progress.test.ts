@@ -51,7 +51,7 @@ beforeEach(() => {
 
 describe("readChecklistProgress", () => {
   it("counts the tasks of the events asked for, and gives none without a task", () => {
-    insertOldTask("a", " C-1 ")
+    insertOldTask("a", "C-1")
     insertOldTask("b", "C-1", 2)
     insertOldTask("c", "pers-1")
     insertOldTask("d", "C-2")

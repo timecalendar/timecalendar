@@ -44,7 +44,7 @@ function readRecords(): LocalRecord[] {
       .select()
       .from(KIND_TABLES.personalEvent.table)
       .all()
-      .map((row) => (row as { uid: string }).uid.trim()),
+      .map((row) => (row as { uid: string }).uid),
   )
   const records: LocalRecord[] = []
   for (const kind of Object.keys(KIND_TABLES) as RecordKind[]) {
@@ -53,9 +53,7 @@ function readRecords(): LocalRecord[] {
       string,
       unknown
     >[]) {
-      const id = String(row[idColumn])
-      // An id imported with blanks around it names the same event.
-      const record = kind === "personalEvent" ? id.trim() : id
+      const record = String(row[idColumn])
       const fields = readFields(kind, row, (uid) => events.has(uid))
       const others = unknown.get(`${kind} ${record}`)
       const server = row as typeof userCalendars.$inferSelect

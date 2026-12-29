@@ -1,9 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import type {
-  SeriesAnswer,
-  SeriesRequest,
-} from "@timecalendar/client-core/events"
+import type { SeriesAnswer } from "@timecalendar/client-core/events"
 import {
   THURSDAYS_AND_SATURDAYS,
   WITH_FRIDAYS,
@@ -40,7 +37,7 @@ import {
   replaces,
 } from "@/test-support/weekly-series"
 
-import { ofSeenDate, type PersonalEventRow, toDateOnScreen } from "./dates"
+import { ofSeenDate } from "./dates"
 import {
   askSeries,
   type DateToHold,
@@ -450,63 +447,5 @@ describe("an event that shows once", () => {
       asked: { question: { ask: "choose" } },
     })
     expect(linesShown()).toHaveLength(2)
-  })
-})
-
-describe("two events of an older version, whose ids differ by blanks", () => {
-  const LIBRARY = { ...DENTIST, uid: " dentist ", title: "Library" }
-  const ON_WEDNESDAY = {
-    startsAt: "2026-10-28T09:00:00.000Z",
-    endsAt: "2026-10-28T09:30:00.000Z",
-  }
-  const requestFor = (startsAt: string): SeriesRequest => ({
-    event: "dentist",
-    isOnce: true,
-    shownAt: new Date(startsAt),
-    name: null,
-    edit: { do: "delete" },
-  })
-  const onScreen = ({ uid, startsAt }: PersonalEventRow): DateToHold => ({
-    ...toDateOnScreen({ uid, startsAt: new Date(startsAt) }),
-    zone: ZONE,
-  })
-  const titles = () => eventsOf().map(({ title }) => title)
-
-  it.each([
-    ["on another day", ON_WEDNESDAY],
-    [
-      "on the same day",
-      { ...ON_WEDNESDAY, startsAt: "2026-10-27T08:00:00.000Z" },
-    ],
-  ])("are never taken for one another, %s", (_, time) => {
-    saveEvents({ rows: [LIBRARY, { ...DENTIST, ...time }], marks: [] })
-    const before = dump(database)
-    // The writer reaches the exact id: nothing can be written to the other one.
-    const library = requestFor(LIBRARY.startsAt)
-    expect(askSeries(library, ZONE)).toEqual({ status: "changed" })
-    expect(() => hold(onScreen(LIBRARY))).toThrow(EventChangedError)
-    expect(dump(database)).toEqual(before)
-
-    const dentist = requestFor(time.startsAt)
-    expect(editSeries(library, ask(dentist), "this", ZONE)).toEqual({
-      status: "changed",
-    })
-    expect(titles()).toEqual(["Library", "Dentist"])
-    expect(editSeries(dentist, ask(dentist), "this", ZONE).status).toBe("saved")
-    expect(titles()).toEqual(["Library"])
-    // Alone, it is found by its id.
-    expect(editSeries(library, ask(library), "this", ZONE).status).toBe("saved")
-    expect(titles()).toEqual([])
-  })
-
-  it("are both left alone when nothing on the screen tells them apart", () => {
-    saveEvents({ rows: [LIBRARY, DENTIST], marks: [] })
-    const before = dump(database)
-    expect(askSeries(requestFor(DENTIST.startsAt), ZONE)).toEqual({
-      status: "changed",
-    })
-    for (const event of [LIBRARY, DENTIST])
-      expect(() => hold(onScreen(event))).toThrow(EventChangedError)
-    expect(dump(database)).toEqual(before)
   })
 })

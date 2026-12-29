@@ -29,25 +29,21 @@ import {
   dateToIso,
   db,
   eq,
-  isoToDate,
   newId,
   placeLearned,
   readFields,
   type RecordFields,
   type StudentEdit,
   type Transaction,
-  trimmedId,
   writeStudentEdits,
 } from "@/db"
 
 import {
   type DateOnScreen,
-  isInSeries,
   isSeriesThere,
   isStillThere,
   ofSeenDate,
   type PersonalEventRow,
-  rowOf,
   seriesOf,
   type StoredEvents,
   studentClock,
@@ -93,7 +89,7 @@ function readTasks(tx: Transaction, events: ReadonlySet<string>): SeriesTask[] {
     tx
       .select({ uid: calendarEvents.uid })
       .from(calendarEvents)
-      .where(eq(trimmedId(calendarEvents.uid), uid))
+      .where(eq(calendarEvents.uid, uid))
       .get() === undefined
   return tx
     .select()
@@ -116,12 +112,9 @@ function readTasks(tx: Transaction, events: ReadonlySet<string>): SeriesTask[] {
 export function seriesEventsOf(
   rows: readonly PersonalEventRow[],
 ): SeriesEvent[] {
-  const byId = new Map<string, PersonalEventRow>()
-  for (const row of rows) {
-    const id = row.uid.trim()
-    if (row.uid === id || !byId.has(id)) byId.set(id, row)
-  }
-  return [...byId.values()].map(toSeriesEvent)
+  return [...new Map(rows.map((row) => [row.uid, row])).values()].map(
+    toSeriesEvent,
+  )
 }
 
 export function seriesContentOf(
@@ -140,41 +133,13 @@ function readEvent(tx: Transaction, uid: string) {
 }
 
 /**
- * Whether the screen can show another event, whose id differs by blanks alone from the one
- * that an edit would reach. Only its hours tell them apart, so at the same hour nobody
- * knows.
+ * Every series with its dates, the event itself, and their tasks.
  */
-function isOfAnother(
-  { rows }: StoredEvents,
-  uid: string,
-  shownAt: Date,
-): boolean {
-  const sameId = rows.filter((row) => row.uid.trim() === uid.trim())
-  if (sameId.length < 2) return false
-  const own = rowOf(rows, uid)
-  if (own === undefined) return false
-  const isAtThatHour = (row: PersonalEventRow) =>
-    isoToDate(row.startsAt).getTime() === shownAt.getTime()
-  return (
-    sameId.some((row) => row !== own && isAtThatHour(row)) ||
-    (!isInSeries(own) && !isAtThatHour(own))
-  )
-}
-
-/**
- * Every series with its dates, the event itself, and their tasks. Null when the event of
- * the screen is out of reach.
- */
-function readForEdit(
-  tx: Transaction,
-  { event, shownAt }: SeriesRequest,
-): SeriesContent | null {
+function readForEdit(tx: Transaction, { event }: SeriesRequest): SeriesContent {
   const { stored, series } = readEvent(tx, event)
   // Its rule, or that of its series, must not be replaced by accident.
   if (series?.rule === null) throw new UnknownRuleError()
-  return isOfAnother(stored, event, shownAt)
-    ? null
-    : seriesContentOf(tx, stored)
+  return seriesContentOf(tx, stored)
 }
 
 const createIds = (): SeriesIds => ({
@@ -265,10 +230,7 @@ function askIn(
 export const askSeries = (request: SeriesRequest, zone: string): Asked =>
   db.transaction((tx) => {
     placeLearned(tx)
-    const content = readForEdit(tx, request)
-    return content
-      ? askIn(content, request, studentClock(zone))
-      : { status: "changed" }
+    return askIn(readForEdit(tx, request), request, studentClock(zone))
   })
 
 export type SeriesResult =
@@ -291,7 +253,6 @@ export const editSeries = (
     placeLearned(tx)
     const student = studentClock(zone)
     const content = readForEdit(tx, request)
-    if (!content) return { status: "changed" }
     const answered = planAnswer(
       content,
       request,
@@ -419,8 +380,6 @@ export function holdDate(
       throw new EventChangedError()
     return date.uid.trim()
   }
-  if (isOfAnother(stored, date.uid, date.startsAt))
-    throw new EventChangedError()
   const content = seriesContentOf(tx, stored)
   const seen = toSeenDate(date)
   const plan = planOwnDate(content, seen, studentClock(zone), createIds())

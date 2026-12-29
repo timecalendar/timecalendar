@@ -37,7 +37,7 @@ export function marksOfToday(): HiddenEventsSet & ExamOverridesSet {
     [
       ...db.select({ uid: classEventId }).from(calendarEvents).all(),
       ...db.select({ uid: personalEvents.uid }).from(personalEvents).all(),
-    ].map(({ uid }) => uid.trim()),
+    ].map(({ uid }) => uid),
   )
   const sorted = (uids: readonly string[]) =>
     uids.filter((uid) => present.has(uid)).toSorted()
@@ -58,4 +58,4 @@ export const examOfEvent = (uid: string) =>
     .select({ uid: personalEvents.uid, exam: personalEvents.exam })
     .from(personalEvents)
     .all()
-    .find((row) => row.uid.trim() === uid)?.exam ?? null
+    .find((row) => row.uid === uid)?.exam ?? null

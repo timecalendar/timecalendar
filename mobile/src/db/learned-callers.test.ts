@@ -417,19 +417,6 @@ describe.each([
   })
 })
 
-it("finds an event that was imported with blanks around its id", async () => {
-  insertPersonalEvent(" event-1\t")
-  await signIn()
-  await withoutKnowing("personalEvent", "location", () =>
-    applyToPhone({ ...event("event-1"), fields: { location: "Room B12" } }),
-  )
-  await start()
-  expect(tables().personal_events).toMatchObject([
-    { uid: "event-1", location: "Room B12" },
-  ])
-  expect(tables().sync_unknown).toEqual([])
-})
-
 it("places what waits with the class that is hidden, or not at all", async () => {
   await signIn()
   await withoutKnowing("personalEvent", "location", () =>

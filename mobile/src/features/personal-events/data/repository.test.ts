@@ -102,10 +102,9 @@ describe("personal-events repository", () => {
     expect(await getById("missing")).toBeUndefined()
   })
 
-  it("getById trims the lookup uid and still finds a legacy padded row", async () => {
-    seedEvents(" legacy ")
-    expect((await getById("legacy"))?.title).toBe("Lecture")
-    expect((await getById(" legacy "))?.title).toBe("Lecture")
+  it("getById trims the uid it is given", async () => {
+    seedEvents("uid-1")
+    expect((await getById(" uid-1 "))?.title).toBe("Lecture")
     expect(await getById("   ")).toBeUndefined()
   })
 
@@ -144,11 +143,8 @@ describe("personal-events repository", () => {
     expect(await getById("uid-1")).toMatchObject({ title: "Lecture", ...time })
   })
 
-  it.each([
-    ["a clean event", "uid-1"],
-    ["an event stored with blanks around its uid", " uid-1 "],
-  ])("a change keeps the exam mark of %s", async (_, stored) => {
-    seedEvents(stored)
+  it("a change keeps the exam mark of the event", async () => {
+    seedEvents("uid-1")
     db.update(personalEvents).set({ exam: "forced" }).run()
     await changeEvent({ uid: "uid-1" }, { title: "Edited" })
     expect(rows()).toMatchObject([
@@ -156,22 +152,18 @@ describe("personal-events repository", () => {
     ])
   })
 
-  it.each([
-    ["a padded event", " pers-1 ", " pers-1 "],
-    ["an event already stored trimmed", "pers-1", "  pers-1  "],
-    ["an event padded differently", " pers-1 ", "  pers-1  "],
-  ])("a change keeps the tasks of %s on it", async (_, stored, owner) => {
-    seedEvents(stored)
-    seedTasks(["padded", owner], ["trimmed", "pers-1"], ["other", "pers-10"])
+  it("a change keeps the tasks of the event on it", async () => {
+    seedEvents("pers-1")
+    seedTasks(["a", "pers-1"], ["b", "pers-1"], ["other", "pers-10"])
     await changeEvent({ uid: "pers-1" }, { title: "Edited" })
     expect(await events()).toEqual([["pers-1", "Edited"]])
-    expect(tasksOf("pers-1")).toEqual(["padded", "trimmed"])
+    expect(tasksOf("pers-1")).toEqual(["a", "b"])
     expect(readTasks().tasks).toHaveLength(3)
   })
 
-  it("a change keeps the padded event and its tasks when the write fails", async () => {
-    seedEvents(" uid-1 ")
-    seedTasks(["padded", " uid-1 "])
+  it("a change keeps the event and its tasks when the write fails", async () => {
+    seedEvents("uid-1")
+    seedTasks(["task-1", "uid-1"])
     const before = [rows(), tasks()]
     database.onExecute = (source) => {
       if (/^(insert into|update) "personal_events"/iu.test(source))
@@ -184,12 +176,9 @@ describe("personal-events repository", () => {
     expect([rows(), tasks()]).toEqual(before)
   })
 
-  it.each([
-    ["a clean event", "uid-1"],
-    ["a legacy padded event", " uid-1 "],
-  ])("a deletion takes %s and only its tasks", async (_, stored) => {
-    seedEvents(stored, "uid-2")
-    seedTasks(["padded", "  uid-1  "], ["trimmed", "uid-1"], ["other", "uid-2"])
+  it("a deletion takes the event and only its tasks", async () => {
+    seedEvents("uid-1", "uid-2")
+    seedTasks(["a", "uid-1"], ["b", "uid-1"], ["other", "uid-2"])
     await deleteEvent({ uid: "uid-1" })
     expect(await events()).toEqual([["uid-2", "Lecture"]])
     expect(tasks()).toEqual([["other", "uid-2"]])

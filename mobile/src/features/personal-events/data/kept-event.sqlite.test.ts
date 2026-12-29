@@ -109,7 +109,6 @@ const PLACES: [string, PersonalEventRow, PersonalEventRow][] = [
   ["both on their day", KEPT, MATCH],
   ["Match moved two days", KEPT, on(MATCH, "2026-10-17")],
   ["both a day later", on(KEPT, "2026-10-16"), on(MATCH, "2026-10-16")],
-  ["an id stored with blanks", { ...KEPT, uid: " basket " }, MATCH],
 ]
 
 describe("Match is deleted beside the event that Never kept", () => {
@@ -182,16 +181,13 @@ describe("the event that Never kept", () => {
     expect(rows.map(({ title }) => title)).toEqual(["Match"])
   })
 
-  it("is found with the small index of the changed dates", () => {
+  it("is found without reading the whole table", () => {
     const { sql, params } = selectPersonalEventRow("match").toSQL()
     const plan = database.sqlite
       .prepare(`EXPLAIN QUERY PLAN ${sql}`)
       .all(...(params as string[])) as { detail: string }[]
     const steps = plan.map(({ detail }) => detail)
-    // The id of an older version can have blanks: the table is read once, and only once.
-    expect(
-      steps.filter((step) => step === "SCAN personal_events"),
-    ).toHaveLength(1)
+    expect(steps).not.toContain("SCAN personal_events")
     expect(steps.filter((step) => step.includes("part_of_idx"))).toHaveLength(2)
   })
 })

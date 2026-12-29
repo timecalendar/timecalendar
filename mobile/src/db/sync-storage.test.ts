@@ -228,23 +228,6 @@ describe("the items as an account names them", () => {
     expect(await readAll()).toEqual([calendar])
   })
 
-  it("names an event without the blanks that an import left around its id", async () => {
-    writeStudentEdits([
-      {
-        do: "create",
-        kind: "personalEvent",
-        record: "event-1",
-        fields: { title: "Dentiste", color: "#112233", time: TIME },
-      },
-    ])
-    db.update(personalEvents).set({ uid: "  event-1\n" }).run()
-    const { records } = await syncStorage.read([
-      { kind: "personalEvent", record: "event-1" },
-    ])
-    expect(records.map(({ record }) => record)).toEqual(["event-1"])
-    expect((await readAll()).map(({ record }) => record)).toEqual(["event-1"])
-  })
-
   it("finds a subject again by the fingerprint of a very long key", async () => {
     const rawTitle = "Projet ".repeat(120).trim()
     const key = normalizeSubjectKey(rawTitle)

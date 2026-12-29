@@ -86,7 +86,7 @@ export type ItemKind = DeletableKind
 export type Row = Record<string, unknown>
 export type Fields = Record<string, unknown>
 
-/** Does this id open a personal event? Only a task of an older build asks. */
+/** Does this id open a personal event? Only a task that has no owner yet asks. */
 type HasEvent = (uid: string) => boolean
 
 interface FieldColumns {
@@ -107,14 +107,6 @@ interface KindTable {
   neverCleared: ReadonlySet<string>
   details: readonly string[]
 }
-
-// Imported ids can carry blanks around them ("  pers-1  "). They name the same
-// item, and an account only knows the trimmed one. Exactly what `trim()` removes: an id
-// is trimmed in both languages, and SQLite alone only removes spaces.
-export const ID_PADDING =
-  "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-export const trimmedId = (column: AnySQLiteColumn): SQL<string> =>
-  sql<string>`trim(${column}, ${ID_PADDING})`
 
 /** The series that a changed date names, written as in `personal_events_part_of_idx`. */
 export const eventOfPartOf = (column: AnySQLiteColumn): SQL<string> =>
@@ -286,18 +278,19 @@ const owner: FieldColumns = {
   read: (row, hasEvent) => {
     const saved = readTaskOwner(row.owner)
     if (saved && saved !== "damaged") return saved
-    const uid = (row.eventUid as string).trim()
+    const uid = row.eventUid as string
     return !saved && hasEvent(uid) ? { personalEvent: uid } : { classId: uid }
   },
   write: (value) => {
     const task = value as TaskOwner
-    // Readers of today, and an older build, look a task up by this id.
-    const eventUid =
+    // A task is looked up by this id. An account can give one with blanks around it.
+    const eventUid = (
       "personalEvent" in task
-        ? task.personalEvent.trim()
+        ? task.personalEvent
         : "classId" in task
           ? task.classId
           : (task.class.uid ?? "")
+    ).trim()
     return {
       eventUid,
       owner: canonicalJson(

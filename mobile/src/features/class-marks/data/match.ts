@@ -39,15 +39,13 @@ export function readMarkRows(reader: Reader): MarkRows {
     })
     .from(subjectOverrides)
     .all()
-  const events = new Map<string, string | null>()
-  for (const { uid, exam } of reader
-    .select({ uid: personalEvents.uid, exam: personalEvents.exam })
-    .from(personalEvents)
-    .all()) {
-    const id = uid.trim()
-    // Of two events with one id, the one that an edit changes (write-records.ts).
-    if (uid === id || !events.has(id)) events.set(id, exam)
-  }
+  const events = new Map(
+    reader
+      .select({ uid: personalEvents.uid, exam: personalEvents.exam })
+      .from(personalEvents)
+      .all()
+      .map(({ uid, exam }) => [uid, exam]),
+  )
   return {
     classes: reader.select().from(classMarks).all(),
     subjects: new Map(subjects.map((row) => [row.normalizedKey, row])),
@@ -87,9 +85,7 @@ export function findIdOfMark(
   if (classUid !== null) return classUid
   let uids = uidsByKey.get(timetable)
   if (!uids) {
-    uids = new Map(
-      timetable.sources.map(({ uid }) => [idOnlyKeyOf(uid.trim()), uid.trim()]),
-    )
+    uids = new Map(timetable.sources.map(({ uid }) => [idOnlyKeyOf(uid), uid]))
     uidsByKey.set(timetable, uids)
   }
   return uids.get(key) ?? null
