@@ -1,0 +1,149 @@
+== class_by_touch: a short class page, opened with a finger, moved a little as a reader does
+    touch 0: 32 elements, same place title at 140 
+    touch 1: 40 elements, same place title at 140 
+    touch 2: 40 elements, same place title at 140 
+    touch 3: 40 elements, same place title at 140 
+    touch 4: 40 elements, same place title at 140 
+    touch 5: 32 elements, same place title at 140 
+    touch 6: 32 elements, same place title at 140 
+    touch 7: 32 elements, same place title at 140 
+    touch: wrong 0 of 8
+    OK  touch: the page is at the same place after each return
+    226 s
+
+== class_by_link: the same by its link, the app already open
+    link 0: 32 elements, same place title at 140 
+    link 1: 32 elements, same place title at 140 
+    link 2: 32 elements, same place title at 140 
+    link 3: 32 elements, same place title at 140 
+    link 4: 32 elements, same place title at 140 
+    link 5: 32 elements, same place title at 140 
+    link 6: 32 elements, same place title at 140 
+    link 7: 32 elements, same place title at 140 
+    link: wrong 0 of 8
+    OK  link: the page is at the same place after each return
+    258 s
+
+== class_cold: the same by its link, the app closed
+    cold 0: 32 elements, same place title at 140 
+    cold 1: 32 elements, same place title at 140 
+    cold 2: 32 elements, same place title at 140 
+    cold 3: 32 elements, same place title at 140 
+    cold 4: 32 elements, same place title at 140 
+    cold 5: 32 elements, same place title at 140 
+    cold: wrong 0 of 6
+    OK  cold: the page is at the same place after each return
+    149 s
+
+== class_long_leave: 20 s, then a minute at the home screen
+    twenty-seconds 0: 32 elements, same place title at 140 
+    twenty-seconds 1: 40 elements, same place title at 140 
+    twenty-seconds: wrong 0 of 2
+    OK  twenty-seconds: the page is at the same place after each return
+    one-minute 0: 32 elements, same place title at 140 
+    one-minute: wrong 0 of 1
+    OK  one-minute: the page is at the same place after each return
+    174 s
+
+== scrolled: the long class page, left in the middle
+    middle 0: 203 elements, same place  
+    middle 1: 182 elements, same place  
+    middle 2: 199 elements, same place  
+    middle 3: 178 elements, same place  
+    middle 4: 178 elements, same place  
+    middle: wrong 0 of 5
+    OK  middle: the page is at the same place after each return
+    175 s
+
+== at_the_end: the long class page, left at its end
+    end 0: 167 elements, same place  
+    end 1: 150 elements, same place  
+    end 2: 167 elements, same place  
+    end 3: 150 elements, same place  
+    end 4: 150 elements, same place  
+    end: wrong 0 of 5
+    OK  end: the page is at the same place after each return
+    242 s
+
+== feedback: keyboard-safe-action-layout: the page of a message to us
+    feedback 0: 21 elements, same place  
+    feedback 1: 21 elements, same place  
+    feedback 2: 21 elements, same place  
+    feedback 3: 21 elements, same place  
+    feedback 4: 21 elements, same place  
+    feedback: wrong 0 of 5
+    OK  feedback: the page is at the same place after each return
+    163 s
+
+== own_event: keyboard-safe-action-layout: a new event
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    own-event 0: 93 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    own-event 1: 95 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    own-event 2: 93 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    own-event 3: 93 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    own-event 4: 93 elements, same place  
+    own-event: wrong 0 of 5
+    OK  own-event: the page is at the same place after each return
+    145 s
+
+== new_task: quick-add-task-screen
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    new-task 0: 69 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    new-task 1: 76 elements, same place  
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    new-task 2: 69 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    new-task 3: 69 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    new-task 4: 69 elements, same place  
+    new-task: wrong 0 of 5
+    OK  new-task: the page is at the same place after each return
+    144 s
+
+== by_widget: the class opened from the widget, left, opened from the widget again
+    a new student, with 36 classes
+    [('Anglais TD', [190, 117, 230, 137])]
+    OK  the widget is on the home screen, with classes
+    the class: Anglais TD
+    OK  the widget is on the screen
+    OK  the widget is on the screen
+    widget 0: 21 elements, same place title at 140 
+    OK  the widget is on the screen
+    OK  the widget is on the screen
+    widget 1: 21 elements, same place title at 140 
+    OK  the widget is on the screen
+    OK  the widget is on the screen
+    widget 2: 21 elements, same place title at 140 
+    OK  the widget is on the screen
+    OK  the widget is on the screen
+    widget 3: 21 elements, same place title at 140 
+    OK  the widget is on the screen
+    OK  the widget is on the screen
+    widget 4: 21 elements, same place title at 140 
+    OK  the widget is on the screen
+    OK  the widget is on the screen
+    widget 5: 21 elements, same place title at 140 
+    widget: wrong 0 of 6
+    OK  widget: the page is at the same place after each return
+    373 s
+
+| journey | result |
+| --- | --- |
+| student | passed |
+| class_by_touch | passed |
+| class_by_link | passed |
+| class_cold | passed |
+| class_long_leave | passed |
+| scrolled | passed |
+| at_the_end | passed |
+| feedback | passed |
+| own_event | passed |
+| new_task | passed |
+| by_widget | passed |
+RETURNS 56, WRONG 0

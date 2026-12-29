@@ -1,0 +1,108 @@
+variant fix, JavaScript ea7bb329c8049fa11ba3798ad37e09dd
+    screen 402 874
+
+== student: a new student; one class gets a long note and many tasks, one gets one task
+    a new student, with 36 classes
+    33 s
+
+| journey | result |
+| --- | --- |
+| student | passed |
+RETURNS 0, WRONG 0
+    screen 402 874
+
+== real_close: a short page: the task is touched, the keyboard is put away, three times
+    real close 0: the title begins at 140
+    real close 1: the title begins at 140
+    real close 2: the title begins at 140
+    OK  after a real close of the keyboard the title is right (3 of 3)
+    69 s
+
+== last_task: the last task of a long list goes above the keyboard, also after a return
+    OK  the last task is on the screen
+    OK  last-1-first-tap: the task ends at 522, the keyboard begins at 546
+    OK  the end of the long page stays after a return 
+    OK  last-3-tap-after-return: the task ends at 522, the keyboard begins at 546
+    91 s
+
+== left_open: left with the keyboard open: short page, then long page
+    the keyboard after the return: 546
+    OK  back, the title begins at 140
+    OK  left-open-0-closed: the title begins at 140
+    the keyboard after the return: 546
+    OK  back, the title begins at 140
+    OK  left-open-1-closed: the title begins at 140
+    the keyboard after the return: 546
+    OK  back, the title begins at 140
+    OK  left-open-2-closed: the title begins at 140
+    a task that the keyboard would hide: Travail numéro 18
+    OK  left-open-long-1: the task ends at 522, the keyboard begins at 546
+    OK  the task is still in view: [76, 497.6666723887125, 362, 522.0000063578287], keyboard 546
+    137 s
+
+== new_task_row: Ajouter une tâche at the end of the long list: the new empty row is above the keyboard
+    OK  new-row: the task ends at 522, the keyboard begins at 546
+    71 s
+
+== own_event_closed: a new event, its keyboard put away, at the end of the page
+    own-event-closed 0: same place keyboard None
+    own-event-closed 1: same place keyboard None
+    own-event-closed 2: same place keyboard None
+    own-event-closed 3: same place keyboard None
+    own-event-closed 4: same place keyboard None
+    OK  own-event-closed: the page is at the same place after each return (5 of 5)
+    222 s
+
+== new_task_closed: a new task, its keyboard put away, at the end of the page
+    new-task-closed 0: same place keyboard None
+    new-task-closed 1: same place keyboard None
+    new-task-closed 2: same place keyboard None
+    new-task-closed 3: same place keyboard None
+    new-task-closed 4: same place keyboard None
+    OK  new-task-closed: the page is at the same place after each return (5 of 5)
+    218 s
+
+== own_event_fields: a new event: the notes, under the keyboard at first, are touched and get ten lines; then the calendar of the end opens in the form
+    OK  the notes begin at 391, the keyboard at 546
+    OK  after ten lines the notes end at 522, the keyboard begins at 546
+    88 s
+
+== turned: turned on its side and back, with a return in each
+    OK  simlock rotate 
+    OK  on its side, the page is at the same place 
+    OK  simlock rotate 
+    OK  turned-3-upright: the title begins at 140
+    OK  turned-4-back: the title begins at 140
+    48 s
+
+== largest_text: the largest text size: at the top of the page, then at its end
+    OK  the title begins at 140
+    OK  at the top, the same place 
+    OK  at the end, the same place 
+    47 s
+
+| journey | result |
+| --- | --- |
+| real_close | passed |
+| last_task | passed |
+| left_open | passed |
+| new_task_row | passed |
+| own_event_closed | passed |
+| new_task_closed | passed |
+| own_event_fields | passed |
+| turned | passed |
+| largest_text | passed |
+END fix
+variant main, JavaScript a4a163989535768f47be879fe9da74be
+    screen 402 874
+
+== own_event_fields: a new event: the notes, under the keyboard at first, are touched and get ten lines; then the calendar of the end opens in the form
+    OK  the notes begin at 392, the keyboard at 546
+    OK  after ten lines the notes end at 522, the keyboard begins at 546
+    90 s
+
+| journey | result |
+| --- | --- |
+| own_event_fields | passed |
+END main
+

@@ -1,0 +1,370 @@
+    screen 402 874
+
+== student: a new student; one class gets a long note and many tasks, one gets one task
+    a new student, with 36 classes
+    45 s
+
+== class_by_touch: a short class page, opened with a finger
+    touch 0: 32 elements, same place title at 140 
+    touch 1: 32 elements, same place title at 140 
+    touch 2: 32 elements, same place title at 140 
+    touch 3: 32 elements, same place title at 140 
+    touch 4: 32 elements, same place title at 140 
+    touch 5: 32 elements, same place title at 140 
+    touch 6: 32 elements, same place title at 140 
+    touch 7: 32 elements, same place title at 140 
+    touch: wrong 0 of 8
+    OK  touch: the page is at the same place after each return
+    234 s
+
+== class_by_link: the same by its link, the app already open
+    screen 402 874
+
+== student: a new student
+    a new student, with 36 classes
+    24 s
+
+== class_by_touch: a class of the home page, touched
+    touch 0: 140 -> 140 
+    touch 1: 140 -> 140 
+    touch 2: 140 -> 140 
+    touch 3: 140 -> 24 MOVED
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    (between two measures: the app crashed in WatchConnectivity while it started on Home, and was started again)
+    FAILED Missing: 'Anglais TD' is not on the screen: []
+    215 s
+
+== class_by_link: a class opened by its link (as the widget does) while the app is open
+    link 0: 140 -> 24 MOVED
+    link 1: 140 -> 140 
+    link 2: 140 -> 24 MOVED
+    link 3: 140 -> 24 MOVED
+    link 4: 140 -> 24 MOVED
+    link 5: 140 -> 24 MOVED
+    link 6: 140 -> 24 MOVED
+    link 7: 140 -> 140 
+    link: moved 6 of 8 [(140, 24), (140, 24), (140, 24), (140, 24), (140, 24), (140, 24)]
+    217 s
+
+| journey | result |
+| --- | --- |
+| student | passed |
+| class_by_touch | FAILED Missing: 'Anglais TD' is not on the screen: [] |
+| class_by_link | passed |
+    screen 402 874
+
+== student: a new student; one class gets a long note and many tasks, one gets one task
+    a new student, with 36 classes
+    43 s
+
+== class_by_touch: a short class page, opened with a finger, moved a little as a reader does
+    touch 0: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    touch 1: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    touch 2: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    touch 3: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    touch 4: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    touch 5: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    touch 6: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    touch 7: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    touch: wrong 8 of 8
+    KO  touch: the page is at the same place after each return
+    FAILED AssertionError: touch: the page is at the same place after each return
+    276 s
+
+== class_by_link: the same by its link, the app already open
+    link 0: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    link 1: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    link 2: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    link 3: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    link 4: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    link 5: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    link 6: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    link 7: 32 elements, MOVED {-116: 23} title at 24 UNDER THE HEADER
+    link: wrong 8 of 8
+    KO  link: the page is at the same place after each return
+    FAILED AssertionError: link: the page is at the same place after each return
+    293 s
+
+| journey | result |
+| --- | --- |
+| student | passed |
+| class_by_touch | FAILED AssertionError: touch: the page is at the same place after each return |
+| class_by_link | FAILED AssertionError: link: the page is at the same place after each return |
+RETURNS 16, WRONG 16
+    screen 402 874
+
+== feedback: keyboard-safe-action-layout: the page of a message to us
+    feedback 0: 20 elements, MOVED {-70: 12}  
+    feedback 1: 21 elements, MOVED {-70: 11}  
+    feedback 2: 21 elements, MOVED {-70: 11}  
+    feedback 3: 21 elements, MOVED {-70: 11}  
+    feedback 4: 20 elements, MOVED {-70: 12}  
+    feedback: wrong 5 of 5
+    KO  feedback: the page is at the same place after each return
+    FAILED AssertionError: feedback: the page is at the same place after each return
+    170 s
+
+== own_event: keyboard-safe-action-layout: a new event
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    own-event 0: 93 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    own-event 1: 93 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    own-event 2: 93 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    own-event 3: 93 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    own-event 4: 94 elements, same place  
+    own-event: wrong 0 of 5
+    OK  own-event: the page is at the same place after each return
+    144 s
+
+== new_task: quick-add-task-screen
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    new-task 0: 69 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    new-task 1: 69 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    new-task 2: 69 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    new-task 3: 69 elements, same place  
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    new-task 4: 69 elements, same place  
+    new-task: wrong 0 of 5
+    OK  new-task: the page is at the same place after each return
+    140 s
+
+| journey | result |
+| --- | --- |
+| feedback | FAILED AssertionError: feedback: the page is at the same place after each return |
+| own_event | passed |
+| new_task | passed |
+RETURNS 15, WRONG 5
+later
+    screen 402 874
+
+== real_close: a short page: the task is touched, the keyboard is put away, three times
+    (the tool refused the small move of the finger: the keyboard of this form is open)
+    agent-device keyboard {'code': 'UNSUPPORTED_OPERATION', 'message': 'Unable to dismiss the keyboard: it exposes no dismiss key, and background taps are never attempted (no tap outside the keyboard can be proven side-effect-free)', 'hint': "An element whose center sits behind the on-screen keyboard is refused with tap_keyb
+    FAILED Missing: waited 12 s in vain for: the keyboard is closed (put away)
+    34 s
+
+== last_task: the last task of a long list goes above the keyboard, also after a return
+    screen 402 874
+
+== real_close: a short page: the task is touched, the keyboard is put away, three times
+    real close 0: the title begins at 140
+    real close 1: the title begins at 140
+    screen 402 874
+
+== real_close: a short page: the task is touched, the keyboard is put away, three times
+    FAILED Missing: waited 12 s in vain for: the keyboard is open (task)
+    31 s
+
+== last_task: the last task of a long list goes above the keyboard, also after a return
+    OK  the last task is on the screen
+    screen 402 874
+
+== real_close: a short page: the task is touched, the keyboard is put away, three times
+    real close 0: the title begins at 140
+    real close 1: the title begins at 140
+    real close 2: the title begins at 140
+    OK  after a real close of the keyboard the title is right (3 of 3)
+    70 s
+
+== last_task: the last task of a long list goes above the keyboard, also after a return
+    OK  the last task is on the screen
+    FAILED Missing: waited 45 s in vain for: the keyboard is open (last-1-first-tap)
+    93 s
+
+== left_open: left with the keyboard open: short page, then long page
+    the keyboard after the return: 546
+    OK  back, the title begins at 140
+    OK  left-open-0-closed: the title begins at 140
+    FAILED Missing: waited 45 s in vain for: the keyboard is open (task)
+    97 s
+
+== new_task_row: Ajouter une tâche at the end of the long list: the new empty row is above the keyboard
+    OK  new-row: the task ends at 522, the keyboard begins at 546
+    73 s
+
+== own_event_closed: a new event, its keyboard put away, at the end of the page
+    own-event-closed 0: MOVED {-70: 45} keyboard None
+    FAILED Missing: waited 45 s in vain for: the keyboard is open (own-event-closed)
+    106 s
+
+== new_task_closed: a new task, its keyboard put away, at the end of the page
+    new-task-closed 0: MOVED {34: 17, 26: 2} keyboard None
+    new-task-closed 1: MOVED {34: 17, 26: 2} keyboard None
+    new-task-closed 2: MOVED {34: 17, 26: 2} keyboard None
+    new-task-closed 3: MOVED {34: 17, 26: 2} keyboard None
+    new-task-closed 4: MOVED {34: 17, 26: 2} keyboard None
+    KO  new-task-closed: the page is at the same place after each return (0 of 5)
+    FAILED AssertionError: new-task-closed: the page is at the same place after each return (0 of 5)
+    211 s
+
+== turned: turned on its side and back, with a return in each
+    {"error":{"code":"USAGE","message":"No lease is held by 4885: run `simlock lease` first, or set SIMLOCK_AGENT_ID to the id that holds it"}}
+
+    KO  on its side, the page is at the same place {-116: 23}
+    FAILED AssertionError: on its side, the page is at the same place {-116: 23}
+    31 s
+
+== largest_text: the largest text size
+    OK  the page is at the same place 
+    KO  the title begins at 0
+    FAILED AssertionError: the title begins at 0
+    30 s
+
+| journey | result |
+| --- | --- |
+| real_close | passed |
+| last_task | FAILED Missing: waited 45 s in vain for: the keyboard is open (last-1-first-tap) |
+| left_open | FAILED Missing: waited 45 s in vain for: the keyboard is open (task) |
+| new_task_row | passed |
+| own_event_closed | FAILED Missing: waited 45 s in vain for: the keyboard is open (own-event-closed) |
+| new_task_closed | FAILED AssertionError: new-task-closed: the page is at the same place after each return (0 of 5) |
+| turned | FAILED AssertionError: on its side, the page is at the same place {-116: 23} |
+| largest_text | FAILED AssertionError: the title begins at 0 |
+    screen 402 874
+
+== real_close: a short page: the task is touched, the keyboard is put away, three times
+    screen 402 874
+
+== student: a new student; one class gets a long note and many tasks, one gets one task
+    a new student, with 36 classes
+    33 s
+
+== scrolled: the long class page, left in the middle
+    middle 0: 178 elements, same place  
+    middle 1: 178 elements, same place  
+    middle 2: 202 elements, same place  
+    middle 3: 202 elements, same place  
+    middle 4: 202 elements, same place  
+    middle: wrong 0 of 5
+    OK  middle: the page is at the same place after each return
+    187 s
+
+== at_the_end: the long class page, left at its end
+    end 0: 172 elements, MOVED {34: 154}  
+    end 1: 172 elements, MOVED {34: 154}  
+    end 2: 172 elements, MOVED {34: 154}  
+    end 3: 155 elements, MOVED {34: 139}  
+    end 4: 155 elements, MOVED {34: 139}  
+    end: wrong 5 of 5
+    KO  end: the page is at the same place after each return
+    FAILED AssertionError: end: the page is at the same place after each return
+    262 s
+
+| journey | result |
+| --- | --- |
+| student | passed |
+| scrolled | passed |
+| at_the_end | FAILED AssertionError: end: the page is at the same place after each return |
+RETURNS 10, WRONG 5
+    screen 402 874
+
+== real_close: a short page: the task is touched, the keyboard is put away, three times
+    real close 0: the title begins at 140
+    real close 1: the title begins at 140
+    real close 2: the title begins at 140
+    OK  after a real close of the keyboard the title is right (3 of 3)
+    74 s
+
+== last_task: the last task of a long list goes above the keyboard, also after a return
+    OK  the last task is on the screen
+    OK  last-1-first-tap: the task ends at 522, the keyboard begins at 546
+    KO  the end of the long page stays after a return {34: 154}
+    FAILED AssertionError: the end of the long page stays after a return {34: 154}
+    101 s
+
+== left_open: left with the keyboard open: short page, then long page
+    the keyboard after the return: 546
+    OK  back, the title begins at 140
+    OK  left-open-0-closed: the title begins at 140
+    the keyboard after the return: 546
+    OK  back, the title begins at 140
+    OK  left-open-1-closed: the title begins at 140
+    the keyboard after the return: 546
+    OK  back, the title begins at 140
+    OK  left-open-2-closed: the title begins at 140
+    FAILED TypeError: 'NoneType' object is not subscriptable
+    try: j(); results.append((j.__name__, "passed"))
+         ~^^
+    touch_text(field(text)); is_above(text, "left-open-long-1"); K.away(4); time.sleep(1); A.shot("left-open-long-2-back"); b = field(text); check(b and b[1] >= K.HEADER and (not keys() or b[3] <= keys() + 1), f"the task is still in view: {b}, keyboard {keys()}")
+    ~~~~~~~~~~^^^^^^^^^^^^^
+    A.hand("press", round((b[0] + b[2]) / 2), round((b[1] + b[3]) / 2), "--hold-ms", 150)
+                           ~^^^
+TypeError: 'NoneType' object is not subscriptable
+    210 s
+
+== new_task_row: Ajouter une tâche at the end of the long list: the new empty row is above the keyboard
+    OK  new-row: the task ends at 522, the keyboard begins at 546
+    75 s
+
+== own_event_closed: a new event, its keyboard put away, at the end of the page
+    own-event-closed 0: MOVED {-70: 45} keyboard None
+    own-event-closed 1: MOVED {-70: 45} keyboard None
+    own-event-closed 2: MOVED {-70: 47} keyboard None
+    own-event-closed 3: MOVED {-70: 47} keyboard None
+    own-event-closed 4: MOVED {-70: 47} keyboard None
+    KO  own-event-closed: the page is at the same place after each return (0 of 5)
+    FAILED AssertionError: own-event-closed: the page is at the same place after each return (0 of 5)
+    234 s
+
+== new_task_closed: a new task, its keyboard put away, at the end of the page
+    new-task-closed 0: MOVED {34: 17, 26: 2} keyboard None
+    new-task-closed 1: MOVED {34: 21, 26: 2} keyboard None
+    new-task-closed 2: MOVED {34: 17, 26: 2} keyboard None
+    new-task-closed 3: MOVED {34: 21, 26: 2} keyboard None
+    new-task-closed 4: MOVED {34: 21, 26: 2} keyboard None
+    KO  new-task-closed: the page is at the same place after each return (0 of 5)
+    FAILED AssertionError: new-task-closed: the page is at the same place after each return (0 of 5)
+    219 s
+
+== turned: turned on its side and back, with a return in each
+    OK  simlock rotate 
+    OK  on its side, the page is at the same place 
+    OK  simlock rotate 
+    OK  turned-3-upright: the title begins at 140
+    KO  turned-4-back: the title begins at 24
+    FAILED AssertionError: turned-4-back: the title begins at 24
+    46 s
+
+== largest_text: the largest text size: at the top of the page, then at its end
+    OK  the title begins at 140
+    OK  at the top, the same place 
+    KO  at the end, the same place {34: 19}
+    FAILED AssertionError: at the end, the same place {34: 19}
+    45 s
+
+| journey | result |
+| --- | --- |
+| real_close | passed |
+| last_task | FAILED AssertionError: the end of the long page stays after a return {34: 154} |
+| left_open | FAILED TypeError: 'NoneType' object is not subscriptable |
+| new_task_row | passed |
+| own_event_closed | FAILED AssertionError: own-event-closed: the page is at the same place after each return (0 of 5) |
+| new_task_closed | FAILED AssertionError: new-task-closed: the page is at the same place after each return (0 of 5) |
+| turned | FAILED AssertionError: turned-4-back: the title begins at 24 |
+| largest_text | FAILED AssertionError: at the end, the same place {34: 19} |
