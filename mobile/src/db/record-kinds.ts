@@ -378,7 +378,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
     },
     standIns: { done: () => false },
     neverCleared: new Set(["owner", "text", "done", "position"]),
-    details: ["order", "createdAt", "updatedAt", "deletedAt"],
+    details: ["createdAt", "updatedAt", "deletedAt"],
   },
   dateMark: {
     table: dateMarks,

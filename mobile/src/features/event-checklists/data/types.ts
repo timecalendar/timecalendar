@@ -1,11 +1,8 @@
-import { checklistItems, dateToIso, isoToDate } from "@/db"
+import { type checklistItems, isoToDate } from "@/db"
 
-// The domain ChecklistItem type and the pure row↔domain mappers that isolate the
-// TEXT-ISO + integer-boolean storage format (ADR 024) from ergonomic domain
-// types. Pure (no `db`, no React, no t()) so they unit-test exhaustively without
-// any SQLite mock — and they carry the importer-fidelity guarantee:
-// checklistItemToRow always writes a canonical UTC ISO-8601 string (toISOString())
-// for any present date, the property the TEXT date columns rely on.
+// The domain ChecklistItem type and the pure mapper that isolates the TEXT-ISO +
+// integer-boolean storage format (ADR 024) from ergonomic domain types. Pure (no `db`,
+// no React, no t()) so it unit-tests exhaustively without any SQLite mock.
 //
 // The three dates are NULLABLE (the Flutter model's createdAt/updatedAt/deletedAt
 // are DateTime?) — null in the row ↔ undefined in the domain. `deletedAt` is a
@@ -17,7 +14,6 @@ type ChecklistItemRow = Omit<
   typeof checklistItems.$inferSelect,
   "fieldStates" | "owner" | "position"
 >
-type ChecklistItemInsert = typeof checklistItems.$inferInsert
 
 export interface ChecklistItem {
   uuid: string
@@ -25,7 +21,7 @@ export interface ChecklistItem {
   eventUid: string
   content: string
   isChecked: boolean
-  /** 1-based ordinal position (Flutter parity). */
+  /** Its place in its list, from 1. The row has a position instead. */
   order: number
   createdAt: Date | undefined
   updatedAt: Date | undefined
@@ -35,32 +31,19 @@ export interface ChecklistItem {
 // Parse a stored row into the domain type: TEXT ISO strings → Date, null dates →
 // undefined; `isChecked` is already a boolean (Drizzle's `mode: "boolean"`
 // surfaces 0/1 as boolean).
-export function rowToChecklistItem(row: ChecklistItemRow): ChecklistItem {
+export function rowToChecklistItem(
+  row: ChecklistItemRow,
+  order: number,
+): ChecklistItem {
   return {
     uuid: row.uuid,
     // Legacy rows can be whitespace-padded; the domain uid is the trimmed one.
     eventUid: row.eventUid.trim(),
     content: row.content,
     isChecked: row.isChecked,
-    order: row.order,
+    order,
     createdAt: row.createdAt === null ? undefined : isoToDate(row.createdAt),
     updatedAt: row.updatedAt === null ? undefined : isoToDate(row.updatedAt),
     deletedAt: row.deletedAt === null ? undefined : isoToDate(row.deletedAt),
-  }
-}
-
-// Serialize a domain item into a row: Date → canonical UTC ISO-8601 string
-// (toISOString() always emits the canonical `…Z` form), undefined dates → null.
-// `isChecked` is handled by Drizzle's boolean mode.
-export function checklistItemToRow(item: ChecklistItem): ChecklistItemInsert {
-  return {
-    uuid: item.uuid,
-    eventUid: item.eventUid,
-    content: item.content,
-    isChecked: item.isChecked,
-    order: item.order,
-    createdAt: item.createdAt === undefined ? null : dateToIso(item.createdAt),
-    updatedAt: item.updatedAt === undefined ? null : dateToIso(item.updatedAt),
-    deletedAt: item.deletedAt === undefined ? null : dateToIso(item.deletedAt),
   }
 }

@@ -3,7 +3,6 @@ import {
   db,
   type DeviceWrite,
   eq,
-  isNull,
   newId,
   placeLearned,
   type StudentEdit,
@@ -14,7 +13,6 @@ import {
   writeStudentEdits,
 } from "@/db"
 import { saveReplacedCalendar } from "@/features/event-checklists/data/replaced-calendars"
-import { recordUnknownError } from "@/firebase"
 
 import {
   forgetRefreshProblem,
@@ -68,32 +66,6 @@ const describe = (
   >,
 ): DeviceWrite => ({ do: "describeCalendar", calendarId, ...facts })
 
-/**
- * Gives a subscription to the calendars that have none: those of an older version,
- * and those it adds when the student goes back to it.
- */
-export function saveSubscriptions(tx: Transaction): void {
-  const rows = tx
-    .select({ id: userCalendars.id })
-    .from(userCalendars)
-    .where(isNull(userCalendars.subscriptionId))
-    .all()
-  if (rows.length === 0) return
-  writeDeviceData(
-    rows.map(({ id }) => describe(id, { subscriptionId: newId() })),
-    { tx },
-  )
-}
-
-/** A failure does not stop the app: an edit gives its calendar what it lacks. */
-export function saveSubscriptionsAtStart(): void {
-  try {
-    db.transaction(saveSubscriptions)
-  } catch (error) {
-    recordUnknownError(error, "user-calendars/save-subscriptions")
-  }
-}
-
 type CalendarRow = typeof userCalendars.$inferSelect
 
 /** One edit of the student. A calendar that is gone changes nothing. */
@@ -109,13 +81,8 @@ function edit(
       .where(eq(userCalendars.id, id))
       .get()
     if (!row) return
-    const subscriptionId = row.subscriptionId ?? newId()
-    if (row.subscriptionId === null || facts)
-      writeDeviceData(
-        [describe(id, { subscriptionId, ...(facts && { calendar: facts }) })],
-        { tx },
-      )
-    writeStudentEdits([toEdit(subscriptionId)], { tx })
+    if (facts) writeDeviceData([describe(id, { calendar: facts })], { tx })
+    writeStudentEdits([toEdit(row.subscriptionId)], { tx })
   })
 }
 
@@ -130,17 +97,12 @@ export const hasOwnNames = (tx: Pick<Transaction, "select"> = db): boolean =>
 /**
  * Whether the name of this calendar is the student's. It still is when the phone forgot
  * the account that held it. Without an account both names are always written together,
- * so two different ones say it. A version before `serverName` had the shared name only.
+ * so two different ones say it. A calendar that the server never gave has no shared name.
  */
 const isOwnName = (
-  row: Pick<CalendarRow, "name" | "serverName" | "token">,
+  row: Pick<CalendarRow, "name" | "serverName">,
   holdsAccount: boolean,
-): boolean => {
-  if (holdsAccount) return true
-  // Without a token it came from an account, and never from the server.
-  if (row.serverName === null) return row.token === ""
-  return row.name !== row.serverName
-}
+): boolean => holdsAccount || row.name !== row.serverName
 
 /**
  * Adds a calendar. One that is already here is shown again, as the server has it, but

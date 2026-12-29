@@ -10,7 +10,7 @@ import { copyPresentClass } from "@/features/event-checklists/data/timetable"
 import type { MarkRows, PlacedMarks } from "./match"
 import type { MarkRecord, Marks } from "./types"
 
-// The edits behind one action of the student, or behind one line of an old text. They
+// The edits behind one action of the student, or behind one line of the old app's text. They
 // all go to the write function in one call.
 
 const isSet = (record: MarkRecord, marks: Marks): boolean =>
@@ -106,48 +106,6 @@ export function markUid(
   if (isEvent && !placed.timetable.classes.has(uid)) return onEvent
   const onClass = markClass(placed, uid, marks)
   return onClass && [...onEvent, ...onClass]
-}
-
-/**
- * Takes one mark away for a text of an older version, which only knows the id. The class
- * that has this id today is the one that version shows. When it does not have the mark,
- * it is the mark that was made on this id, wherever its class is now.
- */
-export function unmarkUid(
-  rows: MarkRows,
-  { timetable, matched }: PlacedMarks,
-  paddedUid: string,
-  mark: Marks,
-): StudentEdit[] {
-  const uid = paddedUid.trim()
-  const marks: Marks =
-    mark.hidden === undefined ? { exam: null } : { hidden: null }
-  const onEvent = rows.events.has(uid) ? markEvent(rows, uid, marks.exam) : []
-
-  const present = timetable.classes.get(uid)
-  const today = present && matched.marksOf(present)
-  const hasMark =
-    mark.hidden === undefined
-      ? today?.exam === mark.exam
-      : today?.hidden === mark.hidden
-  if (today && hasMark)
-    return [...onEvent, ...changeRecords(today.records, marks, today)]
-
-  // Another value was set since, by the student or on the class that has this id now.
-  const isFormer = ({ classUid, hidden, exam }: MarkRecord) =>
-    classUid === uid &&
-    (mark.hidden === undefined ? exam === mark.exam : hidden === mark.hidden)
-  return [
-    ...onEvent,
-    ...matched.marked.flatMap((marked) =>
-      marked.records.some(isFormer)
-        ? changeRecords(marked.records, marks, marked)
-        : [],
-    ),
-    ...matched.notFound.flatMap((record) =>
-      isFormer(record) ? changeRecords([record], marks, record) : [],
-    ),
-  ]
 }
 
 /** Clears marks whose class is not in the timetable, by the key of their record. */

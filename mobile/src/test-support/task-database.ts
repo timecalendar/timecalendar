@@ -10,6 +10,7 @@ import {
   dateMarks,
   db,
   personalEvents,
+  userCalendars,
 } from "@/db"
 import type { StoredEvents } from "@/features/personal-events"
 
@@ -21,12 +22,6 @@ const SAVED_AT = "2026-06-14T09:00:00.000Z"
 
 type ClassRow = typeof calendarEvents.$inferInsert
 type TaskRow = typeof checklistItems.$inferInsert
-
-/** The previous version had room for the first class of each school id only. */
-export const previousCache = (events: TimetableClass[]) =>
-  events.filter(
-    ({ uid }, i) => events.findIndex((one) => one.uid === uid) === i,
-  )
 
 /** The id a screen gives to a class from the examples, including reused school ids. */
 export const shownId = ({ uid, calendarId }: TimetableClass) =>
@@ -69,51 +64,20 @@ export const classRow = ({
   userCalendarId: calendarId ?? "cal-1",
 })
 
-// The rows below are written in SQL, with the columns that every version has: Drizzle
-// names those of today.
-
-/** Refresh as an older build would, both before the migration and on rollback. */
-export function refreshAsBefore(rows: readonly ClassRow[]): void {
-  const database = clientOf(db)
-  db.transaction(() => {
-    database.runSync("DELETE FROM calendar_events WHERE 1 = 1")
-    for (const row of rows)
-      database.runSync(
-        `INSERT INTO calendar_events
-         (uid, title, color, group_color, starts_at, ends_at, exported_at,
-          location, description, all_day, teachers, tags, fields, type, user_calendar_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        row.uid,
-        row.title,
-        row.color,
-        row.groupColor,
-        row.startsAt,
-        row.endsAt,
-        row.exportedAt,
-        row.location ?? null,
-        row.description ?? null,
-        Number(row.allDay),
-        row.teachers,
-        row.tags,
-        row.fields ?? null,
-        row.type,
-        row.userCalendarId,
-      )
-  })
-}
-
 export function insertCalendars(...ids: string[]): void {
   for (const id of ids)
-    clientOf(db).runSync(
-      `INSERT INTO user_calendars
-       (id, token, name, school_name, visible, created_at, last_updated_at)
-       VALUES (?, ?, ?, 'School', 1, ?, ?)`,
-      id,
-      `token-${id}`,
-      id,
-      SAVED_AT,
-      SAVED_AT,
-    )
+    db.insert(userCalendars)
+      .values({
+        id,
+        subscriptionId: `subscription-${id}`,
+        token: `token-${id}`,
+        name: id,
+        schoolName: "School",
+        visible: true,
+        createdAt: SAVED_AT,
+        lastUpdatedAt: SAVED_AT,
+      })
+      .run()
 }
 
 export const insertPersonalEvent = (uid: string): void =>
@@ -144,12 +108,12 @@ export function saveEvents({ rows, marks }: StoredEvents): void {
 
 /**
  * A task without a class or event of its own yet, as one of the old app before the first
- * refresh. `order` is its place among those with the same id.
+ * refresh. `rank` is its place among those with the same id.
  */
 export const insertOldTask = (
   uuid: string,
   eventUid: string,
-  order = 1,
+  rank = 1,
   content = `Task ${uuid}`,
 ): void =>
   void db
@@ -159,8 +123,7 @@ export const insertOldTask = (
       eventUid,
       content,
       isChecked: false,
-      order: 0,
-      position: `V${String(order).padStart(3, "0")}V`,
+      position: `V${String(rank).padStart(3, "0")}V`,
       createdAt: SAVED_AT,
       updatedAt: SAVED_AT,
     })

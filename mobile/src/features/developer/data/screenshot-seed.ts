@@ -90,7 +90,6 @@ export async function seedScreenshotShowcase({
   })
 
   remove(STORAGE_KEYS.hiddenEvents)
-  remove(STORAGE_KEYS.examOverrides)
   setBoolean(STORAGE_KEYS.firstLaunchOnboardingHandled, true)
   setChangelogSeenVersion(CHANGELOG_VERSION)
   setTimezonePreference(SCREENSHOT_TIMEZONE)
@@ -112,6 +111,5 @@ export function resetScreenshotShowcase(): boolean {
   setScreenshotClockOverride(null)
   resetBackendDatabase()
   remove(STORAGE_KEYS.hiddenEvents)
-  remove(STORAGE_KEYS.examOverrides)
   return true
 }

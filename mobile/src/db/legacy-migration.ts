@@ -99,8 +99,8 @@ interface JournalRow {
 export function rowsEqual(actual: Row, expected: Row): boolean {
   return Object.keys(expected).every((key) => {
     const value = actual[key]
-    // The place of a task is made again with those of its list, and the id of an
-    // event, or of the class or event of a task, is written without its padding.
+    // The place of a task became a position, and the id of an event, or of the class
+    // or event of a task, is written without its padding.
     if (key === "order") return true
     if (key === "event_uid" || key === "uid")
       return String(value).trim() === String(expected[key]).trim()

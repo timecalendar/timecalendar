@@ -300,17 +300,6 @@ describe("what is saved", () => {
       { id: "cal-1", subscriptionId: "sub-1", token: "tok-new" },
     ])
   })
-
-  it("gives its subscription to a calendar of an older version", () => {
-    db.insert(userCalendars)
-      .values({ ...onServer, name: "Mine" })
-      .run()
-    const { records } = device(newCalendar("sub-1"))
-    expect(records[0]?.record).toBe("sub-1")
-    expect(db.select().from(userCalendars).all()).toMatchObject([
-      { id: "cal-1", subscriptionId: "sub-1" },
-    ])
-  })
 })
 
 describe("never set, and cleared", () => {
@@ -403,7 +392,7 @@ describe("never set, and cleared", () => {
     expect(readRecord("task", "task-1")?.done).toBe(false)
   })
 
-  it("treats the empty rows of an older version as never set", () => {
+  it("treats what is empty as never set, in a row that does not say more", () => {
     db.insert(subjectOverrides)
       .values({
         normalizedKey: "inf3042",
@@ -569,7 +558,6 @@ describe("ids the old app padded with blanks", () => {
           eventUid,
           content: "A",
           isChecked: false,
-          order: index,
         })),
       )
       .run()
@@ -1089,8 +1077,8 @@ describe("what the server says about a calendar", () => {
   })
 })
 
-describe("a row that an older version wrote", () => {
-  const olderTask = (uuid: string, eventUid: string, position?: string) =>
+describe("a row that does not say who set its fields", () => {
+  const bareTask = (uuid: string, eventUid: string, position?: string) =>
     db
       .insert(checklistItems)
       .values({
@@ -1098,7 +1086,6 @@ describe("a row that an older version wrote", () => {
         eventUid,
         content: uuid,
         isChecked: false,
-        order: 0,
         position,
       })
       .run()
@@ -1138,8 +1125,8 @@ describe("a row that an older version wrote", () => {
   })
 
   it("keeps the place of a task that receives a copy of its class", () => {
-    olderTask("b", "u", "1")
-    olderTask("a", "u", "2")
+    bareTask("b", "u", "1")
+    bareTask("a", "u", "2")
     student({
       do: "change",
       kind: "task",
@@ -1150,7 +1137,7 @@ describe("a row that an older version wrote", () => {
   })
 
   it("keeps the tasks of a class when no personal event has its id", () => {
-    olderTask("task-1", "u")
+    bareTask("task-1", "u")
     const { records, undo } = student(remove("personalEvent", "u"))
     expect(records).toEqual([{ record: "u", outcome: "missing" }])
     expect(undo).toEqual([])
@@ -1158,7 +1145,7 @@ describe("a row that an older version wrote", () => {
   })
 
   it("does not take a task for one of a personal event that is not there", () => {
-    olderTask("task-1", "u")
+    bareTask("task-1", "u")
     expect(readRecord("task", "task-1")?.owner).toEqual({ classId: "u" })
     student(newEvent("u"))
     expect(readRecord("task", "task-1")?.owner).toEqual({ personalEvent: "u" })
@@ -1167,7 +1154,7 @@ describe("a row that an older version wrote", () => {
   it.each(["u", "  "])(
     "gives back a task whose owner is an event without an id, beside '%s'",
     (eventUid) => {
-      olderTask("task-1", eventUid)
+      bareTask("task-1", eventUid)
       db.update(checklistItems).set({ owner: '{"personalEvent":"  "}' }).run()
       student(...student(remove("task", "task-1")).undo)
       expect(readRecord("task", "task-1")).toMatchObject({
@@ -1179,9 +1166,9 @@ describe("a row that an older version wrote", () => {
 
   it("gives back the tasks of an event in the order they had", () => {
     student(newEvent("pers-1"))
-    olderTask("z", "pers-1", "4")
-    olderTask("a", "pers-1", "7")
-    olderTask("m", "pers-1", "9")
+    bareTask("z", "pers-1", "4")
+    bareTask("a", "pers-1", "7")
+    bareTask("m", "pers-1", "9")
     const { undo } = student(remove("personalEvent", "pers-1"))
     student(...undo)
     expect(tasksInOrder()).toEqual(["z", "a", "m"])
@@ -1488,7 +1475,7 @@ describe("taking back a deletion the account already has", () => {
 })
 
 describe("second review", () => {
-  const olderTask = (uuid: string, position?: string) =>
+  const bareTask = (uuid: string, position?: string) =>
     db
       .insert(checklistItems)
       .values({
@@ -1496,7 +1483,6 @@ describe("second review", () => {
         eventUid: "u",
         content: uuid,
         isChecked: false,
-        order: 0,
         position,
       })
       .run()
@@ -1506,7 +1492,7 @@ describe("second review", () => {
     const { writeStudentEdits: save } = createRecordWriter(db, {
       beforeEdit: ({ fields }) => void calls.push(fields),
     })
-    olderTask("task-1")
+    bareTask("task-1")
     const owner = { classId: "u" }
     const setOwner = (fields: { position?: string }): StudentEdit => ({
       do: "change",
@@ -1573,10 +1559,10 @@ describe("second review", () => {
   })
 
   it("3: a deletion taken back follows the positions when the list changed since", () => {
-    olderTask("b", "b")
-    olderTask("c", "c")
+    bareTask("b", "b")
+    bareTask("c", "c")
     const { undo } = student({ do: "delete", kind: "task", record: "b" })
-    olderTask("a", "a")
+    bareTask("a", "a")
     student(...undo)
     expect(tasksInOrder()).toEqual(["a", "b", "c"])
   })

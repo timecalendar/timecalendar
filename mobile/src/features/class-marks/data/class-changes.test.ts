@@ -20,14 +20,13 @@ import {
 } from "@/test-support/app-database"
 import {
   marksOfToday,
-  removeOldTexts,
-  saveOldTexts,
+  removeOldText,
+  saveOldText,
 } from "@/test-support/class-marks-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import {
   classRow,
   insertCalendars,
-  previousCache,
   shownId,
 } from "@/test-support/task-database"
 
@@ -56,7 +55,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   clearAppDatabase(database)
-  removeOldTexts()
+  removeOldText()
 })
 
 const calendarsOf = (events: readonly TimetableClass[]) =>
@@ -72,13 +71,20 @@ const STORED_OTHERWISE: Readonly<Record<string, Example["expected"]>> = {
   "a class without id at its title and time": { rule: 3, found: [1] },
 }
 
+// The old app saves the id of a class, and nothing else of it. When two classes have this
+// id, no class can be chosen: see "an id of two classes".
+const hasOneClass = ({ before }: Example): boolean => {
+  const [first, ...others] = open(before)
+  return others.every(({ uid }) => uid !== first!.uid)
+}
+
 const refreshes = {
-  "marks saved by the version before": (uid: string) => {
-    saveOldTexts({ uidHiddenEvents: [uid], forcedUids: [uid] })
+  "a class that the old app hid": (uid: string) => {
+    saveOldText({ uidHiddenEvents: [uid] })
     marksOfToday()
   },
-  "marks saved by the version before, then a refresh at once": (uid: string) =>
-    saveOldTexts({ uidHiddenEvents: [uid], forcedUids: [uid] }),
+  "a class that the old app hid, then a refresh at once": (uid: string) =>
+    saveOldText({ uidHiddenEvents: [uid] }),
   "new marks": (uid: string) => {
     hideClass(uid)
     setClassExam(uid, "forced")
@@ -86,47 +92,47 @@ const refreshes = {
 }
 
 describe.each(Object.entries(refreshes))("%s", (name, mark) => {
-  it.each(examples.changes as Example[])(
-    "follow a class: $name",
-    async (example) => {
-      const old = open(example.before)
-      const now = open(example.after)
-      insertCalendars(...calendarsOf(old))
-      const isOld = name !== "new marks"
-      await refresh(isOld ? previousCache(old) : old)
-      // As the table gives it back: a broken character is repaired there.
-      mark(
-        isOld ? db.select().from(calendarEvents).get()!.uid : shownId(old[0]!),
-      )
-      db.delete(userCalendars).run()
-      insertCalendars(...(example.calendars ?? calendarsOf(now)))
-      await refresh(now)
+  const isOld = name !== "new marks"
+  it.each(
+    (examples.changes as Example[]).filter(
+      (example) => !isOld || hasOneClass(example),
+    ),
+  )("follows a class: $name", async (example) => {
+    const old = open(example.before)
+    const now = open(example.after)
+    insertCalendars(...calendarsOf(old))
+    await refresh(old)
+    // As the table gives it back: a broken character is repaired there.
+    mark(isOld ? db.select().from(calendarEvents).get()!.uid : shownId(old[0]!))
+    db.delete(userCalendars).run()
+    insertCalendars(...(example.calendars ?? calendarsOf(now)))
+    await refresh(now)
 
-      const expected =
-        example.name in STORED_OTHERWISE
-          ? STORED_OTHERWISE[example.name]
-          : example.expected
-      const stored = new Set(
-        db
-          .select({ uid: classEventId })
-          .from(calendarEvents)
-          .all()
-          .map(({ uid }) => uid),
-      )
-      const uids = [
-        ...new Set(expected?.found.map((rank) => shownId(now[rank]!))),
-      ]
-      const { hidden, exams, lostHides, hiddenClasses } = getMarkBook()
-      const present = (list: readonly string[]) =>
-        list.filter((uid) => stored.has(uid))
-      expect(present(hidden.uidHiddenEvents)).toEqual(uids)
-      expect(present(exams.forcedUids)).toEqual(uids)
-      expect(hiddenClasses).toHaveLength(expected ? 1 : 0)
-      expect(lostHides).toHaveLength(expected ? 0 : 1)
-      // The class that is not found keeps its old name.
-      if (!expected) expect(lostHides[0]?.savedClass?.start).toBeTruthy()
-    },
-  )
+    const expected =
+      example.name in STORED_OTHERWISE
+        ? STORED_OTHERWISE[example.name]
+        : example.expected
+    const stored = new Set(
+      db
+        .select({ uid: classEventId })
+        .from(calendarEvents)
+        .all()
+        .map(({ uid }) => uid),
+    )
+    const uids = [
+      ...new Set(expected?.found.map((rank) => shownId(now[rank]!))),
+    ]
+    const { hidden, exams, lostHides, hiddenClasses } = getMarkBook()
+    const present = (list: readonly string[]) =>
+      list.filter((uid) => stored.has(uid))
+    expect(present(hidden.uidHiddenEvents)).toEqual(uids)
+    // The old app had no exams.
+    expect(present(exams.forcedUids)).toEqual(isOld ? [] : uids)
+    expect(hiddenClasses).toHaveLength(expected ? 1 : 0)
+    expect(lostHides).toHaveLength(expected ? 0 : 1)
+    // The class that is not found keeps its old name.
+    if (!expected) expect(lostHides[0]?.savedClass?.start).toBeTruthy()
+  })
 })
 
 describe("the marks of the examples, as rows", () => {

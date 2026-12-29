@@ -1,6 +1,5 @@
 import { legacyMigrationRepository } from "@/db"
 import { runMigrations } from "@/db/migrate"
-import { saveSubscriptionsAtStart } from "@/features/calendar-sources/data"
 import { startClassMarks } from "@/features/class-marks/data"
 import { saveTaskOwnersAtStart } from "@/features/event-checklists/data"
 import { createBootstrapStage } from "@/features/legacy-migration/data/bootstrap"
@@ -15,10 +14,9 @@ import {
 
 export const initializeSchema = createBootstrapStage(async () => {
   await runMigrations()
-  // Before anything can replace the timetable: a task of an older version takes a
-  // copy of its class while that class is still there.
+  // Before anything can replace the timetable: a task of the old app takes a copy of
+  // its class as soon as that class is there.
   saveTaskOwnersAtStart()
-  saveSubscriptionsAtStart()
 })
 
 /** For the screens only: it waits until the student opens the app. */

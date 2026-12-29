@@ -256,10 +256,11 @@ it("does not overwrite divergent RN rows, tokens or native preferences", async (
     )
   fixture.database
     .prepare(
-      "INSERT INTO user_calendars (id,token,name,created_at,last_updated_at,visible) VALUES (?,?,?,?,?,?)",
+      "INSERT INTO user_calendars (id,subscription_id,token,name,created_at,last_updated_at,visible) VALUES (?,?,?,?,?,?,?)",
     )
     .run(
       "newer-id",
+      "newer-subscription",
       FIXTURE_CALENDAR.token,
       "newer",
       FIXTURE_TIME,

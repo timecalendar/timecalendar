@@ -57,7 +57,7 @@ enum BackgroundMessages {
   /// JavaScript that finds its database closed then would keep this error until the student
   /// opens the app.
   private static var canReadData: Bool {
-    let database = URL.documentsDirectory.appending(path: "SQLite/timecalendar.db").path
+    let database = URL.documentsDirectory.appending(path: "SQLite/student-data.db").path
     return !FileManager.default.fileExists(atPath: database)
       || FileHandle(forReadingAtPath: database) != nil
   }

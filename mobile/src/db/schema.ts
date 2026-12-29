@@ -49,12 +49,8 @@ export const legacyMigrationReportOutbox = sqliteTable(
 // object of field names (those of record-kinds.ts):
 //  - "cleared": emptied on purpose. Counts only while the column is null.
 //  - "unset": nobody chose this value, a NOT NULL column holds a stand-in. Counts
-//    only while the stand-in is there: an older build writes over it.
-// A null column without a state was never set. Null for every row of an older
-// build: nothing to say.
-//
-// Columns added after version 1 of a table are nullable, because an older build
-// can run on this database after an update is withdrawn, and does not fill them.
+//    only while the stand-in is there.
+// A null column without a state was never set.
 
 // The first real feature schema — Personal events (TIM-132 / ADR 011).
 //
@@ -150,7 +146,8 @@ export const dateMarks = sqliteTable("date_marks", {
 //    is random and made on the device. `id` stays the id of the server's calendar,
 //    which can be replaced behind the same subscription.
 //  - `serverName` is the name every holder of this calendar shares. `name` is what
-//    this student sees: the same, until an account keeps a name of their own.
+//    this student sees: the same, until an account keeps a name of their own. Null
+//    for a calendar of an account that the server no longer has.
 //  - `unavailableSince`: when the server first answered that it no longer has this
 //    calendar. Null while it has it.
 export const userCalendars = sqliteTable("user_calendars", {
@@ -162,7 +159,7 @@ export const userCalendars = sqliteTable("user_calendars", {
   lastUpdatedAt: text("last_updated_at").notNull(),
   createdAt: text("created_at").notNull(),
   visible: integer("visible", { mode: "boolean" }).notNull().default(true),
-  subscriptionId: text("subscription_id").unique(),
+  subscriptionId: text("subscription_id").notNull().unique(),
   color: text("color"),
   serverName: text("server_name"),
   unavailableSince: text("unavailable_since"),
@@ -247,8 +244,8 @@ export const calendarEvents = sqliteTable(
 // ("bring the lab coat"). An importer target with NO server backup — losing an
 // item is permanent.
 //
-// Columns mirror the Flutter ChecklistItem.toMap() wire format verbatim so the
-// Phase-09 one-shot importer can write recovered `checklist_items` rows with no
+// Columns mirror the Flutter ChecklistItem.toMap() wire format, except its `order`,
+// so the Phase-09 one-shot importer can write recovered `checklist_items` rows with no
 // data loss — the same importer-fidelity posture ADR 011/018/021 set:
 //  - `uuid` is the sembast record key (`_store.record(item.uuid).put`) and the
 //    identity — the explicit primary key, not a surrogate (the uuid IS the
@@ -261,10 +258,8 @@ export const calendarEvents = sqliteTable(
 //    loss!) or block the drop, so the soft ref is mandatory for survival across
 //    sync. A dangling eventUid after a real deletion is harmless (its items are
 //    simply unreachable). (ADR 024 / decision 2.)
-//  - `content` / `isChecked` / `order` verbatim. `isChecked` is a boolean (SQLite
-//    has no boolean — Drizzle `mode: "boolean"` stores 0/1). `order` is a 1-based
-//    INTEGER (Flutter sets `length + 1` on add and re-numbers `i + 1` on reorder);
-//    the read sorts on it ascending.
+//  - `content` / `isChecked` verbatim. `isChecked` is a boolean (SQLite has no
+//    boolean — Drizzle `mode: "boolean"` stores 0/1).
 //  - `createdAt` / `updatedAt` / `deletedAt` hold UTC ISO-8601 strings (ADR 011/D4
 //    posture: TEXT over epoch-ms for importer round-trip fidelity). All three are
 //    NULLABLE — the Flutter model's three dates are DateTime?. Canonicality is
@@ -274,16 +269,17 @@ export const calendarEvents = sqliteTable(
 //    set or filtered on anywhere in Flutter. The `deletedAt` column is kept ONLY
 //    for verbatim importer fidelity (an imported sembast record may carry a
 //    non-null value the importer must round-trip); the app neither sets nor reads
-//    it, and the read filters by `eventUid` ordered by `order` with NO
-//    `deletedAt IS NULL`. Do NOT add a soft-delete filter "for correctness" — it
+//    it, and the read has NO `deletedAt IS NULL`. Do NOT add a soft-delete filter "for correctness" — it
 //    would diverge from Flutter and silently change which items render.
 //  - `owner` is the class or the personal event this task belongs to, as JSON (cloud
 //    sync, D06), in the shape of the account: `{"class": …}` with a copy of the
 //    class, `{"classId": …}` when only its old id is known, or
-//    `{"personalEvent": …}`. Null for a task that an older build wrote: nothing says
-//    which of the two its `eventUid` names. `eventUid` keeps the id in every case.
+//    `{"personalEvent": …}`. Null for a task of the old app until the classes are
+//    there: nothing says before which of the two its `eventUid` names. `eventUid`
+//    keeps the id in every case.
 //  - `position` is a short text that always leaves room between two others. It is
-//    the order of the account. Nothing reads `order` any more.
+//    the order of the list, also in an account. The import of the old app makes it from
+//    the integer `order` of Flutter.
 //  - Index `event_uid` serves every per-event read and the window's progress read.
 export const checklistItems = sqliteTable(
   "checklist_items",
@@ -292,7 +288,6 @@ export const checklistItems = sqliteTable(
     eventUid: text("event_uid").notNull(),
     content: text("content").notNull(),
     isChecked: integer("is_checked", { mode: "boolean" }).notNull(),
-    order: integer("order").notNull(),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),
     deletedAt: text("deleted_at"),
@@ -456,13 +451,10 @@ export const classMarks = sqliteTable("class_marks", {
   fieldStates: text("field_states"),
 })
 
-// The blocks of text already turned into rows (hidden classes, exam marks), as
-// they were read. The next start compares the block with this copy and applies
-// only what an older build changed since. Here and not in MMKV, so that a kill
-// cannot separate the copy from the rows it produced.
+// The texts of the old app that were turned into rows: its hidden classes. Each is read
+// once. Here and not in MMKV, so that a kill cannot separate this from the rows it gave.
 export const importedTexts = sqliteTable("imported_texts", {
   storageKey: text("storage_key").primaryKey(),
-  content: text("content").notNull(),
   importedAt: text("imported_at").notNull(),
 })
 

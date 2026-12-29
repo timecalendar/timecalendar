@@ -25,7 +25,6 @@ export {
   remove,
   resetPendingServerCalendarDeletesState,
   rowToCalendar,
-  saveSubscriptionsAtStart,
   setVisible,
   updateName,
   upsert,

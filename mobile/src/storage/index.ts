@@ -20,10 +20,11 @@ import {
 // Thin seam over react-native-mmkv (v4 / Nitro) — the single place the app
 // touches the KV backend, so it stays swappable and feature call sites import
 // @/storage, never react-native-mmkv directly (lint-enforced, see oxlint.config.mts).
-// One module-scoped instance with the default config. No JSON-object helper and
-// no encryption/multi-instance until a consumer needs them (R-2).
+// One module-scoped instance. Its id never changes, like the name of the database file
+// (`@/db`). No JSON-object helper and no encryption/multi-instance until a consumer needs
+// them (R-2).
 
-const storage = createMMKV()
+const storage = createMMKV({ id: "student-data" })
 
 export const STORAGE_KEYS = {
   theme: "settings.themePreference",
@@ -50,7 +51,6 @@ export const STORAGE_KEYS = {
   schoolId: "schoolSelection.schoolId",
   schoolGroupValues: "schoolSelection.groupValues",
   hiddenEvents: "hiddenEvents.set",
-  examOverrides: "examOverrides.set",
   notificationFrequency: "notifications.frequency",
   notificationDaysAhead: "notifications.nbDaysAhead",
   // Shared with the Flutter importer. Never use as proof of push consent.
@@ -111,7 +111,6 @@ export const STORAGE_KEY_CLASSIFICATION = {
   [STORAGE_KEYS.schoolId]: "backend-bound",
   [STORAGE_KEYS.schoolGroupValues]: "backend-bound",
   [STORAGE_KEYS.hiddenEvents]: "backend-bound",
-  [STORAGE_KEYS.examOverrides]: "backend-bound",
   [STORAGE_KEYS.notificationFrequency]: "backend-bound",
   [STORAGE_KEYS.notificationDaysAhead]: "backend-bound",
   [STORAGE_KEYS.notificationIsActive]: "backend-bound",

@@ -17,7 +17,6 @@ import {
   getByToken,
   nameToShare,
   remove,
-  saveSubscriptionsAtStart,
   setOwnName,
   setVisible,
   updateName,
@@ -65,13 +64,14 @@ const second: UserCalendar = {
   visible: false,
 }
 
-/** The rows of a version that had no subscriptions. */
 const seed = () =>
   db
     .insert(userCalendars)
     .values(
       [calendar, second].map((one) => ({
         ...calendarOnServer(one),
+        serverName: one.name,
+        subscriptionId: `subscription-${one.id}`,
         visible: one.visible,
       })),
     )
@@ -115,8 +115,8 @@ describe("user-calendars repository", () => {
   it("findAll, getById and getByToken read calendars back as they were", async () => {
     seed()
     expect(await held()).toEqual([calendar, second])
-    expect(await getById("cal-2")).toEqual(second)
-    expect(await getByToken("tok-1")).toEqual(calendar)
+    expect(await getById("cal-2")).toMatchObject(second)
+    expect(await getByToken("tok-1")).toMatchObject(calendar)
     expect(await getById("missing")).toBeUndefined()
     expect(await getByToken("missing")).toBeUndefined()
   })
@@ -261,44 +261,6 @@ describe("user-calendars repository", () => {
     expect(rows()[0]).toMatchObject({ name: "Shared", serverName: "Shared" })
   })
 
-  it("saveSubscriptionsAtStart gives one to each calendar that has none, once", () => {
-    seed()
-    const before = rows()
-    saveSubscriptionsAtStart()
-    const given = subscriptions()
-    expect(given).toEqual([
-      expect.stringMatching(UUID),
-      expect.stringMatching(UUID),
-    ])
-    expect(new Set(given).size).toBe(2)
-    // The id stays that of the server's calendar, and nothing else moves.
-    expect(rows()).toEqual(
-      before.map((row, i) => ({ ...row, subscriptionId: given[i] })),
-    )
-
-    const statements: string[] = []
-    database.onExecute = (source) => void statements.push(source)
-    saveSubscriptionsAtStart()
-    expect(
-      statements.filter((one) => !/^(select|begin|commit)/iu.test(one)),
-    ).toEqual([])
-    expect(subscriptions()).toEqual(given)
-  })
-
-  it("saveSubscriptionsAtStart records a failure, and an edit still works", async () => {
-    seed()
-    database.onExecute = (source) => {
-      if (/^update/iu.test(source)) throw new Error("disk full")
-    }
-    expect(saveSubscriptionsAtStart).not.toThrow()
-    database.onExecute = undefined
-    expect(subscriptions()).toEqual([null, null])
-
-    await setVisible("cal-1", false)
-    expect(await held()).toEqual([{ ...calendar, visible: false }, second])
-    expect(subscriptions()).toEqual([expect.stringMatching(UUID), null])
-  })
-
   it("a new calendar has a subscription, and keeps it for good", async () => {
     await upsert(calendar)
     const [given] = subscriptions()
@@ -310,7 +272,7 @@ describe("user-calendars repository", () => {
   })
 })
 
-describe("a calendar of an older version, which has the shared name alone", () => {
+describe("a calendar that the server gave, when an account comes", () => {
   const receive = async (fields: Fields, server?: CalendarOnServer | null) => {
     const [record] = subscriptions()
     await applyToPhone({
@@ -330,7 +292,6 @@ describe("a calendar of an older version, which has the shared name alone", () =
   ]
   beforeEach(async () => {
     seed()
-    saveSubscriptionsAtStart()
     await signIn()
   })
 
@@ -439,10 +400,8 @@ describe("a calendar of an older version, which has the shared name alone", () =
     })
   })
 
-  it.each([
-    ["without a token", { token: "", serverName: null }],
-    ["with a shared name", { serverName: "Shared" }],
-  ])("leaves the shared name of one %s", async (_, facts) => {
+  it("gives no shared name to one without a link", async () => {
+    const facts = { token: "", serverName: null }
     db.update(userCalendars).set(facts).run()
     await receive({ name: "Private" })
     await setOwnName("cal-1", "Private again")

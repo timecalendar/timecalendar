@@ -91,7 +91,8 @@ If a version had to be public before it contains the queue, a value in `extra` o
 `expo-secure-store` is set with `configureAndroidBackup: false`, because the app has its own backup rules.
 
 **Phone migrations only add** tables and columns. The old blocks of text are never written again and
-never deleted, so an older version with the same tables still starts.
+never deleted, so an older version with the same tables still starts. The first migration, `0000_first_release`, holds the
+whole schema of 4.0.0: the versions tested before it were never public, and their data is not read.
 
 **No older code on newer data.** A version that adds a migration or raises the sync format goes out through the stores, with a
 runtime version of its own: both numbers are part of it. So no update, no rollback and no restored phone runs older code on newer
