@@ -19,6 +19,7 @@ let mockInterruptPreferenceWrite = false
 let mockWriteOrder: string[] = []
 
 const mockStorageKeys = {
+  notificationIsActive: "notifications.isActive",
   notificationSyncDirty: "notifications.sync.dirty",
   notificationSyncGeneration: "notifications.sync.generation",
 }
@@ -79,6 +80,7 @@ describe("notification prefs crash-consistency write ordering", () => {
     expect(mockWriteOrder).toEqual([
       "notifications.sync.generation",
       "notifications.sync.dirty",
+      "notifications.remoteChoice",
       "notifications.isActive",
     ])
   })

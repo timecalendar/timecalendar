@@ -46,6 +46,7 @@ export {
   type EventRowSurfaceLayoutStyle,
   type EventRowSurfaceProps,
 } from "./event-surface/event-row-surface"
+export { Suggestion, type SuggestionProps } from "./feedback/suggestion"
 export { UndoBanner, type UndoBannerProps } from "./feedback/undo-banner"
 export {
   ColorSwatchField,

@@ -63,6 +63,7 @@ import {
 } from "./home-screen/home-agenda"
 import type { HomeAgendaContext } from "./home-screen/home-event-row"
 import { HomeNextDayCard } from "./home-screen/home-next-day"
+import { HomeNotificationInvitation } from "./home-screen/home-notification-invitation"
 import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
 import {
   HomeSummaryLine,
@@ -560,6 +561,16 @@ function HomeAgendaPage({
 
       {home.needsCalendar ? (
         <HomeImportRow columns={columns} onImport={home.importCalendar} />
+      ) : null}
+
+      {!home.calendarsFailed &&
+      home.calendars.some(
+        (calendar) =>
+          calendar.visible &&
+          !calendar.awaitingClasses &&
+          !calendar.unavailableSince,
+      ) ? (
+        <HomeNotificationInvitation />
       ) : null}
 
       <HomeTasks

@@ -4,6 +4,10 @@ import { Linking } from "react-native"
 
 import { haptics } from "@/design"
 import {
+  getClassReminderPrefs,
+  updateClassReminderPrefs,
+} from "@/features/class-reminders/data"
+import {
   promptNotificationPermission,
   useNotificationPermissionStatus,
   useNotificationPreferences,
@@ -76,7 +80,7 @@ describe.each(["ios", "android"] as const)(
       const view = await render(<NotificationSettingsScreen />)
 
       expect(
-        view.getByText(/^Notifications for TimeCalendar are turned off/),
+        view.getByText(/^Notifications are blocked for TimeCalendar/),
       ).toBeOnTheScreen()
       await fireEvent.press(view.getByTestId("notifications-open-settings"))
       expect(openSettings).toHaveBeenCalledTimes(1)
@@ -96,6 +100,48 @@ describe.each(["ios", "android"] as const)(
       mockPrefs({ isActive: false })
       await view.rerender(<NotificationSettingsScreen />)
       expect(view.queryByTestId("notifications-request-permission")).toBeNull()
+    })
+
+    it.each(["denied", "not_determined"] as const)(
+      "keeps both choices off on %s",
+      async (status) => {
+        mockPermission.mockReturnValue("not_determined")
+        mockPrefs({ isActive: false })
+        mockPrompt.mockResolvedValue(status)
+        const view = await render(<NotificationSettingsScreen />)
+        expect(mockPrompt).not.toHaveBeenCalled()
+        for (const id of [
+          "notifications-reminders-switch",
+          "notifications-is-active-switch",
+        ]) {
+          await fireEvent(view.getByTestId(id), "valueChange", true)
+          expect(getClassReminderPrefs().enabled).toBe(false)
+          expect(setIsActive).not.toHaveBeenCalled()
+        }
+        mockPermission.mockReturnValue("authorized")
+        await view.rerender(<NotificationSettingsScreen />)
+        expect(getClassReminderPrefs().enabled).toBe(false)
+        expect(setIsActive).not.toHaveBeenCalled()
+      },
+    )
+
+    it("keeps local reminders independent of remote registration", async () => {
+      mockPrefs({ isActive: false })
+      const view = await render(<NotificationSettingsScreen />)
+      await fireEvent(
+        view.getByTestId("notifications-reminders-switch"),
+        "valueChange",
+        true,
+      )
+      expect(getClassReminderPrefs().enabled).toBe(true)
+      expect(setIsActive).not.toHaveBeenCalled()
+      expect(mockPrompt).not.toHaveBeenCalled()
+      await fireEvent.press(
+        view.getByTestId("notifications-class-reminders-row"),
+      )
+      expect(mockPush).toHaveBeenCalledWith("/class-reminders")
+      await view.unmount()
+      updateClassReminderPrefs({ enabled: false })
     })
 
     it("prompts when the subscription is turned on while undecided", async () => {
@@ -127,7 +173,8 @@ describe.each(["ios", "android"] as const)(
           "valueChange",
           next,
         )
-        expect(setIsActive).toHaveBeenCalledWith(next)
+        if (state === "denied") expect(setIsActive).not.toHaveBeenCalled()
+        else expect(setIsActive).toHaveBeenCalledWith(next)
         expect(mockPrompt).not.toHaveBeenCalled()
       },
     )
@@ -152,7 +199,7 @@ describe("NotificationSettingsScreen on iOS", () => {
   it("footers each setting with its help and shows sync failure first", async () => {
     const view = await render(<NotificationSettingsScreen />)
     for (const help of [
-      /^Notifications must also be allowed/,
+      /^To send you alerts.*push token.*calendar IDs.*notification preferences/,
       /^Immediately: within a few minutes.*Choose how far ahead/,
     ]) {
       expect(view.getByText(help)).toBeOnTheScreen()
@@ -213,7 +260,7 @@ describe("NotificationSettingsScreen on iOS", () => {
     mockPrefs({ status: { state: "pending" } })
     const view = await render(<NotificationSettingsScreen />)
     expect(
-      view.getByText("Saving your notification preferences…"),
+      view.getByText(/Saving your notification preferences/),
     ).toBeOnTheScreen()
     expect(view.queryByText(/^This controls your subscription/)).toBeNull()
   })

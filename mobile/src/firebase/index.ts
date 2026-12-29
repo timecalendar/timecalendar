@@ -19,11 +19,16 @@ import {
   onTokenRefresh,
   registerDeviceForRemoteMessages,
   type RemoteMessage,
-  requestPermission,
   setAutoInitEnabled,
   setBackgroundMessageHandler,
 } from "@react-native-firebase/messaging"
-import { PermissionsAndroid, Platform } from "react-native"
+import type * as Notifications from "expo-notifications"
+import {
+  PermissionsAndroid,
+  Platform,
+  type TurboModule,
+  TurboModuleRegistry,
+} from "react-native"
 
 // Re-export the wire message type so call sites (the tap-routing dispatcher)
 // type their handlers without reaching the native module directly.
@@ -35,9 +40,8 @@ export type { RemoteMessage }
 // auto-initializes from the google-services.json / GoogleService-Info.plist
 // baked in at build time, and Crashlytics installs the global JS exception
 // handler natively. Messaging auto-init is disabled in firebase.json so no FCM
-// token is minted before the user grants notification permission. Each helper
-// resolves the native instance lazily inside its body (never at module load) so
-// importing this file never touches native modules.
+// token is minted before remote opt-in. Helpers resolve their native instances
+// lazily so importing this file never touches native modules.
 
 /** Append a message to the current Crashlytics session log (breadcrumb). */
 export function logMessage(message: string): void {
@@ -93,7 +97,7 @@ export function crashTest(): void {
  * - `not_determined`: the system prompt can still be shown. iOS reports this
  *   authoritatively. On Android 13+ the OS cannot tell "never asked" from
  *   "refused", so an ungranted POST_NOTIFICATIONS reads as `not_determined`; the
- *   caller combines it with its own "already asked" record.
+ *   caller combines the OS rationale signal with the installation record.
  */
 export type NotificationPermissionStatus =
   | "authorized"
@@ -132,23 +136,38 @@ export async function getNotificationPermissionStatus(): Promise<NotificationPer
   return granted ? "denied" : "not_determined"
 }
 
-/**
- * Request notification authorization — the iOS UNUserNotification prompt and,
- * on Android 13+, the runtime POST_NOTIFICATIONS permission (RNFB's
- * `requestPermission` is a no-op on Android, so the runtime permission goes
- * through PermissionsAndroid). Mirrors Flutter `subscribe()`. Resolves the
- * resulting status; a refusal on Android resolves `denied`.
- */
+interface AndroidPermissionsModule extends TurboModule {
+  shouldShowRequestPermissionRationale(permission: string): Promise<boolean>
+}
+
+/** Android exposes this on the native module, but not the JS wrapper. */
+export async function shouldShowNotificationRationale(): Promise<boolean> {
+  if (!isAndroidRuntimePermission()) return false
+  const permissions =
+    TurboModuleRegistry.get<AndroidPermissionsModule>("PermissionsAndroid")
+  if (!permissions) return false
+  return permissions.shouldShowRequestPermissionRationale(
+    PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+  )
+}
+
+/** Request display permission only. Remote registration belongs to getFcmToken. */
 export async function requestNotificationPermission(): Promise<NotificationPermissionStatus> {
-  if (Platform.OS !== "android") {
-    return fromAuthorizationStatus(await requestPermission(getMessaging()))
-  }
-  if (isAndroidRuntimePermission()) {
+  if (Platform.OS === "ios") {
+    // RNFB requestPermission also registers for APNS, even for local reminders.
+    // Keep Expo's token listeners out of headless Firebase startup.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const notifications: typeof Notifications = require("expo-notifications")
+    await notifications.requestPermissionsAsync()
+  } else if (isAndroidRuntimePermission()) {
+    // RN's built-in rationale proceeds even on Cancel. The caller handles it.
     const result = await PermissionsAndroid.request(
       PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
     )
-    if (result !== PermissionsAndroid.RESULTS.GRANTED) return "denied"
+    if (result === PermissionsAndroid.RESULTS.DENIED) return "not_determined"
+    if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) return "denied"
   }
+  // Same authoritative read as on foreground, including provisional iOS grants.
   return fromAuthorizationStatus(await hasPermission(getMessaging()))
 }
 

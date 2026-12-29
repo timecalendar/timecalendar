@@ -16,6 +16,7 @@ import {
   getRegisteredFcmTokens,
   isLegacyTokenCleanupDone,
   isPendingNativeTokenDelete,
+  useIsActive,
 } from "./prefs"
 import { hasRegistrationToEnd } from "./registration-to-end"
 import { notificationSyncRuntime } from "./runtime-instance"
@@ -34,6 +35,7 @@ import { notificationSyncRuntime } from "./runtime-instance"
 export function useNotificationSyncRuntime(): void {
   const calendars = useUserCalendarsSnapshot()
   const timezone = useDisplayZone()
+  const subscribed = useIsActive()
   const permission = useNotificationPermissionStatus()
   const permissionRef = useRef(permission)
   useEffect(() => {
@@ -127,13 +129,13 @@ export function useNotificationSyncRuntime(): void {
     }
   }, [])
 
-  // Only listen for FCM token refreshes while permission is authorized.
+  // A grant for local reminders alone never starts a push listener.
   useEffect(() => {
-    if (permission !== "authorized") return
+    if (!subscribed || permission !== "authorized") return
     return onFcmTokenRefresh((token) => {
       notificationSyncRuntime.updateToken(token)
     })
-  }, [permission])
+  }, [permission, subscribed])
 
   useEffect(() => {
     notificationSyncRuntime.updatePermission(permission)

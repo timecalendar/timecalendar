@@ -8,6 +8,7 @@ import {
   setBoolean,
   setNumber,
   setString,
+  STORAGE_KEYS,
   useStoredBoolean,
   useStoredNumber,
   useStoredString,
@@ -30,7 +31,7 @@ import {
 // state and the registration seam PUTs it idempotently. Mirrors settings/prefs:
 // imperative get/set over the @/storage seam, each read validated through the
 // total parsers, plus reactive read hooks so the prefs screen re-renders on a
-// change. This is the ONLY place the notifications feature touches @/storage (B-1).
+// change. The Flutter importer can only write the old key.
 
 export function getFrequency(): NotificationFrequency {
   return parseFrequency(getString(NOTIFICATION_KEYS.frequency))
@@ -61,6 +62,8 @@ export function setIsActive(isActive: boolean): void {
   const intent = markNotificationIntentDirty()
   setBoolean(NOTIFICATION_KEYS.isActive, isActive)
   publishNotificationIntent(intent)
+  // Older v4 bundles read this key. Mirror an explicit change for rollback.
+  setBoolean(STORAGE_KEYS.notificationIsActive, isActive)
 }
 
 // Reactive reads over the seam's useStored* (re-render consumers on a change),

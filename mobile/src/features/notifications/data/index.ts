@@ -20,3 +20,7 @@ export {
   useNotificationTapRouting,
 } from "./tap-routing"
 export { type NotificationFrequency } from "./types"
+export {
+  dismissNotificationInvitation,
+  useNotificationInvitation,
+} from "./upgrade"

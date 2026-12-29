@@ -20,7 +20,8 @@ import {
   setAutoInitEnabled,
   setBackgroundMessageHandler,
 } from "@react-native-firebase/messaging"
-import { PermissionsAndroid, Platform } from "react-native"
+import { requestPermissionsAsync } from "expo-notifications"
+import { PermissionsAndroid, Platform, TurboModuleRegistry } from "react-native"
 
 import {
   crashTest,
@@ -37,7 +38,12 @@ import {
   requestNotificationPermission,
   setBackgroundMessageListener,
   setCrashlyticsAttributes,
+  shouldShowNotificationRationale,
 } from "@/firebase"
+
+jest.mock("expo-notifications", () => ({
+  requestPermissionsAsync: jest.fn(),
+}))
 
 // Proof (mirrors the i18n/a11y proof tests): assert the wrapper drives the
 // modular SDK with the expected arguments. CI can't assert an event/crash
@@ -135,14 +141,6 @@ describe("firebase messaging wrapper", () => {
 
   afterEach(() => {
     Platform.OS = originalOS
-  })
-
-  it("requests notification permission through messaging on iOS", async () => {
-    Platform.OS = "ios"
-
-    await expect(requestNotificationPermission()).resolves.toBe("authorized")
-
-    expect(requestPermission).toHaveBeenCalledWith(expect.anything())
   })
 
   it("on iOS enables auto-init, registers for remote messages, gets APNS before FCM token", async () => {
@@ -312,18 +310,68 @@ describe("notification permission status", () => {
     await expect(getNotificationPermissionStatus()).resolves.toBe(out)
 
     expect(mockRequestPermission).not.toHaveBeenCalled()
+    expect(requestPermissionsAsync).not.toHaveBeenCalled()
     expect(check).not.toHaveBeenCalled()
   })
 
   it.each([
     [-1, "not_determined"],
     [0, "denied"],
+    [1, "authorized"],
     [2, "authorized"],
-  ])("maps an iOS prompt answer %i to %s", async (raw, out) => {
-    setPlatform("ios", "18.0")
-    mockRequestPermission.mockResolvedValueOnce(raw)
+    [3, "authorized"],
+  ])(
+    "asks only for local iOS permission and reads %i as %s",
+    async (raw, out) => {
+      setPlatform("ios", "18.0")
+      mockHasPermission.mockResolvedValueOnce(raw)
 
-    await expect(requestNotificationPermission()).resolves.toBe(out)
+      await expect(requestNotificationPermission()).resolves.toBe(out)
+
+      expect(requestPermissionsAsync).toHaveBeenCalledTimes(1)
+      expect(mockRequestPermission).not.toHaveBeenCalled()
+      expect(registerDeviceForRemoteMessages).not.toHaveBeenCalled()
+      expect(setAutoInitEnabled).not.toHaveBeenCalled()
+      expect(getAPNSToken).not.toHaveBeenCalled()
+      expect(getToken).not.toHaveBeenCalled()
+    },
+  )
+
+  it("reads the Android 13+ rationale through the public native registry without prompting", async () => {
+    setPlatform("android", 33)
+    const shouldShowRequestPermissionRationale = jest
+      .fn()
+      .mockResolvedValue(true)
+    const permissions = {
+      getConstants: () => ({}),
+      shouldShowRequestPermissionRationale,
+    }
+    const get = jest
+      .spyOn(TurboModuleRegistry, "get")
+      .mockReturnValueOnce(permissions)
+    try {
+      await expect(shouldShowNotificationRationale()).resolves.toBe(true)
+      expect(get).toHaveBeenCalledWith("PermissionsAndroid")
+      expect(shouldShowRequestPermissionRationale).toHaveBeenCalledWith(
+        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+      )
+      expect(request).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it("does not consult the native rationale before Android 13 or on iOS", async () => {
+    const get = jest.spyOn(TurboModuleRegistry, "get")
+    try {
+      setPlatform("ios", "18.0")
+      await expect(shouldShowNotificationRationale()).resolves.toBe(false)
+      setPlatform("android", 32)
+      await expect(shouldShowNotificationRationale()).resolves.toBe(false)
+      expect(get).not.toHaveBeenCalledWith("PermissionsAndroid")
+    } finally {
+      get.mockRestore()
+    }
   })
 
   it("reads enabled Android notifications as authorized", async () => {
@@ -372,16 +420,19 @@ describe("notification permission status", () => {
       PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
     )
     expect(mockRequestPermission).not.toHaveBeenCalled()
+    expect(requestPermissionsAsync).not.toHaveBeenCalled()
+    expect(setAutoInitEnabled).not.toHaveBeenCalled()
+    expect(getToken).not.toHaveBeenCalled()
   })
 
   it.each([
-    PermissionsAndroid.RESULTS.DENIED,
-    PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN,
-  ])("resolves an Android %s answer as denied", async (answer) => {
+    [PermissionsAndroid.RESULTS.DENIED, "not_determined"],
+    [PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN, "denied"],
+  ])("maps Android %s to %s", async (answer, expected) => {
     setPlatform("android", 34)
     request.mockResolvedValueOnce(answer)
 
-    await expect(requestNotificationPermission()).resolves.toBe("denied")
+    await expect(requestNotificationPermission()).resolves.toBe(expected)
     expect(mockHasPermission).not.toHaveBeenCalled()
   })
 
