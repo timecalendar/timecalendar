@@ -284,10 +284,15 @@ export default function RootLayout() {
                       />
                       <Stack.Screen
                         name="changelog-sheet"
-                        options={sheetRoute({
-                          detent: "large",
-                          android: "modal",
-                        })}
+                        options={{
+                          ...sheetRoute({
+                            detent: "large",
+                            android: "modal",
+                          }),
+                          // Said here, not by the screen: an iPhone builds a sheet
+                          // again when its bar goes away.
+                          headerShown: false,
+                        }}
                       />
                       {/* The display-timezone picker screen — a Stack sibling of (tabs),
                 reached from Settings, mirroring appearance settings. Header
