@@ -26,7 +26,9 @@ type ScreenshotEvent = Pick<
   Extract<DeviceWrite, { do: "create"; kind: "personalEvent" }>,
   "record" | "fields"
 >
-type ChecklistItemInsert = typeof checklistItems.$inferInsert
+type ChecklistItemInsert = typeof checklistItems.$inferInsert & {
+  order: number
+}
 
 export interface ScreenshotDataset {
   calendars: readonly CalendarOnServer[]

@@ -34,7 +34,6 @@ import {
   type WriteResult,
   writeStudentEdits,
 } from "./index"
-import migrations from "./migrations/migrations"
 import { createRecordWriter } from "./write-records"
 import { createWriters } from "./writers"
 
@@ -997,7 +996,7 @@ describe("back to the previous update of the channel, then forward again", () =>
 
     // The previous update: this code, whose migrations are all applied.
     const previous = new NodeExpoDatabase(path)
-    await migrateAppDatabase(drizzle(previous as never), migrations)
+    await migrateAppDatabase(drizzle(previous as never))
     createWriters(drizzle(previous as never), queueEdit).writeStudentEdits([
       newEvent(),
       {

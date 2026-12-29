@@ -49,7 +49,7 @@ function editsOf(tx: Transaction, text: HiddenEventsSet): StudentEdit[] {
   const rows = readMarkRows(tx)
   const uids = text.uidHiddenEvents
   const placed = uids.length > 0 ? placeMarks(rows, loadTimetable(tx)) : null
-  const hidden = { hidden: true }
+  const hidden = { hidden: true } as const
   return [
     ...uids.flatMap((uid) => markUid(rows, placed!, uid, hidden) ?? []),
     ...text.namedHiddenEvents.flatMap((title) =>
