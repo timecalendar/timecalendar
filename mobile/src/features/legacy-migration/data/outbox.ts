@@ -16,12 +16,7 @@ export function createReportDelivery(
 ): () => Promise<boolean> {
   let active: Promise<boolean> | undefined
   const drain = async (): Promise<boolean> => {
-    if (
-      isRemovingData() ||
-      !d.eligible() ||
-      d.repository.discardReportsIfErased()
-    )
-      return true
+    if (isRemovingData() || !d.eligible()) return true
     for (const row of d.repository.pending(d.now().toISOString())) {
       if (!d.eligible()) return true
       const delay = Math.min(

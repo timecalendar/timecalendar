@@ -8,7 +8,6 @@ import {
   setBoolean,
   setNumber,
   setString,
-  STORAGE_KEYS,
   useStoredBoolean,
   useStoredNumber,
   useStoredString,
@@ -62,8 +61,6 @@ export function setIsActive(isActive: boolean): void {
   const intent = markNotificationIntentDirty()
   setBoolean(NOTIFICATION_KEYS.isActive, isActive)
   publishNotificationIntent(intent)
-  // Older v4 bundles read this key. Mirror an explicit change for rollback.
-  setBoolean(STORAGE_KEYS.notificationIsActive, isActive)
 }
 
 // Reactive reads over the seam's useStored* (re-render consumers on a change),
@@ -100,19 +97,11 @@ export function setPermissionRequestedInstallId(installId: string): void {
 }
 
 export function getRegisteredFcmTokens(): string[] {
-  const raw = getString(NOTIFICATION_KEYS.registeredToken)
-  if (!raw || raw.length === 0) return []
-  if (raw.startsWith("[")) {
-    return Array.from(
-      new Set(
-        parseJsonArray<string>(raw, isStringArray).filter(
-          (token) => token.length > 0,
-        ),
-      ),
-    )
-  }
-  // Backwards-compatible read of legacy single-token string values.
-  return [raw]
+  const stored = parseJsonArray<string>(
+    getString(NOTIFICATION_KEYS.registeredToken),
+    isStringArray,
+  )
+  return [...new Set(stored.filter((token) => token.length > 0))]
 }
 
 export function addRegisteredFcmToken(token: string): void {

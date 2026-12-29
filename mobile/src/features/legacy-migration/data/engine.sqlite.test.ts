@@ -5,10 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { MigrationRun } from "@/db/legacy-migration"
-import {
-  prepareNotificationUpgrade,
-  finishNotificationUpgrade,
-} from "@/features/notifications/data/upgrade"
+import { offerNotificationsAfterImport } from "@/features/notifications/data/upgrade"
 import {
   getBoolean,
   getString,
@@ -841,7 +838,7 @@ it("waits for the foreground before touching the source", async () => {
 })
 
 it.each(["after_native_write", "after_native_progress"] as const)(
-  "does not promote a hidden Flutter default after an older build stopped at %s",
+  "does not take a hidden Flutter default as a choice after a stop at %s",
   async (boundary) => {
     source.preferences.notification_calendar = { state: "value", value: true }
     dependencies.checkpoint = (step, dataset) => {
@@ -854,15 +851,11 @@ it.each(["after_native_write", "after_native_progress"] as const)(
     expect(getBoolean(STORAGE_KEYS.notificationIsActive)).toBe(true)
     delete dependencies.checkpoint
     const resume = restart()
-    prepareNotificationUpgrade(fixture.repository.getRun)
-    finishNotificationUpgrade(await resume())
+    offerNotificationsAfterImport(await resume())
     expect(getBoolean(STORAGE_KEYS.notificationRemoteChoice)).toBeUndefined()
     expect(getString(STORAGE_KEYS.notificationUpgrade)).toBe("offer")
     const again = restart()
-    prepareNotificationUpgrade(() => {
-      throw new Error("resolved twice")
-    })
-    finishNotificationUpgrade(await again())
+    offerNotificationsAfterImport(await again())
     expect(getBoolean(STORAGE_KEYS.notificationRemoteChoice)).toBeUndefined()
     expect(rows("legacy_migration_report_outbox")).toHaveLength(1)
   },

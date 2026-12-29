@@ -140,18 +140,14 @@ it.each([200, 400, 503, "offline"])(
   },
 )
 
-it("clears reports left by an earlier version of erase and refuses new retries", async () => {
+it("refuses new reports after an erase", async () => {
   const send = jest
     .spyOn(globalThis, "fetch")
     .mockResolvedValue(new Response("{}"))
   const first = repository.pending(new Date().toISOString())[0]!
-  repository.enqueue("delivered", first.payload_json, first.created_at)
-  repository.delivered("delivered", first.created_at)
-  const run = repository.getRun()!
-  run.progress.integrityReportId = "data-removed"
-  repository.saveRun(run)
-  await expect(deliverMigrationReports()).resolves.toBe(true)
+  repository.eraseReports()
   repository.enqueue("retry", first.payload_json, first.created_at)
+  await expect(deliverMigrationReports()).resolves.toBe(true)
   expect(dump(database).legacy_migration_report_outbox).toEqual([])
   expect(send).not.toHaveBeenCalled()
 })

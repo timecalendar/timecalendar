@@ -234,14 +234,6 @@ export function createMigrationRepository(
     getRun,
     saveRun,
     eraseReports,
-    // Older versions marked an erased import but kept its reports, including
-    // delivered ones. Clear them before the first drain can select a payload.
-    discardReportsIfErased(): boolean {
-      const run = getRun()
-      if (run?.progress.integrityReportId !== REMOVED) return false
-      if (run.reportId !== REMOVED) eraseReports()
-      return true
-    },
     transaction,
     readEntity,
     /** What is here already for an entity of the old app. */

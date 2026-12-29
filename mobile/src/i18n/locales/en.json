@@ -964,7 +964,6 @@
   "account.identity.ended.apple": "Apple, signed out",
   "account.identity.ended.google": "Google, signed out",
   "account.identity.ended.email": "Email, signed out",
-  "notifications.invitation.previouslyRegistered": "Timetable alerts are now off. Want to turn them back on?",
   "notifications.invitation.title": "Get an alert if a class moves or is cancelled.",
   "notifications.invitation.action": "Set up notifications",
   "notifications.invitation.dismiss": "Dismiss notification suggestion",

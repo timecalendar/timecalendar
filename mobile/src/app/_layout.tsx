@@ -260,14 +260,6 @@ export default function RootLayout() {
                         }}
                       />
                       <Stack.Screen
-                        name="profile"
-                        options={{ headerShown: false }}
-                      />
-                      <Stack.Screen
-                        name="more"
-                        options={{ headerShown: false }}
-                      />
-                      <Stack.Screen
                         name="onboarding"
                         options={{ headerShown: false }}
                       />
