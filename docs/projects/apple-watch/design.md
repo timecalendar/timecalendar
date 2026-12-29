@@ -38,7 +38,7 @@ server: a class moved ── alert + content-available ──▶ iPhone app, sus
 | Part | Where | Does |
 | --- | --- | --- |
 | Watch document | `mobile/src/features/watch` | Chooses and shapes the events of 14 days, and publishes them ([D01](decisions/D01-the-iphone-prepares.md)) |
-| Sender | `mobile/modules/watch-link` | An Expo module around `WCSession` on the iPhone. Knows nothing of timetables. In every build, and silent when the build has no watch app |
+| Sender | `mobile/modules/watch-link` | An Expo module around `WCSession` on the iPhone. Knows nothing of timetables. In every build. It opens a session only when the build has the watch app |
 | Rules of time | `mobile/watch/core` | A Swift package that needs only Foundation: reads the document, picks the class of the face, the days of the list, the moments when the face changes. Tested on Linux with `swift test` |
 | Watch app | `mobile/watch/app` | Receives, stores, draws the list and the details |
 | Watch face | `mobile/watch/widget` | One widget in the four shapes, and the Smart Stack |

@@ -5,8 +5,13 @@ import WatchConnectivity
 /// and JavaScript calls from another one, so everything goes through one queue.
 enum PhoneWatchLink {
   static let queue = DispatchQueue(label: "timecalendar.watch-link", qos: .utility)
+  /// Nil on an iPad, and in a build without the watch app, where it has no use. It can also
+  /// crash there: on a simulator without the service `com.apple.wcd`, WatchConnectivity
+  /// sometimes reads its connection while iOS closes it.
+  private static let session: WCSession? =
+    WatchBuild.hasWatchApp && WCSession.isSupported() ? .default : nil
   static let link = WatchLinkCore(
-    session: WCSession.isSupported() ? WCSession.default : nil,
+    session: session,
     isTestBuild: { isTestBuild }
   )
   private static let delegate = PhoneSessionDelegate()
@@ -22,8 +27,8 @@ enum PhoneWatchLink {
   /// Answers at once: the start of the app does not wait for the session.
   static func start() {
     queue.async {
-      guard WCSession.isSupported() else { return }
-      WCSession.default.delegate = delegate
+      guard let session else { return }
+      session.delegate = delegate
       link.start()
     }
   }

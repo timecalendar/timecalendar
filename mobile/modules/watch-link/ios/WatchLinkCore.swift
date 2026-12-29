@@ -88,7 +88,7 @@ final class WatchLinkCore {
 
   weak var listener: WatchLinkListener?
 
-  /// Nil when the device cannot have a watch, as an iPad.
+  /// Nil when there is no watch to talk to: on an iPad, or in a build without the watch app.
   private let session: WatchSession?
   private let isTestBuild: () -> Bool
   private let now: () -> Date
