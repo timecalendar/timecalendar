@@ -18,7 +18,6 @@ import {
   useClassReminderPrefs,
 } from "@/features/class-reminders/data"
 import {
-  type NotificationPermissionState,
   promptNotificationPermission,
   useNotificationPermissionStatus,
 } from "@/features/notifications/data"
@@ -31,15 +30,6 @@ import { formatBriefingTime } from "./format"
 // briefing at 20:30.
 const OPT_IN_LEAD_MINUTES = 30
 const OPT_IN_BRIEFING = { hour: 20, minute: 30 } as const
-
-// Asks the OS only when it still can; a failed prompt counts as a refusal.
-async function notificationsGranted(
-  permission: NotificationPermissionState,
-): Promise<boolean> {
-  if (permission === "authorized") return true
-  const status = await promptNotificationPermission().catch(() => "denied")
-  return status === "authorized"
-}
 
 // Names the card for what it is at first glance: a bell and "Notifications",
 // one header element for VoiceOver / TalkBack.
@@ -96,15 +86,21 @@ export function ClassRemindersOptInCard() {
   const [refused, setRefused] = useState(false)
 
   if (prefs.enabled || prefs.onboardingPromptDismissed) return null
-  const blocked = refused || permission === "denied"
+  const blocked =
+    permission === "denied" || (refused && permission !== "authorized")
 
   const enable = () => {
     setBusy(true)
-    void notificationsGranted(permission)
-      .then((granted) => {
-        if (!granted) {
+    const request =
+      permission === "authorized"
+        ? Promise.resolve(permission)
+        : promptNotificationPermission()
+    void request
+      .catch(() => "unknown")
+      .then((status) => {
+        if (status !== "authorized") {
           haptics.warning()
-          setRefused(true)
+          setRefused(status === "denied")
           return
         }
         haptics.success()
@@ -170,6 +166,14 @@ export function ClassRemindersOptInCard() {
           }}
         />
       </ListSection>
+      {permission === "blocked_or_dismissed" ? (
+        <Button
+          variant="text"
+          label={t("classReminders.permission.openSettings")}
+          testID="class-reminders-opt-in-open-settings"
+          onPress={() => void Linking.openSettings().catch(() => {})}
+        />
+      ) : null}
       <ButtonRow
         primary={
           blocked ? (

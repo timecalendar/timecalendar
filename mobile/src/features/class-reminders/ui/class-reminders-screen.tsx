@@ -23,10 +23,7 @@ import {
   updateClassReminderPrefs,
   useClassReminderPrefs,
 } from "@/features/class-reminders/data"
-import {
-  promptNotificationPermission,
-  useNotificationPermissionStatus,
-} from "@/features/notifications/data"
+import { useNotificationChoice } from "@/features/notifications/ui/use-notification-choice"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
@@ -55,18 +52,9 @@ function setBriefingTime(date: Date): void {
 export function ClassRemindersScreen() {
   const { t } = useTranslation()
   const prefs = useClassReminderPrefs()
-  const permission = useNotificationPermissionStatus()
+  const { permission, choose, revision } = useNotificationChoice()
   const [leadOpen, setLeadOpen] = useState(false)
   const [timeOpen, setTimeOpen] = useState(false)
-
-  // Turning reminders on is the one moment the OS is asked, when it still can.
-  const setEnabled = (enabled: boolean) => {
-    haptics.selection()
-    updateClassReminderPrefs({ enabled })
-    if (enabled && permission === "not_determined") {
-      void promptNotificationPermission().catch(() => {})
-    }
-  }
 
   return (
     <>
@@ -78,12 +66,19 @@ export function ClassRemindersScreen() {
             value={prefs.enabled}
             testID="class-reminders-master-row"
             switchTestID="class-reminders-master-switch"
-            onValueChange={setEnabled}
+            key={revision}
+            onValueChange={choose((enabled) =>
+              updateClassReminderPrefs({ enabled }),
+            )}
           />
         </NativeListSection>
-        {prefs.enabled && permission === "denied" ? (
+        {permission === "denied" || permission === "blocked_or_dismissed" ? (
           <NativeListSection
-            footer={t("classReminders.permission.denied")}
+            footer={
+              permission === "denied"
+                ? t("classReminders.permission.denied")
+                : t("notifications.permission.inactive")
+            }
             testID="class-reminders-permission-denied"
           >
             <NativeListRow

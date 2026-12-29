@@ -9,6 +9,7 @@ import {
 
 // The OS-permission recovery surface. Refused at the system level → only the
 // system settings can turn notifications back on, so say so and link there.
+// Android can also report a swipe as a block. Link Settings but allow retry.
 // Still undecided while the subscription is on → offer the prompt explicitly
 // (permissions are only ever requested on an explicit user action). Authorized
 // / unknown → nothing.
@@ -20,11 +21,15 @@ export function NotificationPermissionSection({
   isActive: boolean
 }) {
   const { t } = useTranslation()
-  if (permission === "denied") {
+  if (permission === "denied" || permission === "blocked_or_dismissed") {
     return (
       <NativeListSection
         title={t("notifications.section.permission")}
-        footer={t("notifications.permission.denied")}
+        footer={
+          permission === "denied"
+            ? t("notifications.permission.denied")
+            : t("notifications.permission.inactive")
+        }
         testID="notifications-permission-denied"
       >
         <NativeListRow

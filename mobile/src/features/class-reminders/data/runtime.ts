@@ -184,8 +184,7 @@ export function useClassRemindersSync(): void {
   // everything at once. Otherwise nothing is applied until every source has
   // loaded (an empty half-loaded plan would cancel valid reminders). An unknown
   // permission (its first read is still in flight) applies nothing either.
-  const off =
-    !prefs.enabled || permission === "denied" || permission === "not_determined"
+  const off = !prefs.enabled || permission !== "authorized"
   const hiddenUids = new Set(uidHiddenEvents)
   const build: PlanBuilder = (at) =>
     off

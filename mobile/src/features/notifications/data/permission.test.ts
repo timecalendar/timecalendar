@@ -3,13 +3,15 @@ import {
   getInstallationTimeAsync,
   getIosIdForVendorAsync,
 } from "expo-application"
-import { AppState, type AppStateStatus, Platform } from "react-native"
+import { Alert, AppState, type AppStateStatus, Platform } from "react-native"
 
 import {
   getNotificationPermissionStatus,
   type NotificationPermissionStatus,
   requestNotificationPermission,
+  shouldShowNotificationRationale,
 } from "@/firebase"
+import i18n from "@/i18n"
 
 import {
   promptNotificationPermission,
@@ -31,6 +33,7 @@ jest.mock("expo-application", () => ({
 jest.mock("@/firebase", () => ({
   getNotificationPermissionStatus: jest.fn(),
   requestNotificationPermission: jest.fn(),
+  shouldShowNotificationRationale: jest.fn(),
 }))
 jest.mock("./prefs", () => ({
   getPermissionRequested: jest.fn(),
@@ -42,6 +45,7 @@ jest.mock("./prefs", () => ({
 const mockInstallTime = jest.mocked(getInstallationTimeAsync)
 const mockIosVendorId = jest.mocked(getIosIdForVendorAsync)
 const mockStatus = jest.mocked(getNotificationPermissionStatus)
+const mockRationale = jest.mocked(shouldShowNotificationRationale)
 const mockRequest = jest.mocked(requestNotificationPermission)
 const mockRequested = jest.mocked(getPermissionRequested)
 const mockRequestedInstallId = jest.mocked(getPermissionRequestedInstallId)
@@ -66,7 +70,13 @@ beforeEach(() => {
   mockInstallTime.mockResolvedValue(new Date(1_700_000_000_000))
   mockIosVendorId.mockResolvedValue("ios-device-a")
   mockStatus.mockResolvedValue("not_determined")
+  mockRationale.mockResolvedValue(false)
   mockRequest.mockResolvedValue("authorized")
+  jest.spyOn(Alert, "alert").mockImplementation(() => {})
+})
+
+afterEach(() => {
+  jest.mocked(Alert.alert).mockRestore()
 })
 
 describe("on iOS", () => {
@@ -131,8 +141,22 @@ describe("on iOS", () => {
       "denied",
     ])
     expect(mockRequest).toHaveBeenCalledTimes(1)
-    expect(mockStatus).not.toHaveBeenCalled()
+    expect(mockStatus).toHaveBeenCalledTimes(1)
+    expect(Alert.alert).not.toHaveBeenCalled()
+    expect(mockRationale).not.toHaveBeenCalled()
   })
+
+  it.each(["authorized", "denied"] as const)(
+    "rechecks before a deliberate action and skips the prompt when already %s",
+    async (status) => {
+      await refreshNotificationPermission()
+      mockStatus.mockResolvedValue(status)
+      await expect(promptNotificationPermission()).resolves.toBe(status)
+      expect(mockRequest).not.toHaveBeenCalled()
+      expect(mockSetRequested).not.toHaveBeenCalled()
+      expect(Alert.alert).not.toHaveBeenCalled()
+    },
+  )
 
   it("keeps not_determined authoritative even after asking", async () => {
     requested = true
@@ -188,15 +212,142 @@ describe("on Android", () => {
     )
   })
 
-  it("records a refusal on this install so subsequent refreshes read as denied", async () => {
-    mockInstallTime.mockResolvedValue(new Date(1_800_000_000_000))
+  it("keeps a refusal retryable on this install while Android recommends a rationale", async () => {
     mockRequest.mockResolvedValueOnce("not_determined")
+    await expect(promptNotificationPermission()).resolves.toBe("not_determined")
+    expect(requestedInstallId).toBe("android:1700000000000")
+    expect(Alert.alert).not.toHaveBeenCalled()
 
+    mockRationale.mockResolvedValue(true)
+    resetNotificationPermissionState()
+    await expect(refreshNotificationPermission()).resolves.toBe(
+      "not_determined",
+    )
+    expect(Alert.alert).not.toHaveBeenCalled()
+    expect(mockRequest).toHaveBeenCalledTimes(1)
+
+    jest
+      .mocked(Alert.alert)
+      .mockImplementation((_, __, buttons) => buttons?.[1]?.onPress?.())
+    const first = promptNotificationPermission()
+    expect(promptNotificationPermission()).toBe(first)
+    await expect(first).resolves.toBe("authorized")
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+    expect(mockRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(["cancel", "dismiss"])(
+    "stops at rationale %s without requesting or stamping and allows a later action",
+    async (action) => {
+      mockRationale.mockResolvedValue(true)
+      jest
+        .mocked(Alert.alert)
+        .mockImplementation((title, message, buttons, options) => {
+          expect(title).toBe(i18n.t("notifications.rationale.title"))
+          expect(message).toBe(i18n.t("notifications.rationale.message"))
+          expect(buttons?.map((b) => b.text)).toEqual(["Cancel", "Continue"])
+          expect(options?.cancelable).toBe(true)
+          if (action === "cancel") buttons?.[0]?.onPress?.()
+          else options?.onDismiss?.()
+        })
+      await expect(promptNotificationPermission()).resolves.toBe(
+        "not_determined",
+      )
+      expect(mockRequest).not.toHaveBeenCalled()
+      expect(mockSetRequested).not.toHaveBeenCalled()
+
+      jest
+        .mocked(Alert.alert)
+        .mockImplementation((_, __, buttons) => buttons?.[1]?.onPress?.())
+      await expect(promptNotificationPermission()).resolves.toBe("authorized")
+      expect(mockRequest).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it("rechecks the grant after Continue", async () => {
+    mockRationale.mockResolvedValue(true)
+    jest.mocked(Alert.alert).mockImplementation((_, __, buttons) => {
+      mockStatus.mockResolvedValue("authorized")
+      buttons?.[1]?.onPress?.()
+    })
+    await expect(promptNotificationPermission()).resolves.toBe("authorized")
+    expect(mockRequest).not.toHaveBeenCalled()
+  })
+
+  it("reports a permanent block after a retry and never requests again", async () => {
+    requested = true
+    requestedInstallId = "android:1700000000000"
+    mockRationale.mockResolvedValue(true)
+    jest
+      .mocked(Alert.alert)
+      .mockImplementation((_, __, buttons) => buttons?.[1]?.onPress?.())
+    mockRequest.mockImplementationOnce(async () => {
+      mockRationale.mockResolvedValue(false)
+      return "denied"
+    })
+    await expect(promptNotificationPermission()).resolves.toBe("denied")
+    await expect(refreshNotificationPermission()).resolves.toBe("denied")
     await expect(promptNotificationPermission()).resolves.toBe("denied")
     expect(mockRequest).toHaveBeenCalledTimes(1)
-    expect(requestedInstallId).toBe("android:1800000000000")
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+  })
 
+  it("trusts Android if a rationale becomes available after an apparent block", async () => {
+    mockRationale.mockResolvedValueOnce(false).mockResolvedValue(true)
+    mockRequest.mockResolvedValueOnce("denied")
+    await expect(promptNotificationPermission()).resolves.toBe("not_determined")
+    expect(requestedInstallId).toBe("android:1700000000000")
+    await expect(refreshNotificationPermission()).resolves.toBe(
+      "not_determined",
+    )
+    expect(Alert.alert).not.toHaveBeenCalled()
+    expect(mockRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it("offers Settings on the first possible inherited block, without losing the retry", async () => {
+    const view = await renderHook(() => useNotificationPermissionStatus())
+    mockRequest.mockResolvedValueOnce("denied")
+    await act(async () => {
+      await promptNotificationPermission()
+    })
+    expect(view.result.current).toBe("blocked_or_dismissed")
+    await act(async () => {
+      await promptNotificationPermission()
+    })
+    expect(view.result.current).toBe("authorized")
+    await view.unmount()
+  })
+
+  it("allows another deliberate attempt after a possible swipe-away, then treats a repeated block as denied", async () => {
+    mockRequest.mockResolvedValue("denied")
+    await expect(promptNotificationPermission()).resolves.toBe("not_determined")
+    await expect(refreshNotificationPermission()).resolves.toBe(
+      "not_determined",
+    )
+    expect(mockRequest).toHaveBeenCalledTimes(1)
+    await expect(promptNotificationPermission()).resolves.toBe("denied")
     await expect(refreshNotificationPermission()).resolves.toBe("denied")
+    expect(requestedInstallId).toBe("android:1700000000000")
+  })
+
+  it("does not mistake a revoked Android grant for a fresh installation", async () => {
+    mockStatus.mockResolvedValueOnce("authorized")
+    await expect(refreshNotificationPermission()).resolves.toBe("authorized")
+    resetNotificationPermissionState()
+    await expect(refreshNotificationPermission()).resolves.toBe("denied")
+    mockRationale.mockResolvedValue(true)
+    await expect(refreshNotificationPermission()).resolves.toBe(
+      "not_determined",
+    )
+    expect(Alert.alert).not.toHaveBeenCalled()
+    expect(mockRequest).not.toHaveBeenCalled()
+  })
+
+  it("does not stamp a failed native request and releases the prompt lock", async () => {
+    mockRequest.mockRejectedValueOnce(new Error("No activity"))
+    await expect(promptNotificationPermission()).rejects.toThrow("No activity")
+    expect(mockSetRequested).not.toHaveBeenCalled()
+    await expect(promptNotificationPermission()).resolves.toBe("authorized")
   })
 
   it("backfills a legacy pre-stamp record when OS permission is already settled", async () => {
@@ -253,6 +404,51 @@ describe("useNotificationPermissionStatus", () => {
     await view.unmount()
     expect(remove).toHaveBeenCalledTimes(1)
   })
+
+  it("never shows a rationale or OS prompt on mount or resume after denial", async () => {
+    const os = jest.replaceProperty(Platform, "OS", "android")
+    requested = true
+    requestedInstallId = "android:1700000000000"
+    mockRationale.mockResolvedValue(true)
+    try {
+      const view = await renderHook(() => useNotificationPermissionStatus())
+      expect(view.result.current).toBe("not_determined")
+      await act(async () => appStateListener?.("active"))
+      expect(mockRationale).toHaveBeenCalledTimes(2)
+      expect(Alert.alert).not.toHaveBeenCalled()
+      expect(mockRequest).not.toHaveBeenCalled()
+      await view.unmount()
+    } finally {
+      os.restore()
+    }
+  })
+
+  it.each(["prompt", "refresh"])(
+    "ignores an old grant that arrives after a newer %s",
+    async (action) => {
+      const view = await renderHook(() => useNotificationPermissionStatus())
+      let finish!: (status: NotificationPermissionStatus) => void
+      mockStatus.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+      )
+      const stale = refreshNotificationPermission()
+      await act(async () => {
+        if (action === "prompt") {
+          mockRequest.mockResolvedValueOnce("denied")
+          await promptNotificationPermission()
+        } else {
+          mockStatus.mockResolvedValueOnce("denied")
+          await refreshNotificationPermission()
+        }
+        finish("authorized")
+        await expect(stale).resolves.toBe("denied")
+      })
+      expect(view.result.current).toBe("denied")
+      await view.unmount()
+    },
+  )
 
   it("publishes a prompt outcome to every subscriber", async () => {
     mockStatus.mockResolvedValue("not_determined")

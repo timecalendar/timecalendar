@@ -24,6 +24,10 @@ import {
   useCalendarEventsSnapshot,
   useSyncCalendars,
 } from "@/features/calendar/data"
+import {
+  CLASS_REMINDER_PREFS_KEY,
+  updateClassReminderPrefs,
+} from "@/features/class-reminders/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
   countdownFor,
@@ -36,6 +40,13 @@ import {
 } from "@/features/tasks-hub/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import i18n from "@/i18n"
+import {
+  getBoolean,
+  setBoolean,
+  setString,
+  remove,
+  STORAGE_KEYS,
+} from "@/storage"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
 import { dateKey, inSeries } from "@/test-support/weekly-series"
@@ -1251,5 +1262,68 @@ describe("the menu of a class on Home, on Android", () => {
     expect(mockPush).toHaveBeenLastCalledWith(
       "/personal-event-form?uid=practice&day=2026-12-10",
     )
+  })
+})
+
+describe("upgraded timetable", () => {
+  beforeEach(() => {
+    setString(STORAGE_KEYS.notificationUpgrade, "offer")
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      ...heldCalendars,
+      calendars: [{ ...heldCalendars.calendars[0], visible: true }],
+    })
+    setEvents([
+      makeEvent(
+        "class",
+        new Date(2026, 11, 11, 16),
+        new Date(2026, 11, 11, 17),
+      ),
+    ])
+  })
+
+  afterEach(() => {
+    remove(CLASS_REMINDER_PREFS_KEY)
+    remove(STORAGE_KEYS.notificationUpgrade)
+    remove(STORAGE_KEYS.notificationRemoteChoice)
+  })
+
+  it("opens notification settings once from the agenda", async () => {
+    await render(<HomeScreen />)
+    await fireEvent.press(screen.getByTestId("home-notifications"))
+    expect(mockPush).toHaveBeenCalledWith("/notification-settings")
+    expect(screen.queryByTestId("home-notifications")).toBeNull()
+  })
+
+  it("dismisses without opening settings or changing the remote preference", async () => {
+    await render(<HomeScreen />)
+    await fireEvent.press(screen.getByTestId("home-notifications-dismiss"))
+    expect(mockPush).not.toHaveBeenCalled()
+    expect(getBoolean(STORAGE_KEYS.notificationRemoteChoice)).toBeUndefined()
+    expect(screen.queryByTestId("home-notifications")).toBeNull()
+  })
+
+  it("explains retiring automatic remote alerts even after the local reminder offer", async () => {
+    updateClassReminderPrefs({ enabled: true, onboardingPromptDismissed: true })
+    setString(STORAGE_KEYS.notificationUpgrade, "previouslyRegistered")
+    await render(<HomeScreen />)
+    expect(screen.getByText(/Timetable alerts are now off/)).toBeTruthy()
+    await fireEvent.press(screen.getByTestId("home-notifications-dismiss"))
+    expect(screen.queryByTestId("home-notifications")).toBeNull()
+  })
+
+  it("respects an explicit off", async () => {
+    setBoolean(STORAGE_KEYS.notificationRemoteChoice, false)
+    await render(<HomeScreen />)
+    expect(screen.queryByTestId("home-notifications")).toBeNull()
+  })
+
+  it("waits for the first download", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      ...heldCalendars,
+      calendars: [{ id: "waiting", visible: true, awaitingClasses: true }],
+    })
+    setEvents([])
+    await render(<HomeScreen />)
+    expect(screen.queryByTestId("home-notifications")).toBeNull()
   })
 })

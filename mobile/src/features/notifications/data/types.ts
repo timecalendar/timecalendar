@@ -15,7 +15,7 @@ export type NotificationFrequency = NotificationSubscriptionCreateFrequency
 export const NOTIFICATION_KEYS = {
   frequency: "notifications.frequency",
   nbDaysAhead: "notifications.nbDaysAhead",
-  isActive: "notifications.isActive",
+  isActive: "notifications.remoteChoice",
   // The last FCM token successfully registered with the backend for this
   // environment. Present only after an authorized PUT succeeds; used to
   // unsubscribe on revocation or opt-out without ever minting a fresh token.
@@ -33,7 +33,7 @@ export const NOTIFICATION_KEYS = {
   permissionRequestedInstallId: "notifications.permissionRequestedInstallId",
 } as const
 
-// Defaults (Flutter parity + safe-by-default): opt-in, immediate, a conservative
+// Defaults: no subscription, immediate delivery once enabled, a conservative
 // week horizon.
 export const NOTIFICATION_DEFAULTS = {
   // Flutter's legacy /fcm/subscribe default was `date_limit ?? 14`, but the DTO
@@ -41,7 +41,7 @@ export const NOTIFICATION_DEFAULTS = {
   // reminder horizon (deliberate, trivially changed).
   nbDaysAhead: 7,
   frequency: NotificationSubscriptionCreateFrequency.immediately,
-  isActive: true,
+  isActive: false,
 } as const
 
 // The DTO clamps nbDaysAhead to [1,30] (@minimum 1 / @maximum 30 on the schema);
@@ -67,7 +67,7 @@ export function parseNbDaysAhead(raw: number | undefined): number {
   return Math.min(NB_DAYS_MAX, Math.max(NB_DAYS_MIN, Math.floor(raw)))
 }
 
-// Unset → true (opt-in default, matching Flutter `notification_calendar ?? true`).
+// Only the explicit remote choice authorizes a subscription.
 export function parseIsActive(raw: boolean | undefined): boolean {
-  return raw ?? NOTIFICATION_DEFAULTS.isActive
+  return raw === true
 }

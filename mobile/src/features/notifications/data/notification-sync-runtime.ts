@@ -278,6 +278,7 @@ export function createNotificationSyncRuntime(
         return
       }
     }
+    if (!active) return
     const preferences = dependencies.getPreferences()
     const shouldSubscribe = permission === "authorized" && preferences.isActive
 
@@ -345,6 +346,9 @@ export function createNotificationSyncRuntime(
       drainRequested = dependencies.isDirty()
       return
     }
+    // A grant can change while away in system settings. Resume only after
+    // foreground has refreshed it, even if native token lookup just finished.
+    if (!active) return
     // Re-verify live consent after awaiting native getToken() in case the user
     // revoked permission or toggled notifications off mid-lookup.
     const latestPreferences = dependencies.getPreferences()

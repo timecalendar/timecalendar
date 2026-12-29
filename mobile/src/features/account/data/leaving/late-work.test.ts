@@ -8,6 +8,7 @@ import {
   resetCalendarSyncCoordinatorForTests,
   useSyncCalendars,
 } from "@/features/calendar/data/sync/sync"
+import { setIsActive } from "@/features/notifications/data/prefs"
 import { notificationSyncRuntime } from "@/features/notifications/data/runtime-instance"
 import { setSnapshot } from "@/features/widgets/data/native-bridge"
 import { getString, remove, setString, STORAGE_KEYS } from "@/storage"
@@ -200,6 +201,7 @@ it("a widget refresh that ends after the removal draws nothing", async () => {
 })
 
 it("an alert registration that ends after the removal writes nothing, and is ended on the server", async () => {
+  setIsActive(true)
   notificationSyncRuntime.updatePermission("authorized")
   notificationSyncRuntime.updateCalendars({
     calendars: [{ id: "cal-1" }],

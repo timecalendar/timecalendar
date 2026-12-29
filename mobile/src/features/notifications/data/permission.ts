@@ -3,13 +3,15 @@ import {
   getIosIdForVendorAsync,
 } from "expo-application"
 import { useEffect, useSyncExternalStore } from "react"
-import { AppState, Platform } from "react-native"
+import { Alert, AppState, Platform } from "react-native"
 
 import {
   getNotificationPermissionStatus,
   type NotificationPermissionStatus,
   requestNotificationPermission,
+  shouldShowNotificationRationale,
 } from "@/firebase"
+import i18n from "@/i18n"
 
 import {
   getPermissionRequested,
@@ -25,9 +27,12 @@ import {
 export type NotificationPermissionState =
   | NotificationPermissionStatus
   | "unknown"
+  | "blocked_or_dismissed"
 
 let state: NotificationPermissionState = "unknown"
 let inFlight: Promise<NotificationPermissionStatus> | undefined
+let latest: Promise<NotificationPermissionStatus> | undefined
+let possibleDismissal = false
 let cachedInstallId: string | null | undefined
 let installIdPromise: Promise<string | null> | undefined
 const listeners = new Set<() => void>()
@@ -35,8 +40,12 @@ const listeners = new Set<() => void>()
 function publish(
   next: NotificationPermissionStatus,
 ): NotificationPermissionStatus {
-  if (state !== next) {
-    state = next
+  // Android returns the same result for a swipe and a block inherited
+  // from Flutter. Offer Settings immediately while allowing a deliberate retry.
+  if (next !== "not_determined") possibleDismissal = false
+  const display = possibleDismissal ? "blocked_or_dismissed" : next
+  if (state !== display) {
+    state = display
     for (const listener of listeners) listener()
   }
   return next
@@ -101,78 +110,122 @@ function isPermissionRequestedForInstall(installId: string | null): boolean {
   return storedInstallId === installId
 }
 
-// Upgrade backfill: stamp an existing pre-stamp install only when the OS
-// permission is already settled on this device (authorized or denied), never
-// while not_determined, so a future phone replacement sees a mismatch.
-function backfillLegacyInstallStamp(
-  raw: NotificationPermissionStatus,
+function recordRequest(installId: string | null): void {
+  if (!getPermissionRequested()) setPermissionRequested()
+  if (installId !== null && getPermissionRequestedInstallId() !== installId) {
+    setPermissionRequestedInstallId(installId)
+  }
+}
+
+async function readPermission() {
+  const [raw, installId] = await Promise.all([
+    getNotificationPermissionStatus(),
+    getCurrentInstallId(),
+  ])
+  const androidRuntime = Platform.OS === "android" && raw === "not_determined"
+  const rationale = androidRuntime && (await shouldShowNotificationRationale())
+  // A positive OS signal overrides even a denial stamped by an older build.
+  const status: NotificationPermissionStatus =
+    androidRuntime && !rationale && isPermissionRequestedForInstall(installId)
+      ? "denied"
+      : raw
+  return { status, installId, rationale }
+}
+
+function rememberSettledPermission(
+  status: NotificationPermissionStatus,
   installId: string | null,
 ): void {
-  if (
-    installId !== null &&
-    raw !== "not_determined" &&
+  // An existing Android grant (including an upgrade) is evidence that a
+  // later switch-off isn't the first request. Never stamp an undecided backup.
+  if (Platform.OS === "android" && status === "authorized") {
+    recordRequest(installId)
+  } else if (
+    status !== "not_determined" &&
     getPermissionRequested() &&
-    getPermissionRequestedInstallId() === undefined
+    getPermissionRequestedInstallId() === undefined &&
+    installId !== null
   ) {
     setPermissionRequestedInstallId(installId)
   }
 }
 
-// Android 13+ reports "never asked" and "refused" alike (not_determined at the
-// seam); once we asked on this install, an ungranted permission is a refusal
-// that system settings must undo. iOS reports not_determined authoritatively.
-function resolve(
-  raw: NotificationPermissionStatus,
-  installId: string | null,
-): NotificationPermissionStatus {
-  if (
-    raw === "not_determined" &&
-    Platform.OS === "android" &&
-    isPermissionRequestedForInstall(installId)
-  ) {
-    return "denied"
-  }
-  return raw
-}
-
-/** Re-read the OS status (no prompt) and publish it. */
-export async function refreshNotificationPermission(): Promise<NotificationPermissionStatus> {
+/** Re-read the OS status without prompting, including on foreground. */
+export function refreshNotificationPermission(): Promise<NotificationPermissionStatus> {
   if (inFlight) return inFlight
-  const [raw, installId] = await Promise.all([
-    getNotificationPermissionStatus(),
-    getCurrentInstallId(),
-  ])
-  backfillLegacyInstallStamp(raw, installId)
-  return publish(resolve(raw, installId))
+  const read: Promise<NotificationPermissionStatus> = readPermission().then(
+    ({ status, installId }) => {
+      // Registration also consumes the returned value. A slow read must
+      // neither publish nor return an old grant after a newer read or prompt.
+      if (latest && latest !== read) return latest
+      rememberSettledPermission(status, installId)
+      return publish(status)
+    },
+  )
+  latest = read
+  return read
 }
 
-/**
- * Show the OS prompt (deduplicated while one is open) and publish the outcome.
- * Records that the prompt was shown on this install so Android 13+ can tell a
- * refusal apart from an undecided permission on the same device, while a backup
- * restored onto a new phone still reads as undecided.
- */
+function confirmNotificationRationale(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const cancel = () => resolve(false)
+    Alert.alert(
+      i18n.t("notifications.rationale.title"),
+      i18n.t("notifications.rationale.message"),
+      [
+        { text: i18n.t("common.cancel"), style: "cancel", onPress: cancel },
+        {
+          text: i18n.t("notifications.rationale.continue"),
+          onPress: () => resolve(true),
+        },
+      ],
+      { cancelable: true, onDismiss: cancel },
+    )
+  })
+}
+
+async function promptIfNeeded(): Promise<NotificationPermissionStatus> {
+  let current = await readPermission()
+  const { rationale } = current
+  if (rationale) {
+    if (!(await confirmNotificationRationale())) return "not_determined"
+    // The user could have visited Settings while the explanation was open.
+    current = await readPermission()
+  }
+  const { status, installId } = current
+  if (status !== "not_determined") {
+    rememberSettledPermission(status, installId)
+    return status
+  }
+
+  const result = await requestNotificationPermission()
+  if (Platform.OS === "android" && result === "denied") {
+    // RN also reports NEVER_ASK_AGAIN for an empty result (swipe-away).
+    // If there was no prior refusal, leave one more deliberate attempt open.
+    if (await shouldShowNotificationRationale()) {
+      recordRequest(installId)
+      return "not_determined"
+    }
+    if (!rationale && !possibleDismissal) {
+      possibleDismissal = true
+      return "not_determined"
+    }
+  }
+  possibleDismissal = false
+  recordRequest(installId)
+  return result
+}
+
+/** Only an explicit user action can enter the rationale / system prompt. */
 export function promptNotificationPermission(): Promise<NotificationPermissionStatus> {
   if (inFlight) return inFlight
-  setPermissionRequested()
-  if (cachedInstallId !== undefined && cachedInstallId !== null) {
-    setPermissionRequestedInstallId(cachedInstallId)
-  }
-  const request = Promise.all([
-    requestNotificationPermission(),
-    getCurrentInstallId(),
-  ])
-    .then(([status, installId]) => {
-      if (installId !== null) {
-        setPermissionRequestedInstallId(installId)
-      }
-      return publish(resolve(status, installId))
-    })
+  inFlight = promptIfNeeded()
+    .then(publish)
     .finally(() => {
       inFlight = undefined
     })
-  inFlight = request
-  return request
+  latest = inFlight
+  return inFlight
 }
 
 function subscribe(listener: () => void): () => void {
@@ -201,6 +254,8 @@ export function useNotificationPermissionStatus(): NotificationPermissionState {
 /** Test-only: forget the published state between cases. */
 export function resetNotificationPermissionState(): void {
   state = "unknown"
+  latest = undefined
+  possibleDismissal = false
   inFlight = undefined
   cachedInstallId = undefined
   installIdPromise = undefined

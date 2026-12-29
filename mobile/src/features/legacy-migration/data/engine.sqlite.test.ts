@@ -6,6 +6,10 @@ import { join } from "node:path"
 
 import type { MigrationRun } from "@/db/legacy-migration"
 import {
+  prepareNotificationUpgrade,
+  finishNotificationUpgrade,
+} from "@/features/notifications/data/upgrade"
+import {
   getBoolean,
   getString,
   remove,
@@ -834,3 +838,31 @@ it("waits for the foreground before touching the source", async () => {
   enterForeground()
   expect((await pending)?.state).toBe("SETTLED_SUCCESS")
 })
+
+it.each(["after_native_write", "after_native_progress"] as const)(
+  "does not promote a hidden Flutter default after an older build stopped at %s",
+  async (boundary) => {
+    source.preferences.notification_calendar = { state: "value", value: true }
+    dependencies.checkpoint = (step, dataset) => {
+      if (step === boundary && dataset === "notification_calendar")
+        throw new MigrationInterruption()
+    }
+    await expect(createLegacyImporter(dependencies)()).rejects.toBeInstanceOf(
+      MigrationInterruption,
+    )
+    expect(getBoolean(STORAGE_KEYS.notificationIsActive)).toBe(true)
+    delete dependencies.checkpoint
+    const resume = restart()
+    prepareNotificationUpgrade(fixture.repository.getRun)
+    finishNotificationUpgrade(await resume())
+    expect(getBoolean(STORAGE_KEYS.notificationRemoteChoice)).toBeUndefined()
+    expect(getString(STORAGE_KEYS.notificationUpgrade)).toBe("offer")
+    const again = restart()
+    prepareNotificationUpgrade(() => {
+      throw new Error("resolved twice")
+    })
+    finishNotificationUpgrade(await again())
+    expect(getBoolean(STORAGE_KEYS.notificationRemoteChoice)).toBeUndefined()
+    expect(rows("legacy_migration_report_outbox")).toHaveLength(1)
+  },
+)

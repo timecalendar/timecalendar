@@ -17,6 +17,7 @@ import {
   getRegisteredFcmTokens,
   isLegacyTokenCleanupDone,
   isPendingNativeTokenDelete,
+  useIsActive,
 } from "./prefs"
 import { useNotificationSyncRuntime } from "./registration"
 import { notificationSyncRuntime } from "./runtime-instance"
@@ -32,6 +33,7 @@ jest.mock("./permission", () => ({
   useNotificationPermissionStatus: jest.fn(),
 }))
 jest.mock("./prefs", () => ({
+  useIsActive: jest.fn(),
   getRegisteredFcmTokens: jest.fn(),
   isPendingNativeTokenDelete: jest.fn(),
   isLegacyTokenCleanupDone: jest.fn(),
@@ -84,6 +86,7 @@ beforeEach(() => {
   mockRegisteredTokens.mockReturnValue([])
   mockPendingNativeDelete.mockReturnValue(false)
   mockLegacyCleanupDone.mockReturnValue(true)
+  jest.mocked(useIsActive).mockReturnValue(true)
   mockOnTokenRefresh.mockImplementation((listener) => {
     tokenListener = listener
     return unsubscribeToken
@@ -325,5 +328,16 @@ it("refreshes OS permission on foreground without prompting even when undecided 
   expect(mockRefresh).toHaveBeenCalledTimes(2)
   expect(mockPrompt).not.toHaveBeenCalled()
 
+  await view.unmount()
+})
+
+it("does not consume token refreshes with only a local permission grant", async () => {
+  mockPermission.mockReturnValue("authorized")
+  jest.mocked(useIsActive).mockReturnValue(false)
+  const view = await renderHook(() => useNotificationSyncRuntime())
+  expect(mockOnTokenRefresh).not.toHaveBeenCalled()
+  jest.mocked(useIsActive).mockReturnValue(true)
+  await view.rerender(undefined)
+  expect(mockOnTokenRefresh).toHaveBeenCalledTimes(1)
   await view.unmount()
 })

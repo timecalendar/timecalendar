@@ -12,11 +12,12 @@ import {
   NativeListSwitchRow,
 } from "@/components/chrome"
 import { haptics } from "@/design"
-import { useClassReminderPrefs } from "@/features/class-reminders/data"
+import {
+  updateClassReminderPrefs,
+  useClassReminderPrefs,
+} from "@/features/class-reminders/data"
 import {
   type NotificationFrequency,
-  promptNotificationPermission,
-  useNotificationPermissionStatus,
   useNotificationPreferences,
 } from "@/features/notifications/data"
 
@@ -30,6 +31,7 @@ import {
 } from "./notification-choices"
 import { NotificationPermissionSection } from "./notification-permission-section"
 import { NotificationSyncStatus } from "./notification-sync-status"
+import { useNotificationChoice } from "./use-notification-choice"
 
 const CUSTOM_EDITOR_IDS = {
   container: "notifications-custom-dialog",
@@ -43,7 +45,7 @@ export default function NotificationSettingsScreen() {
   const { t } = useTranslation()
   const preferences = useNotificationPreferences()
   const classReminders = useClassReminderPrefs()
-  const permission = useNotificationPermissionStatus()
+  const { permission, choose, revision } = useNotificationChoice()
   const [frequencyOpen, setFrequencyOpen] = useState(false)
   const [daysOpen, setDaysOpen] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
@@ -59,16 +61,6 @@ export default function NotificationSettingsScreen() {
     min: 1,
     max: 30,
     format: (count: number) => t("notifications.days.value", { count }),
-  }
-
-  // Turning the subscription on is the explicit moment to ask the OS, when it
-  // still can (a refusal is recovered through the settings section instead).
-  const setIsActive = (isActive: boolean) => {
-    haptics.selection()
-    preferences.setIsActive(isActive)
-    if (isActive && permission === "not_determined") {
-      void promptNotificationPermission().catch(() => {})
-    }
   }
 
   const submitCustom = (draft: string) => {
@@ -105,24 +97,24 @@ export default function NotificationSettingsScreen() {
         />
         <NotificationPermissionSection
           permission={permission}
-          isActive={preferences.isActive}
+          isActive={preferences.isActive || classReminders.enabled}
         />
         <NativeListSection
           title={t("notifications.section.subscription")}
-          // While a change is on its way to the server the footer says so;
-          // the sync error alert above takes over if it fails.
-          footer={
-            saving
-              ? t("notifications.sync.saving")
-              : t("notifications.subscription.help")
-          }
+          footer={[
+            t("notifications.subscription.help"),
+            saving && t("notifications.sync.saving"),
+          ]
+            .filter(Boolean)
+            .join(" ")}
         >
           <NativeListSwitchRow
             label={t("notifications.subscription.label")}
             value={preferences.isActive}
             testID="notifications-subscription-row"
             switchTestID="notifications-is-active-switch"
-            onValueChange={setIsActive}
+            key={revision}
+            onValueChange={choose(preferences.setIsActive)}
           />
         </NativeListSection>
         {/* Delivery only matters while subscribed: it collapses when the
@@ -151,21 +143,30 @@ export default function NotificationSettingsScreen() {
             />
           </NativeListSection>
         ) : null}
-        {/* Device-scheduled, opt-in class reminders: independent of the
-            server subscription above, so always reachable. */}
-        <NativeListSection testID="notifications-class-reminders-section">
-          <NativeListRow
-            kind={Platform.OS === "ios" ? "navigation" : "action"}
+        <NativeListSection
+          title={t("notifications.section.local")}
+          footer={t("notifications.local.help")}
+          testID="notifications-class-reminders-section"
+        >
+          <NativeListSwitchRow
+            key={revision}
             label={t("classReminders.entry.label")}
-            value={
-              classReminders.enabled
-                ? t("classReminders.entry.on")
-                : t("classReminders.entry.off")
-            }
-            testID="notifications-class-reminders-row"
-            href="/class-reminders"
-            onPress={() => router.push("/class-reminders")}
+            value={classReminders.enabled}
+            testID="notifications-reminders-row"
+            switchTestID="notifications-reminders-switch"
+            onValueChange={choose((enabled) =>
+              updateClassReminderPrefs({ enabled }),
+            )}
           />
+          {classReminders.enabled ? (
+            <NativeListRow
+              kind={Platform.OS === "ios" ? "navigation" : "action"}
+              label={t("notifications.local.edit")}
+              testID="notifications-class-reminders-row"
+              href="/class-reminders"
+              onPress={() => router.push("/class-reminders")}
+            />
+          ) : null}
         </NativeListSection>
       </NativeList>
 

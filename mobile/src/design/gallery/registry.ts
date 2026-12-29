@@ -18,6 +18,7 @@ import * as buttonRow from "@/design/button/button-row.gallery"
 import * as button from "@/design/button/button.gallery"
 import * as colorDot from "@/design/color-dot/color-dot.gallery"
 import * as eventSurface from "@/design/event-surface/event-surface.gallery"
+import * as suggestion from "@/design/feedback/suggestion.gallery"
 import * as undoBanner from "@/design/feedback/undo-banner.gallery"
 import * as colorSwatchField from "@/design/field/color-swatch-field.gallery"
 import * as dateTimeField from "@/design/field/date-time-field.gallery"
@@ -53,6 +54,7 @@ export const galleryModules: readonly GalleryModule[] = [
   icon,
   statusView,
   errorSurfaces,
+  suggestion,
   undoBanner,
   button,
   buttonRow,

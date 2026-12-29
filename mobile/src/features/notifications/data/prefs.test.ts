@@ -5,7 +5,7 @@
 // Map-backed @/storage fake that survives resetModules().
 import { act, renderHook } from "@testing-library/react-native"
 
-import { remove } from "@/storage"
+import { remove, setBoolean, STORAGE_KEYS } from "@/storage"
 
 import {
   isNotificationIntentDirty,
@@ -70,8 +70,8 @@ describe("notification pref parsers", () => {
     expect(parseNbDaysAhead(7)).toBe(7)
   })
 
-  it("parseIsActive defaults to true when unset", () => {
-    expect(parseIsActive(undefined)).toBe(true)
+  it("parseIsActive defaults to false when unset", () => {
+    expect(parseIsActive(undefined)).toBe(false)
     expect(parseIsActive(false)).toBe(false)
     expect(parseIsActive(true)).toBe(true)
   })
@@ -81,7 +81,12 @@ describe("notification prefs store (write-then-read-back)", () => {
   it("reads defaults when nothing is stored", () => {
     expect(getFrequency()).toBe("immediately")
     expect(getNbDaysAhead()).toBe(7)
-    expect(getIsActive()).toBe(true)
+    expect(getIsActive()).toBe(false)
+  })
+
+  it("never treats Flutter's hidden calendar default as a subscription", () => {
+    setBoolean(STORAGE_KEYS.notificationIsActive, true)
+    expect(getIsActive()).toBe(false)
   })
 
   it("round-trips frequency", () => {
@@ -135,17 +140,17 @@ describe("reactive notification preference reads", () => {
     expect(view.result.current).toEqual({
       frequency: "immediately",
       nbDaysAhead: 7,
-      isActive: true,
+      isActive: false,
     })
     await act(() => {
       setFrequency("hourly")
       setNbDaysAhead(9)
-      setIsActive(false)
+      setIsActive(true)
     })
     expect(view.result.current).toEqual({
       frequency: "hourly",
       nbDaysAhead: 9,
-      isActive: false,
+      isActive: true,
     })
   })
 })

@@ -1,5 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 
+import { getToken } from "@react-native-firebase/messaging"
 import { act, renderHook } from "@testing-library/react-native"
 import { AppState } from "react-native"
 
@@ -16,6 +17,7 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 
+import { setIsActive } from "./prefs"
 import { useNotificationSyncRuntime } from "./registration"
 import { notificationSyncRuntime } from "./runtime-instance"
 
@@ -79,6 +81,11 @@ it("a calendar added again gets its change alerts under its new id", async () =>
   await upsert(calendar("missing"))
   const { unmount } = await renderHook(() => useNotificationSyncRuntime())
   await settle()
+  expect(getToken).not.toHaveBeenCalled()
+  expect(registered).toEqual([])
+  await act(() => setIsActive(true))
+  await settle()
+  expect(getToken).toHaveBeenCalled()
   expect(registered.at(-1)?.toSorted()).toEqual(["missing", "other"])
 
   await commitSync([], {
