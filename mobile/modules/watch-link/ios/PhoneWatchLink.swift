@@ -5,8 +5,9 @@ import WatchConnectivity
 /// and JavaScript calls from another one, so everything goes through one queue.
 enum PhoneWatchLink {
   static let queue = DispatchQueue(label: "timecalendar.watch-link", qos: .utility)
-  /// Nil on an iPad, and in a build without the watch app: opening a session can crash
-  /// inside WatchConnectivity, which is not worth risking for nothing.
+  /// Nil on an iPad, and in a build without the watch app, where it has no use. It can also
+  /// crash there: on a simulator without the service `com.apple.wcd`, WatchConnectivity
+  /// sometimes reads its connection while iOS closes it.
   private static let session: WCSession? =
     WatchBuild.hasWatchApp && WCSession.isSupported() ? .default : nil
   static let link = WatchLinkCore(

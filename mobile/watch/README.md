@@ -26,7 +26,11 @@ What we build and why: `docs/projects/apple-watch/`.
   with `watch_app` on.
 
 The plugin also writes `HasWatchApp` in the `Info.plist` of the iPhone app. Without it, the iPhone
-never opens a session with a watch: opening one can crash inside Apple's framework.
+never opens a session with a watch.
+
+A test of the watch app needs a simulator with the service `com.apple.wcd`. Simlock turns it off:
+lease with `--except connectivity`. Without the service no session activates, and the iPhone app
+crashes in about one start of 150, in Apple's framework.
 
 While it is off, `app.config.ts` does not list the plugin, so nothing here is in the native
 version. When it is on, a change of `app/`, `widget/`, `core/Package.swift` or `core/Sources/`
