@@ -3009,6 +3009,7 @@ export class World {
     this.judge.backedUp()
     for (const action of actions) {
       this.#trace(`${action.a} ${JSON.stringify(action)}`)
+      this.judge.step = action
       await this.#act(action)
     }
     await this.#settle()
@@ -3276,6 +3277,7 @@ export type Outcome = {
   /** Null when the judge has nothing to say. */
   readonly failure: Error | null
   readonly used: Judge["used"]
+  readonly losses: Judge["losses"]
   /** The offers that a device held when it joined, and what became of them. */
   readonly offersMet: World["offersMet"]
   /** What students wrote of repeating events. */
@@ -3294,7 +3296,7 @@ export async function runScript(
   const world = new World(script, options)
   const { offersMet } = world
   const seriesMet = world.series.met
-  const { used } = world.judge
+  const { used, losses } = world.judge
   const calendarMet = world.calendar?.met ?? new Map()
   try {
     await world.run()
@@ -3302,6 +3304,7 @@ export async function runScript(
     return {
       failure: world.violation,
       used,
+      losses,
       offersMet,
       seriesMet,
       calendarMet,
@@ -3312,6 +3315,7 @@ export async function runScript(
     return {
       failure: world.violation ?? error,
       used,
+      losses,
       offersMet,
       seriesMet,
       calendarMet,

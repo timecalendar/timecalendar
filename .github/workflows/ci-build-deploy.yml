@@ -557,6 +557,18 @@ jobs:
     - name: Test compose seed-then-serve order
       run: ./ci/test-e2e-server.sh
 
+  test-simulation-issues:
+    name: Test reports of the sync simulation
+    runs-on: ubuntu-latest
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    # A fake gh records the issues and comments. No seed of a night may be lost.
+    - name: Test the script that opens the issues
+      run: node --test ci/open-simulation-issues.test.mjs
+
   scan-disclosure:
     name: Scan branch for disclosures
     runs-on: ubuntu-latest

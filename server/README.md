@@ -498,7 +498,8 @@ SIMULATE="--case 'contract 5'" pnpm simulate          # one of them, step by ste
 pnpm simulate:bugs                                    # bugs planted in the server: each one must be found
 ```
 
-`nightly-sync-simulation.yml` runs an hour of it every night, and opens an issue with the script when it fails.
+`nightly-sync-simulation.yml` runs it every night. The planted bugs, the scripts written by hand and the first 500 seeds
+must be green. An hour of new seeds searches for alarms, and reports each one in an issue without failing the run.
 
 The load of the sync, on three built servers and a database that the command makes and removes:
 
