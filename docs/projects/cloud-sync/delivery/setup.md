@@ -58,6 +58,25 @@ a new Apple key. The key that hashes the deletion records must never change.
 | Preview build on the simulator: Maestro taps through the welcome screens, and the schools of preprod appear | pass | |
 | Restart of the login server for other products | | about 1,100 requests in two restarts, none failed |
 
+## T39, line by line
+
+Done on 2026-12-29. The pull requests named here are in the platform repository, except the last line.
+
+| Asked | Seen |
+| --- | --- |
+| The sign-in pages of the other products are unchanged | The public login pages of the 12 realms, read before and after each new image. Last time on 2026-12-29 (#564): the same status, theme and title |
+| The two realms differ by a short list of values | See below. A plan of 2026-12-27 says "No changes": the login server is what the code says. The public configuration of the two is the same, apart from the order of a list |
+| Plan before the merge, apply after | #546, the last change of the realms: 2 to add, applied on 2026-12-25 |
+| Preprod: an email account signs in from a preview build and from the website | From a preview build on an iPhone simulator, before the shorter pages. From the website, again with the shorter pages on 2026-12-28 |
+| Preprod: Google and Apple with the owner | On an iPhone, with the TestFlight build of the preview channel, and with Apple on the website |
+| Production: the login page answers, and sign-in is not offered | Read on 2026-12-29 for web, ios and android: sync, sign-in and new accounts are off |
+| Production values of the server and the website | The server has them (#565). The website waits on purpose, see "Done" above: its secrets are ready, three settings come the day accounts open |
+
+What differs between the realms: the name, the address of the website, the return address of the development build (preprod only), the
+Google client, the Services ID of Apple, and the mail (a test mailbox on preprod, Amazon SES in production).
+
+Not tried: email sign-in on a preview build with the shorter pages, and any sign-in on a real Android phone.
+
 ## Left
 
 - A refresh after a shortened idle limit, on the preprod realm.
