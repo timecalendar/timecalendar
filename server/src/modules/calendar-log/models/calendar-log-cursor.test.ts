@@ -7,7 +7,6 @@ import {
 } from "modules/calendar-log/models/calendar-log-cursor"
 
 const cursor: CalendarLogCursor = {
-  version: 2,
   asOfText: "2026-08-29 18:22:06.641234",
   createdAtText: "2026-08-29 18:20:25.142981",
   id: "3f1d9a20-1f1e-4a5b-9c7d-8e2b6a4c1d05",
@@ -40,19 +39,6 @@ describe("calendar log cursor", () => {
       const insideLog = { ...cursor, offset: 731 }
       expect(decodeCursor(encodeCursor(insideLog))).toEqual(insideLog)
     })
-
-    it("retains the exclusive meaning of a version 1 cursor", () => {
-      expect(
-        decodeCursor(
-          encodePayload({
-            v: 1,
-            a: cursor.asOfText,
-            c: cursor.createdAtText,
-            i: cursor.id,
-          }),
-        ),
-      ).toEqual({ ...cursor, version: 1, offset: 0 })
-    })
   })
 
   describe("rejection", () => {
@@ -73,15 +59,16 @@ describe("calendar log cursor", () => {
     it("rejects an unsupported version", () =>
       expectRejected(
         encodePayload({
-          v: 3,
+          v: 1,
           a: cursor.asOfText,
           c: cursor.createdAtText,
           i: cursor.id,
+          o: 0,
         }),
       ))
 
     it.each([-1, 1.5, Number.MAX_SAFE_INTEGER + 1, null, "1"])(
-      "rejects version 2 offset %p",
+      "rejects offset %p",
       (offset) =>
         expectRejected(
           encodePayload({
@@ -96,18 +83,24 @@ describe("calendar log cursor", () => {
 
     it("rejects a missing id", () =>
       expectRejected(
-        encodePayload({ v: 1, a: cursor.asOfText, c: cursor.createdAtText }),
+        encodePayload({
+          v: 2,
+          a: cursor.asOfText,
+          c: cursor.createdAtText,
+          o: 0,
+        }),
       ))
 
     it("rejects a missing snapshot", () =>
       expectRejected(
-        encodePayload({ v: 1, c: cursor.createdAtText, i: cursor.id }),
+        encodePayload({ v: 2, c: cursor.createdAtText, i: cursor.id, o: 0 }),
       ))
 
     it("rejects a malformed snapshot timestamp", () =>
       expectRejected(
         encodePayload({
-          v: 1,
+          v: 2,
+          o: 0,
           a: "2026-13-45",
           c: cursor.createdAtText,
           i: cursor.id,
@@ -117,7 +110,8 @@ describe("calendar log cursor", () => {
     it("rejects a shape-valid but impossible snapshot timestamp", () =>
       expectRejected(
         encodePayload({
-          v: 1,
+          v: 2,
+          o: 0,
           a: "2026-99-99 99:99:99.999999",
           c: cursor.createdAtText,
           i: cursor.id,
@@ -127,7 +121,8 @@ describe("calendar log cursor", () => {
     it("rejects a shape-valid but impossible anchor timestamp", () =>
       expectRejected(
         encodePayload({
-          v: 1,
+          v: 2,
+          o: 0,
           a: cursor.asOfText,
           c: "2026-02-29 18:20:25.142981",
           i: cursor.id,
@@ -137,7 +132,8 @@ describe("calendar log cursor", () => {
     it("rejects a sub-microsecond fraction", () =>
       expectRejected(
         encodePayload({
-          v: 1,
+          v: 2,
+          o: 0,
           a: cursor.asOfText,
           c: "2026-08-29 18:20:25.1234567",
           i: cursor.id,
@@ -147,7 +143,8 @@ describe("calendar log cursor", () => {
     it("rejects a non-uuid id", () =>
       expectRejected(
         encodePayload({
-          v: 1,
+          v: 2,
+          o: 0,
           a: cursor.asOfText,
           c: cursor.createdAtText,
           i: "not-a-uuid",
@@ -157,7 +154,8 @@ describe("calendar log cursor", () => {
     it("rejects a SQL fragment in a timestamp field", () =>
       expectRejected(
         encodePayload({
-          v: 1,
+          v: 2,
+          o: 0,
           a: "2026-08-29 18:22:06' OR '1'='1",
           c: cursor.createdAtText,
           i: cursor.id,
@@ -194,7 +192,6 @@ describe("calendar log cursor", () => {
     it("carries no token and no event content", () => {
       const token = "cal-token-8f2c4b1a"
       const issued = encodeCursor({
-        version: 2,
         asOfText: cursor.asOfText,
         createdAtText: cursor.createdAtText,
         id: cursor.id,

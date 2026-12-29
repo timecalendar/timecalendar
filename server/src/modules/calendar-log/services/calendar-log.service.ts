@@ -262,7 +262,6 @@ export class CalendarLogService {
         ) {
           if (hasNext) {
             encodedCursor = encodeCursor({
-              version: 2,
               asOfText,
               createdAtText: row.createdAtText,
               id: row.log.id,
@@ -300,10 +299,7 @@ export class CalendarLogService {
     }
 
     if (lastCursorSpec && response.nextCursor === null) {
-      response.nextCursor = encodeCursor({
-        version: 2,
-        ...lastCursorSpec,
-      })
+      response.nextCursor = encodeCursor(lastCursorSpec)
     }
 
     this.metrics.recordPageRows(consumedRows, page)

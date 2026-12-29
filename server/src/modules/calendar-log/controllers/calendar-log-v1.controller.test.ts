@@ -335,7 +335,6 @@ describe("CalendarLogV1Controller", () => {
         limit: 1,
       })
       const invalidCursor = encodeCursor({
-        version: 2,
         asOfText,
         createdAtText: row.createdAtText,
         id: row.log.id,
@@ -357,10 +356,11 @@ describe("CalendarLogV1Controller", () => {
     ])("rejects an impossible %s timestamp in a cursor", async (_, a, c) => {
       const calendar = await calendarFactory().create()
       const invalidCursor = encodePayload({
-        v: 1,
+        v: 2,
         a,
         c,
         i: "3f1d9a20-1f1e-4a5b-9c7d-8e2b6a4c1d05",
+        o: 0,
       })
 
       const { body } = await search({

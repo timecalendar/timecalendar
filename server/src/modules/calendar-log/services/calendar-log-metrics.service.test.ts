@@ -121,7 +121,6 @@ describe("CalendarLogMetricsService", () => {
       tokens: [TOKEN],
       limit: 50,
       cursor: encodeCursor({
-        version: 2,
         asOfText: ASOF_TEXT,
         createdAtText: CREATED_AT_TEXT,
         id: LOG_ID,
@@ -209,7 +208,6 @@ describe("CalendarLogMetricsService", () => {
   // The privacy negative the Reviewer can point at.
   it("never emits a token, calendar, log id or cursor in any label", async () => {
     const cursor = encodeCursor({
-      version: 2,
       asOfText: ASOF_TEXT,
       createdAtText: CREATED_AT_TEXT,
       id: LOG_ID,
