@@ -27,6 +27,7 @@ import {
 export type NotificationPermissionState =
   | NotificationPermissionStatus
   | "unknown"
+  | "blocked_or_dismissed"
 
 let state: NotificationPermissionState = "unknown"
 let inFlight: Promise<NotificationPermissionStatus> | undefined
@@ -39,8 +40,12 @@ const listeners = new Set<() => void>()
 function publish(
   next: NotificationPermissionStatus,
 ): NotificationPermissionStatus {
-  if (state !== next) {
-    state = next
+  // Android returns the same result for a swipe and a block inherited
+  // from Flutter. Offer Settings immediately while allowing a deliberate retry.
+  if (next !== "not_determined") possibleDismissal = false
+  const display = possibleDismissal ? "blocked_or_dismissed" : next
+  if (state !== display) {
+    state = display
     for (const listener of listeners) listener()
   }
   return next

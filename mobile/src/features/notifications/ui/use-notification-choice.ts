@@ -27,7 +27,7 @@ export function useNotificationChoice() {
         save(enabled)
         return
       }
-      if (permission === "not_determined") {
+      if (permission !== "denied") {
         pending.current = true
         const result = await promptNotificationPermission().catch(
           () => "unknown",

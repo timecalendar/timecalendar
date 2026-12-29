@@ -74,7 +74,7 @@ it("remembers a previous automatic registration before cleanup", () => {
   prepareNotificationUpgrade(() => null)
   remove(keys.notificationRegisteredToken)
   finishNotificationUpgrade(null)
-  expect(getString(keys.notificationUpgrade)).toBe("offer")
+  expect(getString(keys.notificationUpgrade)).toBe("previouslyRegistered")
   expect(getIsActive()).toBe(false)
 })
 

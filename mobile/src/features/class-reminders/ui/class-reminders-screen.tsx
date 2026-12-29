@@ -72,9 +72,13 @@ export function ClassRemindersScreen() {
             )}
           />
         </NativeListSection>
-        {permission === "denied" ? (
+        {permission === "denied" || permission === "blocked_or_dismissed" ? (
           <NativeListSection
-            footer={t("classReminders.permission.denied")}
+            footer={
+              permission === "denied"
+                ? t("classReminders.permission.denied")
+                : t("notifications.permission.inactive")
+            }
             testID="class-reminders-permission-denied"
           >
             <NativeListRow

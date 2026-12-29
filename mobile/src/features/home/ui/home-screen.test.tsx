@@ -24,6 +24,10 @@ import {
   useCalendarEventsSnapshot,
   useSyncCalendars,
 } from "@/features/calendar/data"
+import {
+  CLASS_REMINDER_PREFS_KEY,
+  updateClassReminderPrefs,
+} from "@/features/class-reminders/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
   countdownFor,
@@ -1278,6 +1282,7 @@ describe("upgraded timetable", () => {
   })
 
   afterEach(() => {
+    remove(CLASS_REMINDER_PREFS_KEY)
     remove(STORAGE_KEYS.notificationUpgrade)
     remove(STORAGE_KEYS.notificationRemoteChoice)
   })
@@ -1294,6 +1299,14 @@ describe("upgraded timetable", () => {
     await fireEvent.press(screen.getByTestId("home-notifications-dismiss"))
     expect(mockPush).not.toHaveBeenCalled()
     expect(getBoolean(STORAGE_KEYS.notificationRemoteChoice)).toBeUndefined()
+    expect(screen.queryByTestId("home-notifications")).toBeNull()
+  })
+
+  it("explains retiring automatic remote alerts even after the local reminder offer", async () => {
+    updateClassReminderPrefs({ enabled: true, onboardingPromptDismissed: true })
+    setString(STORAGE_KEYS.notificationUpgrade, "previouslyRegistered")
+    await render(<HomeScreen />)
+    await fireEvent.press(screen.getByTestId("home-notifications-dismiss"))
     expect(screen.queryByTestId("home-notifications")).toBeNull()
   })
 

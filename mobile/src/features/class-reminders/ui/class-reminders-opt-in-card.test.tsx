@@ -115,6 +115,17 @@ describe("ClassRemindersOptInCard", () => {
     expect(openSettings).toHaveBeenCalled()
   })
 
+  it("offers settings or a deliberate retry after a possible swipe-away", async () => {
+    mockPermission.mockReturnValue("blocked_or_dismissed")
+    const view = await render(<ClassRemindersOptInCard />)
+    expect(
+      view.getByTestId("class-reminders-opt-in-open-settings"),
+    ).toBeTruthy()
+    expect(view.getByTestId("class-reminders-opt-in-enable")).toBeTruthy()
+    expect(mockPrompt).not.toHaveBeenCalled()
+    expect(getClassReminderPrefs().enabled).toBe(false)
+  })
+
   it("offers the settings straight away when notifications are already refused", async () => {
     mockPermission.mockReturnValue("denied")
     const { getByTestId, queryByTestId } = await render(

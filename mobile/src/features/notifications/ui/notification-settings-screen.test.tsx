@@ -125,6 +125,21 @@ describe.each(["ios", "android"] as const)(
       },
     )
 
+    it("offers settings after a possible block and retries only on tap", async () => {
+      mockPrefs({ isActive: false })
+      mockPermission.mockReturnValue("blocked_or_dismissed")
+      const view = await render(<NotificationSettingsScreen />)
+      expect(view.getByTestId("notifications-open-settings")).toBeTruthy()
+      expect(mockPrompt).not.toHaveBeenCalled()
+      await fireEvent(
+        view.getByTestId("notifications-is-active-switch"),
+        "valueChange",
+        true,
+      )
+      expect(mockPrompt).toHaveBeenCalledTimes(1)
+      expect(setIsActive).toHaveBeenCalledWith(true)
+    })
+
     it("keeps local reminders independent of remote registration", async () => {
       mockPrefs({ isActive: false })
       const view = await render(<NotificationSettingsScreen />)

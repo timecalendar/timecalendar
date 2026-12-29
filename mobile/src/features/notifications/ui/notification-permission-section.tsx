@@ -20,11 +20,15 @@ export function NotificationPermissionSection({
   isActive: boolean
 }) {
   const { t } = useTranslation()
-  if (permission === "denied") {
+  if (permission === "denied" || permission === "blocked_or_dismissed") {
     return (
       <NativeListSection
         title={t("notifications.section.permission")}
-        footer={t("notifications.permission.denied")}
+        footer={
+          permission === "denied"
+            ? t("notifications.permission.denied")
+            : t("notifications.permission.inactive")
+        }
         testID="notifications-permission-denied"
       >
         <NativeListRow

@@ -54,9 +54,12 @@ export function finishNotificationUpgrade(run: MigrationRun | null) {
   )
     return
   const state = getString(notificationUpgrade)
-  if (
-    state === "registered" ||
-    (state === "checked" && run && getBoolean(STORAGE_KEYS.migrationSuppressed))
+  if (state === "registered") {
+    setString(notificationUpgrade, "previouslyRegistered")
+  } else if (
+    state === "checked" &&
+    run &&
+    getBoolean(STORAGE_KEYS.migrationSuppressed)
   ) {
     setString(notificationUpgrade, "offer")
   }
@@ -65,10 +68,11 @@ export function finishNotificationUpgrade(run: MigrationRun | null) {
 export function useNotificationInvitation() {
   const state = useStoredString(notificationUpgrade)
   const choice = useStoredBoolean(notificationRemoteChoice)
-  return state === "offer" && choice === undefined
+  return choice === undefined ? state : undefined
 }
 
 export function dismissNotificationInvitation() {
-  if (getString(notificationUpgrade) === "offer")
+  const state = getString(notificationUpgrade)
+  if (state === "offer" || state === "previouslyRegistered")
     setString(notificationUpgrade, "dismissed")
 }

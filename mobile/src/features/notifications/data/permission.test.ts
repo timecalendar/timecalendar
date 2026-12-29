@@ -304,6 +304,20 @@ describe("on Android", () => {
     expect(mockRequest).toHaveBeenCalledTimes(1)
   })
 
+  it("offers Settings on the first possible inherited block, without losing the retry", async () => {
+    const view = await renderHook(() => useNotificationPermissionStatus())
+    mockRequest.mockResolvedValueOnce("denied")
+    await act(async () => {
+      await promptNotificationPermission()
+    })
+    expect(view.result.current).toBe("blocked_or_dismissed")
+    await act(async () => {
+      await promptNotificationPermission()
+    })
+    expect(view.result.current).toBe("authorized")
+    await view.unmount()
+  })
+
   it("allows another deliberate attempt after a possible swipe-away, then treats a repeated block as denied", async () => {
     mockRequest.mockResolvedValue("denied")
     await expect(promptNotificationPermission()).resolves.toBe("not_determined")

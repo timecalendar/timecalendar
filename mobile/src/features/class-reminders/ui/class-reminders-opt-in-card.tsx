@@ -166,6 +166,14 @@ export function ClassRemindersOptInCard() {
           }}
         />
       </ListSection>
+      {permission === "blocked_or_dismissed" ? (
+        <Button
+          variant="text"
+          label={t("classReminders.permission.openSettings")}
+          testID="class-reminders-opt-in-open-settings"
+          onPress={() => void Linking.openSettings().catch(() => {})}
+        />
+      ) : null}
       <ButtonRow
         primary={
           blocked ? (

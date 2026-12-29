@@ -14,7 +14,14 @@ export function HomeNotificationInvitation() {
   const { t } = useTranslation()
   const offer = useNotificationInvitation()
   const reminders = useClassReminderPrefs()
-  if (!offer || reminders.enabled || reminders.onboardingPromptDismissed)
+  // An old automatic registration is being retired. The reminder card
+  // never asked about those alerts, so its answer must not hide this offer.
+  if (
+    offer !== "previouslyRegistered" &&
+    (offer !== "offer" ||
+      reminders.enabled ||
+      reminders.onboardingPromptDismissed)
+  )
     return null
   return (
     <View style={styles.container}>
