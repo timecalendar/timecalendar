@@ -1,3 +1,4 @@
+import { isRemovingData } from "@/config/data-removal"
 import type { MigrationRepository } from "@/db/legacy-migration"
 
 export interface OutboxDependencies {
@@ -15,7 +16,12 @@ export function createReportDelivery(
 ): () => Promise<boolean> {
   let active: Promise<boolean> | undefined
   const drain = async (): Promise<boolean> => {
-    if (!d.eligible()) return true
+    if (
+      isRemovingData() ||
+      !d.eligible() ||
+      d.repository.discardReportsIfErased()
+    )
+      return true
     for (const row of d.repository.pending(d.now().toISOString())) {
       if (!d.eligible()) return true
       const delay = Math.min(
@@ -30,8 +36,11 @@ export function createReportDelivery(
       try {
         status = await d.send(row.payload_json)
       } catch {
-        continue
+        status = 0
       }
+      // The request may already have reached the server. Erasure cancels it
+      // best-effort and invalidates the whole batch, even on a late rejection.
+      if (isRemovingData() || !d.repository.hasUndelivered()) return true
       if (status >= 200 && status < 300)
         d.repository.delivered(row.report_id, d.now().toISOString())
       else if ([400, 401, 403, 404, 413, 415, 422].includes(status)) {
