@@ -130,11 +130,11 @@ Played with 5 calendars, 201 events, 500 tasks, 60 subjects and 100 marks. The l
 
 ## Still open
 
-- E03: one complete green run of the random scripts, sorted by the thread "Engine", and T39.
 - Before the public version 4: `30593e87a` (#1094) and `a108009e4` (#1105) in the store build, and `4e3758738` (#1100) on the production
-  server ("Sign-in setup").
-- The app crashed twice in about 320 starts on an iPhone simulator, inside Apple's framework for the watch. The thread "Apple Watch" has it,
-  and it is settled before the store build.
+  server. The server has it since 2026-12-29.
+- Before the store build: #1107, by the thread "Apple Watch". The app crashed twice in about 320 starts on an iPhone simulator, inside
+  Apple's framework for the watch. The test simulators run without the service that this framework needs. A real iPhone has it, so nothing
+  shows that a student can meet this crash.
 - Before the public version: publish, go back, and see the phone land on the version of the store ("Sign-in setup").
 
 Task keys: `cloud-sync-phone-1-<ticket>-<role>-<n>`.
