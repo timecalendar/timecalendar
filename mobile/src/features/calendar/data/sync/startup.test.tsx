@@ -165,6 +165,31 @@ describe("the launch", () => {
     expect(requests()).toBe(2)
   })
 
+  it("clears a screen's failed retry when reconnect downloads an empty timetable", async () => {
+    mockFindAll.mockResolvedValue([
+      { id: "a", token: "a", visible: true, awaitingClasses: true },
+    ])
+    mockCommit.mockResolvedValue({ written: 0, received: new Set(["a"]) })
+    mockFetch.mockImplementationOnce(offline).mockImplementationOnce(offline)
+    await launch()
+    const home = await screen()
+    await act(async () => {
+      await home.current.sync()
+    })
+    expect(home.current.isError).toBe(true)
+    expect(requests()).toBe(2)
+
+    onlineManager.setOnline(false)
+    onlineManager.setOnline(true)
+    await flush()
+    expect(requests()).toBe(3)
+    expect(mockCommit).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ received: new Set(["a"]) }),
+    )
+    expect(home.current.isError).toBe(false)
+  })
+
   it("refreshes exactly once", async () => {
     const { rerender } = await launch()
     await rerender({})

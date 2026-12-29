@@ -85,6 +85,9 @@ const isInBackground = ({ background }: SyncPass): boolean =>
 
 // Startup and manual refreshes use different hook instances. Only the first
 // download needs to show progress across screens.
+// A screen's failed retry expires when another caller stores a timetable,
+// including a successful empty one. Failed passive refreshes stay silent.
+let downloadCount = 0
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -146,6 +149,7 @@ function coordinateSync(
 export function resetCalendarSyncCoordinatorForTests(): void {
   activePass = null
   queuedFreshPass = null
+  downloadCount = 0
   resetRefreshHistoryForTests()
 }
 
@@ -267,6 +271,7 @@ function passThatAsks(
           updatedAt,
         })
         received = commit.received
+        if (received.size > 0) downloadCount += 1
       } catch (error) {
         report(error, "calendar/sync")
         return failed("event-write")
@@ -374,19 +379,23 @@ export function useSyncCalendars(): UseSyncCalendars {
   const { mutateAsync, reset: resetMutation } =
     useCalendarSyncV1ControllerSyncCalendarsWithStatuses()
   const [isSyncing, setIsSyncing] = useState(false)
-  const [isError, setIsError] = useState(false)
+  const [failedAt, setFailedAt] = useState<number | null>(null)
+  const isError = useSyncExternalStore(
+    subscribe,
+    () => failedAt === downloadCount,
+  )
 
   const sync = async (
     options: CalendarSyncOptions = {},
   ): Promise<CalendarSyncOutcome> => {
     setIsSyncing(true)
-    setIsError(false)
+    setFailedAt(null)
     return coordinateSync(passThatAsks(mutateAsync), options).then(
       (outcome) => {
-        setIsError(
+        const failed =
           outcome.status === "failed" ||
-            (outcome.status === "events-ready" && outcome.metadata === "stale"),
-        )
+          (outcome.status === "events-ready" && outcome.metadata === "stale")
+        setFailedAt(failed ? downloadCount : null)
         setIsSyncing(false)
         return outcome
       },
@@ -399,7 +408,7 @@ export function useSyncCalendars(): UseSyncCalendars {
 
   const reset = (): void => {
     resetMutation()
-    setIsError(false)
+    setFailedAt(null)
     setIsSyncing(false)
   }
 
