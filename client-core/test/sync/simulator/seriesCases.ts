@@ -1186,6 +1186,22 @@ const CREATED_THEN_GIVEN: readonly Case[] = [
     { check: every(counts(1, 0, 0), inSecond(counts(1, 0, 0))) },
   ),
 )
+/** Both bring a changed date back. Only device 0 had made it repeat, and it syncs last. */
+const BACK_WITH_A_RULE = define(
+  "series: both devices bring a changed date back, and only the last one had a rule",
+  devices([
+    type(0, "typed", title, changed),
+    sync(0),
+    add(0, series, REPEATS_CHANGED_DATE),
+    remove(1, changed),
+    sync(1),
+    sync(0),
+    bringBack(1),
+    bringBack(0),
+    ...[1, 0, 1, 0].map(sync),
+  ]),
+)
+
 /** Another script may find the same bug: these have to find it. */
 export const SERIES_SPOTS = [
   ...CREATED_THEN_GIVEN.map((one) => ({ bug: "unknownInCreation", one })),
@@ -1195,6 +1211,8 @@ export const SERIES_SPOTS = [
   ...CREATIONS.map(({ lost }) => ({ bug: "ruleNotSaidTwice", one: lost })),
   // Nothing is asked, so nothing else would say that the mark was lost.
   { bug: "marksNotGivenBack", one: MARK_ALONE },
+  // Nor would the calendar here: these scripts do not draw one.
+  { bug: "ruleNotOffered", one: BACK_WITH_A_RULE },
 ]
 
 export const SERIES_CASES: readonly Case[] = [
@@ -1208,6 +1226,7 @@ export const SERIES_CASES: readonly Case[] = [
     ...others,
   ]),
   ...CREATED_THEN_GIVEN,
+  BACK_WITH_A_RULE,
 ]
 
 /** Each of these is in one of the events of the account. */

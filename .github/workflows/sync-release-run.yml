@@ -1,0 +1,178 @@
+name: Release run of the sync simulator
+
+# Before students get accounts: docs/projects/cloud-sync/roadmap.md, "After delivery".
+# Everything plays on the commit of the branch that is chosen when it starts, whatever
+# is merged later. ci/sync-release-run.mjs gives each job its own seeds, and opens one
+# issue at the end, with a comment for each rule that a job met: somebody writes a
+# verdict for each alarm there.
+#
+# An alarm leaves its job green, as in the search of the night. A job is red when a script
+# that must be green is not, or when it did not play all its scripts.
+on:
+  workflow_dispatch:
+    inputs:
+      percent:
+        description: Share of the random scripts. 100 is the release run, less is a trial of this workflow
+        required: false
+        default: "100"
+        type: string
+      from:
+        description: First seed, to play an earlier run again (empty is a range that no run had)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-release-run
+  cancel-in-progress: false
+
+env:
+  # See ci-build-deploy.yml: the store stays outside any node_modules folder.
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
+  PERCENT: ${{ inputs.percent }}
+  FROM: ${{ inputs.from }}
+  RUN_NUMBER: ${{ github.run_number }}
+
+jobs:
+  plan:
+    name: Share the seeds
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    - name: Give each job its seeds
+      id: plan
+      run: |
+        matrix=$(node ci/sync-release-run.mjs plan)
+        echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  play:
+    name: ${{ matrix.name }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      # The checks of the pull requests need runners too.
+      max-parallel: 8
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      ON: ${{ matrix.on }}
+      ARGS: ${{ matrix.args }}
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Install dependencies
+      run: >-
+        pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
+        ${{ matrix.on == 'server' && '--filter @timecalendar/timecalendar...' || '' }}
+        --filter @timecalendar/client-core
+
+    - name: Start Postgres
+      if: matrix.on == 'server'
+      run: docker compose -f server/docker-compose.yml up -d --wait postgres
+
+    - name: Prepare the folder of the report
+      id: setup
+      run: mkdir -p "$RUNNER_TEMP/report"
+
+    - name: Look for the planted bugs, and run the scripts written by hand
+      if: matrix.isMust && matrix.on == 'model'
+      run: pnpm --filter @timecalendar/client-core exec vitest run test/sync/simulator
+
+    - name: Run the fixed seeds
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.isMust && matrix.on == 'model' }}
+      shell: bash
+      run: |
+        failed=0
+        for fixed in "--scripts 20000" "--edits --scripts 4000" "--moves --scripts 20000"; do
+          pnpm --filter @timecalendar/client-core run simulate \
+            --from 1 $fixed --failures "$RUNNER_TEMP/report" | tee -a "$RUNNER_TEMP/out.txt" || failed=1
+        done
+        exit "$failed"
+
+    - name: Look for the bugs planted in the server
+      if: matrix.isMust && matrix.on == 'server'
+      run: pnpm --filter @timecalendar/timecalendar run simulate:bugs
+
+    - name: Run the scripts written by hand
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.isMust && matrix.on == 'server' }}
+      shell: bash
+      run: >-
+        SIMULATE="--cases --failures $RUNNER_TEMP/report"
+        pnpm --filter @timecalendar/timecalendar run simulate | tee -a "$RUNNER_TEMP/out.txt"
+
+    - name: Run random scripts
+      if: ${{ !matrix.isMust }}
+      shell: bash
+      run: |
+        args="$ARGS --search --most 1000 --shortened 20 --failures $RUNNER_TEMP/report"
+        if [ "$ON" = server ]; then
+          SIMULATE="$args" pnpm --filter @timecalendar/timecalendar run simulate | tee "$RUNNER_TEMP/out.txt"
+        else
+          pnpm --filter @timecalendar/client-core run simulate $args | tee "$RUNNER_TEMP/out.txt"
+        fi
+
+    - name: Say how it ended
+      if: always() && steps.setup.outcome == 'success'
+      env:
+        STATUS: ${{ job.status }}
+      run: |
+        echo "$STATUS" > "$RUNNER_TEMP/report/status.txt"
+        grep -hE '^[0-9]+ scripts(, seeds| written)' "$RUNNER_TEMP/out.txt" > "$RUNNER_TEMP/report/played.txt" || true
+
+    - name: Keep the reports
+      if: always() && steps.setup.outcome == 'success'
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-run-${{ matrix.id }}
+        path: ${{ runner.temp }}/report
+        # A job that is played again takes the place of its first answer.
+        overwrite: true
+
+  report:
+    name: Open the issue with the reports
+    needs: [plan, play]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    - name: Get the reports of the jobs
+      uses: actions/download-artifact@v8
+      with:
+        pattern: release-run-*
+        path: ${{ runner.temp }}/reports
+
+    - name: Open the issue
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        COMMIT: ${{ github.sha }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        STATUS: ${{ needs.play.result }}
+      run: node ci/sync-release-run.mjs report "$RUNNER_TEMP/reports" | tee -a "$GITHUB_STEP_SUMMARY"

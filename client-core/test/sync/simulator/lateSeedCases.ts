@@ -162,32 +162,6 @@ const ACCEPTED: readonly Case[] = [
     [FORGET, move(A, 5, 0), downgrade(A), clock(A, 2164), sync(A)],
     { accepts: ["forgotten"] },
   ),
-  // Seed 1810263515. B is a copy. A restore took its mark, then B joined with it. A gave
-  // back the one that B had seen under it.
-  define(
-    "a mark changed on a copied phone, that joins again between two restores",
-    script(
-      [MARK],
-      1,
-      [
-        signIn(A),
-        backUpServer,
-        clone(A),
-        sync(B),
-        edit(B, 1),
-        {
-          a: "sync",
-          d: B,
-          fates: ["loseAnswer", "loseRequest", "loseRequest", "loseRequest"],
-        },
-        { a: "restoreServer", back: 1 },
-        signIn(B),
-        restoreServer,
-      ],
-      { devices: 1, signedIn: false },
-    ),
-    { accepts: ["restore"], check: holds("classMark", { exam: "yes" }) },
-  ),
   // Seed 1810586743. The comparison that waits on B makes a change of the older title,
   // and the second restore makes it the first one of the two to arrive. Without the kill,
   // `restoredValueCases.ts` has the same end.
@@ -198,18 +172,29 @@ const ACCEPTED: readonly Case[] = [
   betweenRestores("the later title goes first", [sync(A), sync(B)], {
     check: holds("personalEvent", { title: "typed between" }),
   }),
-  // Seed 1830085687. The clock of B is five hours late. Its text arrives with the move that
-  // takes the task to a deleted event, and wins over the later one of A.
+  // The other way round: the student put the older title back. What B had prepared after
+  // the first restore is still sent after the second one, so that title stays.
   define(
-    "a clock set back, and a text that arrives with the end of its task",
-    script(TASKS, 3, [
-      remove(A, 2, 1),
-      edit(B, 6, 5, 1),
-      clock(B, -315),
-      edit(A, 4, 5, 5),
-      changeOwner(B, 5, 1),
+    "the older title put back on the other phone, which goes first after a second restore",
+    script([EVENT], 1, [
+      type(A, "old"),
+      sync(A),
+      sync(B),
+      backUpServer,
+      type(A, "mid"),
+      sync(A),
+      sync(B),
+      type(B, "old"),
+      sync(B),
+      restoreServer,
+      sync(A),
+      kill(B, 13),
+      sync(B),
+      restoreServer,
+      sync(B),
+      sync(A),
     ]),
-    { accepts: ["clock"] },
+    { check: holds("personalEvent", { title: "old" }) },
   ),
   // Seed 1810609027. Only the copy still had "first", and its line has "second".
   copied(

@@ -299,6 +299,10 @@ pnpm simulate --search             # as at night: a broken rule is printed, and 
   `--series`, `--lines` and `--held`. A broken rule leaves a search green (`--search`). A
   crash, or 100 alarms in one step, does not. Every seed is reported: each broken rule has
   one issue, and the next nights are comments on it while it is open.
+- `sync-release-run.yml` is started by hand, before students get accounts: the counts of
+  "After delivery" in the roadmap of the project, on one commit. `ci/sync-release-run.mjs`
+  gives each job its own seeds, and opens one issue with a comment for each rule that a job
+  met. With `percent` it plays a share, to try the workflow.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
   Run it from `server/`: see "The sync on the real server" in `server/README.md`.

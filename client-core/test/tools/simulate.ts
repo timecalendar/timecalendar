@@ -84,6 +84,8 @@ const { values } = parseArgs({
     search: { type: "boolean", default: false },
     /** Stops after this number of failures. */
     most: { type: "string", default: "3" },
+    /** Making one short takes hundreds of scripts: with many failures, no time is left. */
+    shortened: { type: "string", default: "3" },
     /** The script as it was drawn. */
     whole: { type: "boolean", default: false },
   },
@@ -155,9 +157,6 @@ function keepFailure(rule: string, failure: Failure) {
   const written = existsSync(file) ? readFileSync(file, "utf8") : null
   writeFileSync(file, addFailure(written, failure))
 }
-
-/** Shortening takes hundreds of scripts: with many failures, no time is left to play. */
-const MOST_SHORTENED = 3
 
 async function getShortest(seed: number, rule: string) {
   return shorten(drawSeed(seed), async (candidate) => {
@@ -373,7 +372,7 @@ async function runMany() {
     const before = failed.get(rule) ?? 0
     failed.set(rule, before + 1)
     const { text, message } =
-      before < MOST_SHORTENED
+      before < Number(values.shortened)
         ? await describeShortest(seed, failure)
         : { text: null, message: failure.message }
     const again = replayWith(`--seed ${seed}${DRAWN_WITH}`)

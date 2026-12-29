@@ -569,6 +569,10 @@ jobs:
     - name: Test the script that opens the issues
       run: node --test ci/open-simulation-issues.test.mjs
 
+    # Its counts, its seeds and its issue, before a run of some hours.
+    - name: Test the plan of the release run
+      run: node --test ci/sync-release-run.test.mjs
+
   scan-disclosure:
     name: Scan branch for disclosures
     runs-on: ubuntu-latest
