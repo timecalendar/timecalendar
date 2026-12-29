@@ -283,7 +283,7 @@ export const calendarEvents = sqliteTable(
 //    `{"personalEvent": …}`. Null for a task that an older build wrote: nothing says
 //    which of the two its `eventUid` names. `eventUid` keeps the id in every case.
 //  - `position` is a short text that always leaves room between two others. It is
-//    the order of the account. `order` follows it, for the readers that sort on it.
+//    the order of the account. Nothing reads `order` any more.
 //  - Index `event_uid` serves every per-event read and the window's progress read.
 export const checklistItems = sqliteTable(
   "checklist_items",

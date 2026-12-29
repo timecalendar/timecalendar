@@ -106,12 +106,6 @@ function setState(
 
 // --- The copy set aside -------------------------------------------------------
 
-/**
- * `user_version` says that the tasks of this file have their positions. It is about the
- * rows, so it goes with them: the copy may be older than those positions.
- */
-const TASK_MARK = "user_version"
-
 const columnsOf = (table: RecordTable) =>
   Object.values(getTableColumns(table)).map(({ name }) => name)
 
@@ -134,15 +128,6 @@ function setAside(tx: Transaction, savedAt: string): void {
       select ${getTableName(table)}, cast(rowid as text), json_object(${content})
       from ${table}`)
   }
-  // `all`: with `get` the statement stays open on a phone, and `rebuildDatabaseFile` fails.
-  const [mark] = tx.all<{ user_version: number }>(sql`pragma user_version`)
-  tx.insert(setAsideRows)
-    .values({
-      tableName: TASK_MARK,
-      rowKey: "",
-      content: String(mark!.user_version),
-    })
-    .run()
   setState(tx, { setAsideAt: savedAt })
 }
 
@@ -164,13 +149,6 @@ function putBack(tx: Transaction): void {
       where table_name = ${getTableName(table)}
       order by cast(row_key as integer)`)
   }
-  const mark = tx
-    .select()
-    .from(setAsideRows)
-    .where(eq(setAsideRows.tableName, TASK_MARK))
-    .get()
-  // A copy of an older version has none: its tasks may have no positions.
-  tx.run(sql.raw(`pragma user_version = ${Number(mark?.content ?? 0)}`))
   erase(tx, ["queue", "memory", "download", "offers", "setAside"])
 }
 
@@ -264,8 +242,8 @@ export function createSyncOperationWriter({
   placeLearned: (tx: Transaction, now: Date) => string[]
 } {
   /**
-   * Items that follow each other, in one call: a list of tasks is numbered once,
-   * and thousands of items do not each read what is already here.
+   * Items that follow each other, in one call: thousands of items do not each read what
+   * is already here.
    */
   function putAll(
     tx: Transaction,
@@ -364,7 +342,7 @@ export function createSyncOperationWriter({
   function remove(tx: Transaction, ref: RecordRef, now: Date): void {
     const { kind, record } = ref
     if (kind === "calendar" || kind === "task")
-      // With its classes, and the order of the tasks that stay.
+      // A calendar goes with its classes.
       writeDeviceData([{ do: "delete", kind, record }], { tx, now })
     else if (isKnown(kind)) {
       // The event alone. The engine names each task that goes with it: the others

@@ -2,10 +2,7 @@ import { legacyMigrationRepository } from "@/db"
 import { runMigrations } from "@/db/migrate"
 import { saveSubscriptionsAtStart } from "@/features/calendar-sources/data"
 import { startClassMarks } from "@/features/class-marks/data"
-import {
-  saveTaskOwnersAtStart,
-  saveTaskPositionsAtStart,
-} from "@/features/event-checklists/data"
+import { saveTaskOwnersAtStart } from "@/features/event-checklists/data"
 import { createBootstrapStage } from "@/features/legacy-migration/data/bootstrap"
 import { runLegacyMigration } from "@/features/legacy-migration/data/runtime"
 import {
@@ -21,8 +18,6 @@ export const initializeSchema = createBootstrapStage(async () => {
   // Before anything can replace the timetable: a task of an older version takes a
   // copy of its class while that class is still there.
   saveTaskOwnersAtStart()
-  // Before a screen shows them: the order is the one of the version before.
-  saveTaskPositionsAtStart()
   saveSubscriptionsAtStart()
 })
 

@@ -9,10 +9,7 @@ import { db, legacyMigrationRepository, newId, syncStorage } from "@/db"
 import migrations from "@/db/migrations/migrations"
 import { saveSubscriptionsAtStart } from "@/features/calendar-sources/data/user-calendars/repository"
 import { startClassMarks } from "@/features/class-marks/data"
-import {
-  saveTaskOwnersAtStart,
-  saveTaskPositionsAtStart,
-} from "@/features/event-checklists/data"
+import { saveTaskOwnersAtStart } from "@/features/event-checklists/data"
 import { createLegacyImporter } from "@/features/legacy-migration/data/engine"
 import { withRecordImport } from "@/features/legacy-migration/data/record-import"
 import { isLegacyMigrationPending } from "@/features/legacy-migration/data/runtime"
@@ -219,7 +216,6 @@ const importOldApp = createImport(readOldFile)
 async function startUpdatedApp(isFromOldApp: boolean): Promise<AppUnderTest> {
   await migrateAppDatabase()
   saveTaskOwnersAtStart()
-  saveTaskPositionsAtStart()
   saveSubscriptionsAtStart()
   if (isFromOldApp) await importOldApp()
   startClassMarks()
@@ -339,7 +335,6 @@ it.each([
 it("waits for the import of the old app, with a sentence", async () => {
   clearAppDatabase(database)
   saveTaskOwnersAtStart()
-  saveTaskPositionsAtStart()
   saveSubscriptionsAtStart()
   let goOn = () => {}
   const isReadable = new Promise<void>((resolve) => (goOn = resolve))

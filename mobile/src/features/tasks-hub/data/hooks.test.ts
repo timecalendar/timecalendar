@@ -423,7 +423,7 @@ describe("useTaskActions", () => {
     const added = [...readTaskRows().values()].find(
       ({ content }) => content === "Réviser le chapitre 3",
     )
-    expect(added).toMatchObject({ eventUid: "ev-1", order: 2 })
+    expect(added?.eventUid).toBe("ev-1")
   })
 
   it("deletes a task, then puts it back as it was", async () => {

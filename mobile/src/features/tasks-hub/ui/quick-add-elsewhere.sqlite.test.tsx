@@ -11,7 +11,6 @@ import { router, useFocusEffect } from "expo-router"
 import { AppState } from "react-native"
 
 import { calendarEvents, db, personalEvents } from "@/db"
-import { saveTaskPositionsAtStart } from "@/features/event-checklists"
 import { addTask, removeTask } from "@/features/event-checklists/data"
 import type { PersonalEventRow } from "@/features/personal-events"
 import { GONE_AFTER_MS, ofSeenDate } from "@/features/personal-events/data"
@@ -91,7 +90,6 @@ beforeEach(() => {
   insertCalendars("cal-1")
   saveEvents({ rows: [BASKET], marks: [] })
   insertOldTask("lost-1", "gone", 1, "Shoes")
-  saveTaskPositionsAtStart()
   mockParams.mockReturnValue({ task: "lost-1" })
 })
 afterEach(() => jest.useRealTimers())

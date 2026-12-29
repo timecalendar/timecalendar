@@ -1,5 +1,6 @@
 import {
   compareTasks,
+  placeAfter,
   type PlacedTask,
   placeTask,
 } from "@timecalendar/client-core/tasks"
@@ -8,11 +9,9 @@ import {
   checklistItems,
   db,
   eq,
-  getTaskOrder,
   newId,
   personalEvents,
   placeLearned,
-  type EditOptions,
   type RecordFields,
   type StudentEdit,
   type Transaction,
@@ -32,11 +31,6 @@ import {
   tellAfter,
 } from "@/features/personal-events/data"
 
-import {
-  placeOlderLists,
-  saveTaskPositions,
-  saveTaskPositionsAtStart,
-} from "./first-positions"
 import { isAsShown, type PickedClass } from "./picked-class"
 import { loadTasks } from "./tasks"
 import { copyPresentClass, loadTimetable } from "./timetable"
@@ -60,38 +54,12 @@ export type TaskTarget = string | PickedClass | DateToHold
  * The open screens hear of the event that a date gets for its first task.
  */
 function editLists<T>(edit: (tx: Transaction, say: SayMoved) => T): T {
-  // The start of the app could not give them, for example without room to write.
-  if (getTaskOrder() !== "position") saveTaskPositions()
   return tellAfter((say) =>
     db.transaction((tx) => {
       placeLearned(tx)
       return edit(tx, say)
     }),
   )
-}
-
-/** The tasks of a class or an event, in the order the student sees. */
-function readList(tx: Transaction, eventUid: string): PlacedTask[] {
-  const read = () => loadTasks(tx).byEvent.get(eventUid) ?? []
-  let tasks = read()
-  if (tasks.some(({ position }) => position === null)) {
-    placeOlderLists(tx)
-    tasks = read()
-  }
-  return tasks.map(({ item, position }) => ({
-    id: item.uuid,
-    position: position!,
-  }))
-}
-
-/** An edit that numbers a list again: not over an order that is not saved yet. */
-function writeOrdered(
-  edits: readonly StudentEdit[],
-  options?: Pick<EditOptions, "check">,
-): TaskUndo {
-  // When it fails again the edit still goes: the tasks that stay keep their order.
-  if (getTaskOrder() !== "position") saveTaskPositionsAtStart()
-  return writeStudentEdits(edits, options).undo
 }
 
 const place = ({ id, position }: PlacedTask) =>
@@ -107,6 +75,22 @@ const makeRoom = (task: PlacedTask): StudentEdit => ({
   ...place(task),
   isRepair: true,
 })
+
+/**
+ * The tasks of a class or an event, in the order the student sees. When an account sent
+ * one without a position, the list takes new ones in that same order.
+ */
+function readList(tx: Transaction, eventUid: string): PlacedTask[] {
+  const tasks = loadTasks(tx).byEvent.get(eventUid) ?? []
+  const isPlaced = tasks.every(({ position }) => position !== null)
+  const positions = isPlaced ? [] : placeAfter("", tasks.length)!
+  const list = tasks.map(({ item, position }, index) => ({
+    id: item.uuid,
+    position: positions[index] ?? position!,
+  }))
+  if (!isPlaced) writeStudentEdits(list.map(makeRoom), { tx })
+  return list
+}
 
 /**
  * The position of a task at this place of `list`, and the edits of its neighbours when
@@ -393,12 +377,15 @@ export function reorderTasks(event: string, order: readonly string[]): void {
 export function removeTask(shown: string): TaskUndo {
   const uuid = idNow(shown)
   let before: DateOfTasks | null = null
-  const undo = writeOrdered([{ do: "delete", kind: "task", record: uuid }], {
-    check: (tx) => {
-      placeLearned(tx)
-      before = readDateOfTask(tx, uuid)
+  const { undo } = writeStudentEdits(
+    [{ do: "delete", kind: "task", record: uuid }],
+    {
+      check: (tx) => {
+        placeLearned(tx)
+        before = readDateOfTask(tx, uuid)
+      },
     },
-  })
+  )
   return keepDateBefore(undo, before)
 }
 
@@ -408,7 +395,7 @@ export function removeTask(shown: string): TaskUndo {
  * `zone` is the one of the student.
  */
 export function undoTaskEdit(undo: TaskUndo, zone: string): void {
-  writeOrdered(undo, {
+  writeStudentEdits(undo, {
     check: (tx) => {
       placeLearned(tx)
       const before = dateBefore.get(undo)

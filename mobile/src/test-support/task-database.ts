@@ -142,24 +142,29 @@ export function saveEvents({ rows, marks }: StoredEvents): void {
       .run()
 }
 
-/** A task as the version before the copies writes it. */
+/**
+ * A task without a class or event of its own yet, as one of the old app before the first
+ * refresh. `order` is its place among those with the same id.
+ */
 export const insertOldTask = (
   uuid: string,
   eventUid: string,
   order = 1,
   content = `Task ${uuid}`,
 ): void =>
-  void clientOf(db).runSync(
-    `INSERT INTO checklist_items
-     (uuid, event_uid, content, is_checked, "order", created_at, updated_at, deleted_at)
-     VALUES (?, ?, ?, 0, ?, ?, ?, NULL)`,
-    uuid,
-    eventUid,
-    content,
-    order,
-    SAVED_AT,
-    SAVED_AT,
-  )
+  void db
+    .insert(checklistItems)
+    .values({
+      uuid,
+      eventUid,
+      content,
+      isChecked: false,
+      order: 0,
+      position: `V${String(order).padStart(3, "0")}V`,
+      createdAt: SAVED_AT,
+      updatedAt: SAVED_AT,
+    })
+    .run()
 
 export const readTaskRows = (): Map<string, Required<TaskRow>> =>
   new Map(

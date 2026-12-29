@@ -599,7 +599,7 @@ describe("a kind that this version learned", () => {
     )
     await start()
     expect(tables().checklist_items).toMatchObject([
-      { uuid: "task-1", event_uid: "event-1", is_checked: 1, order: 1 },
+      { uuid: "task-1", event_uid: "event-1", is_checked: 1 },
     ])
     await applyToPhone(event())
     expect(await fieldsOf("task", "task-1")).toMatchObject({
@@ -635,16 +635,16 @@ describe("a kind that this version learned", () => {
     await withoutKnowing("task", null, () => applyToPhone(task()))
     const before = tables()
     const statements: string[] = []
-    // The task is inserted, and its place in the list then fails.
+    // What waits is taken away, and the task that it becomes then fails.
     database.onExecute = (source) => {
       statements.push(source)
-      if (source.startsWith('update "checklist_items"'))
+      if (source.startsWith('insert into "checklist_items"'))
         throw new Error("no place")
     }
     await start()
     database.onExecute = undefined
     expect(statements).toContainEqual(
-      expect.stringMatching(/^insert into "checklist_items"/u),
+      expect.stringMatching(/^delete from "sync_unknown"/u),
     )
     expect(tables()).toEqual(before)
   })

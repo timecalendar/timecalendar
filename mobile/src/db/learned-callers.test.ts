@@ -25,7 +25,6 @@ import {
   importTasks,
   readTasks,
   saveTaskOwnersAtStart,
-  saveTaskPositionsAtStart,
 } from "@/features/event-checklists/data"
 import { getById, toSeenDate } from "@/features/personal-events/data"
 import {
@@ -56,7 +55,7 @@ import {
 } from "@/test-support/task-database"
 import { BASKET_RULE } from "@/test-support/weekly-series"
 
-import { db, setTaskOrder, syncStorage, writeStudentEdits } from "./index"
+import { db, syncStorage, writeStudentEdits } from "./index"
 import { runMigrations } from "./migrate"
 
 // Code that reads a column to decide what to write, on a phone where the start could not
@@ -76,8 +75,6 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   clearAppDatabase(database)
-  database.runSync("PRAGMA user_version = 0")
-  setTaskOrder("position")
   jest.mocked(recordUnknownError).mockClear()
 })
 
@@ -89,7 +86,6 @@ const fieldsOf = async (kind: string, record: string) =>
 async function start(): Promise<void> {
   await runMigrations()
   saveTaskOwnersAtStart()
-  saveTaskPositionsAtStart()
   saveSubscriptionsAtStart()
   startClassMarks()
 }
@@ -301,8 +297,7 @@ describe("the start of the app, after a placement that failed", () => {
     expect(await fieldsOf("task", "task-1")).toMatchObject({
       owner: { personalEvent: "event-1" },
     })
-    // It had none.
-    expect(await readQueue()).toEqual(["set task task-1 position"])
+    expect(await readQueue()).toEqual([])
   })
 
   it("leaves the tasks in the order of the account", async () => {
@@ -317,10 +312,10 @@ describe("the start of the app, after a placement that failed", () => {
     await receiveOwner()
     const read = () => [tables().checklist_items, tables().sync_unknown]
     const before = read()
-    // The migrations, the owners, the positions and the marks.
-    await withFullDisk(4, start)
+    // The migrations, the owners and the marks.
+    await withFullDisk(3, start)
     expect(read()).toEqual(before)
-    expect(recordUnknownError).toHaveBeenCalledTimes(4)
+    expect(recordUnknownError).toHaveBeenCalledTimes(3)
     await withFullDisk(ONCE, () =>
       expect(commitSync([classRow({ uid: "C-1" })])).rejects.toThrow(),
     )
@@ -331,7 +326,7 @@ describe("the start of the app, after a placement that failed", () => {
 
   it("gives the order of the account with the first edit of a list", async () => {
     await receivePositions()
-    await withFullDisk(4, start)
+    await withFullDisk(3, start)
     expect(shown()).toEqual(["task-a", "task-b"])
     const last = addTask("event-1", "Last")
     expect(shown()).toEqual(["task-b", "task-a", last])
@@ -444,7 +439,7 @@ describe.each([
 
   it("stays when no start could place it", async () => {
     await receive(true)
-    await withFullDisk(4, start)
+    await withFullDisk(3, start)
     deleteFormerEvent()
     await expectKept()
   })
@@ -605,7 +600,7 @@ describe("an event whose rule waits, after a start that never found room", () =>
     await withoutKnowing("personalEvent", "repeat", () =>
       applyToPhone({ ...event("event-1"), fields: { repeat: BASKET_RULE } }),
     )
-    await withFullDisk(4, start)
+    await withFullDisk(3, start)
   })
 
   const WRITES: [string, () => unknown][] = [
@@ -671,7 +666,6 @@ it("knows every file that writes an edit of the student", () => {
     "src/features/class-marks/data/import.ts",
     "src/features/class-marks/data/store.ts",
     "src/features/event-checklists/data/class-copies.ts",
-    "src/features/event-checklists/data/first-positions.ts",
     "src/features/event-checklists/data/repository.ts",
     "src/features/personal-events/data/repository.ts",
     "src/features/personal-events/data/series-edits.ts",

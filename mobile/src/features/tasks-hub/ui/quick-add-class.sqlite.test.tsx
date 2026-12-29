@@ -6,7 +6,6 @@ import { router } from "expo-router"
 import { db, eq, userCalendars } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { hideClass } from "@/features/class-marks/data"
-import { saveTaskPositionsAtStart } from "@/features/event-checklists"
 import { readTasks } from "@/features/event-checklists/data"
 import * as replacedCalendars from "@/features/event-checklists/data/replaced-calendars"
 import { GONE_AFTER_MS } from "@/features/personal-events/data"
@@ -96,7 +95,6 @@ beforeEach(async () => {
   insertCalendars("cal-1", "cal-2")
   await commitSync([ALGEBRA, HISTORY])
   insertOldTask("lost-1", "gone", 1, "Shoes")
-  saveTaskPositionsAtStart()
 })
 afterEach(() => jest.useRealTimers())
 

@@ -8,7 +8,6 @@ export {
   loadChecklistProgress,
   readChecklistProgress,
   saveTaskOwnersAtStart,
-  saveTaskPositionsAtStart,
   useChecklistProgress,
 } from "./data"
 export {

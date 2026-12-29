@@ -50,10 +50,11 @@ function snapshot(pack = "SEED-A", phase = "baseline") {
     new Date(
       date.getTime() + days * 86400000 + hours * 3600000 + minutes * 60000,
     ).toISOString()
+  const indexOf = (id) => Number(id.split("-").at(-1))
   const checks = {
     calendarCount: calendars.length === expected.calendars,
     calendarSourceFields: calendars.every((row) => {
-      const index = Number(row.id.split("-").at(-1))
+      const index = indexOf(row.id)
       return (
         row.school_name === (index === 0 ? null : "Synthetic school") &&
         row.school_id === (index === 0 ? null : "synthetic-school") &&
@@ -67,7 +68,7 @@ function snapshot(pack = "SEED-A", phase = "baseline") {
     personalEventCount: events.length === expected.personalEvents,
     checklistCount: checklist.length === expected.checklistItems,
     calendarIdentityAndTokens: calendars.every((row) => {
-      const index = Number(row.id.split("-").at(-1))
+      const index = indexOf(row.id)
       return (
         row.id === calendarIdFor(index) &&
         row.token === tokenFor(index) &&
@@ -76,7 +77,7 @@ function snapshot(pack = "SEED-A", phase = "baseline") {
       )
     }),
     personalFields: events.every((row) => {
-      const index = Number(row.uid.split("-").at(-1))
+      const index = indexOf(row.uid)
       return (
         row.title === `Synthetic event ${index} é 🌍` &&
         row.color === "#ab23cd" &&
@@ -89,7 +90,7 @@ function snapshot(pack = "SEED-A", phase = "baseline") {
       )
     }),
     checklistFields: checklist.every((row) => {
-      const index = Number(row.uuid.split("-").at(-1))
+      const index = indexOf(row.uuid)
       return (
         row.event_uid ===
           (index % 2
@@ -97,12 +98,21 @@ function snapshot(pack = "SEED-A", phase = "baseline") {
             : `migration-fixture-event-${index % expected.personalEvents}`) &&
         row.content === `Synthetic checklist ${index}` &&
         row.is_checked === (index % 2 ? 0 : 1) &&
-        row.order === index &&
         row.created_at === (index % 2 ? stamp() : null) &&
         row.updated_at === (index % 2 ? stamp(0, 0, 1) : null) &&
         row.deleted_at === (index === 4 ? stamp(0, 0, 2) : null)
       )
     }),
+    // As the student left them: the positions of a class or event follow the old order.
+    checklistOrder: checklist.every((row) =>
+      checklist.every(
+        (other) =>
+          row.position !== null &&
+          (other.event_uid !== row.event_uid ||
+            other.position < row.position ===
+              indexOf(other.uuid) < indexOf(row.uuid)),
+      ),
+    ),
     hiddenUids:
       JSON.stringify(hidden.uidHiddenEvents) ===
       JSON.stringify(
