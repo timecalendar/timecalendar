@@ -59,7 +59,7 @@ design. Tickets refer to these numbers.
 | 31 | Different fields of one item | Impossible | Both changes stay | D02 |
 | 32 | The same field | Accepted | The change made last stays, on every device, without a message | D02 |
 | 33 | Start time on one, end time on the other | Impossible | They are one field, so an event never ends before it starts | D02 |
-| 34 | A deletion here, an edit there | Covered | The deletion wins. The text is offered back, once, on each device that held the item. When the deletion comes between two pages of an answer, a text that its student had seen or replaced may be offered too | D02 |
+| 34 | A deletion here, an edit there | Covered | The deletion wins. The text is offered back, once: on the device where it was typed when that device sends its change after the deletion, and on each device that held the item when the deletion comes after the change. When the deletion comes between two pages of an answer, a text that its student had seen or replaced may be offered too | D02 |
 | 35 | A task added to an event deleted elsewhere | Covered | The same offer. Deleting an event deletes its tasks | D02 |
 | 36 | A task ticked while another device reorders the list | Impossible | Different fields | D02 |
 | 37 | Two tasks placed at the same spot, then a third between them | Covered | Same order everywhere. The run of equal positions is spread when needed | D02 |
@@ -131,7 +131,7 @@ design. Tickets refer to these numbers.
 | 83 | Two tabs | Covered | One sends at a time. Neither erases the other | D08 |
 | 84 | An old tab is still open after an update | Covered | It cannot damage the new data. It asks to reload | D08 |
 | 85 | A library computer | Covered | Nothing is stored unless the box is ticked. 12 hours at most | D08 |
-| 86 | The student forgets to sign out of Google there | Accepted | The sign-out page says that Google may still be open | D08 |
+| 86 | The student forgets to sign out of Google there | Accepted | The sign-out page reminds the student to sign out of Google or Apple too | D08 |
 | 87 | Safari erases the site's data | Accepted | Signed in: it comes back. Edits never sent are lost, and the page says when some are waiting | D08 |
 | 88 | Private window or blocked storage | Accepted | The page works and says that nothing will be kept | D08 |
 | 89 | Several time zones | Accepted | An event is a moment. Each device shows it in its own zone | D06 |
