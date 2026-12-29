@@ -54,6 +54,11 @@ describe("the smallest story of an alarm", () => {
     expect((await findIn("514581271")).rare).toEqual([clock, restore, copy])
   })
 
+  it("counts a wait of exactly 30 days as a rare thing", async () => {
+    const { rare } = await findIn("1008887334 --lines")
+    expect(rare).toEqual(["more than 30 days"])
+  })
+
   it("looks for the same alarm when no value is named", async () => {
     const story = await findIn("515528494")
     expect(story.loss).toBeNull()

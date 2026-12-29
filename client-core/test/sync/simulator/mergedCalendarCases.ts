@@ -49,6 +49,8 @@ const isOneCalled =
       names,
     )
   }
+const isOneCalendar = ({ accounts: [account = []] }: End) =>
+  demand(account.length === 1, "one calendar", account)
 /** Nothing waits, and nothing is said to be refused. */
 const isSettled = ({ devices }: End) => {
   for (const [d, { queue }] of devices.entries())
@@ -281,5 +283,17 @@ export const MERGED_CALENDARS: readonly Case[] = [
       accepts: ["restore"],
       check: all(isOneCalled("Later on C0", "Last on C0"), isDownloaded),
     },
+  ),
+  // It adds nothing to the account, so a full one takes it too.
+  define(
+    "merged calendar: two devices add the same timetable, and the account is full before the second one is sent",
+    script([CALENDAR], 0, [
+      add(0),
+      add(1),
+      sync(0),
+      { a: "fillAccounts", isFull: true },
+      sync(1),
+    ]),
+    { check: all(isOneCalendar, isSettled) },
   ),
 ]

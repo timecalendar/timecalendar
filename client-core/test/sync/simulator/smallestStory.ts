@@ -24,7 +24,8 @@ function getRareName(action: Action): string | null {
     case "forget":
       return "180 days without an answer"
     case "wait":
-      return action.hours > 30 * 24 ? "more than 30 days" : null
+      // The actions around a wait of exactly 30 days bring it past them.
+      return action.hours >= 30 * 24 ? "more than 30 days" : null
     default:
       return null
   }
