@@ -2,7 +2,11 @@ const fs = require("node:fs/promises")
 const path = require("node:path")
 
 const plist = require("@expo/plist").default
-const { withDangerousMod, withXcodeProject } = require("expo/config-plugins")
+const {
+  withDangerousMod,
+  withInfoPlist,
+  withXcodeProject,
+} = require("expo/config-plugins")
 
 const {
   addAppGroup,
@@ -446,6 +450,12 @@ module.exports = function withWatchApp(config) {
       return mod
     },
   ])
+  // Without this, the iPhone app never opens a session with the watch
+  // (modules/watch-link/ios/WatchBuild.swift).
+  config = withInfoPlist(config, (mod) => {
+    mod.modResults.HasWatchApp = true
+    return mod
+  })
   return withXcodeProject(config, async (mod) => {
     addWatchTargets(mod.modResults, {
       bundleIdentifier,

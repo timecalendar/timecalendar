@@ -321,6 +321,11 @@ function checkApp(folder, { watch = false, signed = false, build } = {}) {
   for (const key of VERSIONS)
     if (typeof app[key] !== "string" || app[key].trim() === "")
       problems.push(`The iPhone app: it has no ${key}`)
+  const hasWatchApp = found.includes(WATCH[0].path)
+  if ((app.HasWatchApp === true) !== hasWatchApp)
+    problems.push(
+      `The iPhone app: it ${hasWatchApp ? "has a watch app" : "has no watch app"}, and HasWatchApp is ${app.HasWatchApp}`,
+    )
   for (const part of expected) {
     const name = part.path || "The iPhone app"
     if (!found.includes(part.path)) {

@@ -147,6 +147,7 @@ function writeApp(
         CFBundleIdentifier: id,
         CFBundleShortVersionString: "4.0.0",
         CFBundleVersion: "42",
+        ...(name === "" && parts.includes(WATCH) && { HasWatchApp: true }),
         ...PARTS[name]!.info,
         ...info,
       }),
@@ -204,6 +205,21 @@ it("reads an archive and a signed file", () => {
   expect(checkPackage(file, { watch: true })).toEqual([
     `${WATCH} is missing`,
     `${WATCH_WIDGET} is missing`,
+  ])
+})
+
+it("refuses an iPhone app that does not know if it has a watch app", () => {
+  const both = writeApp(ALL, { "": { info: { HasWatchApp: undefined } } })
+  expect(checkPackage(both, { watch: true })).toEqual([
+    "The iPhone app: it has a watch app, and HasWatchApp is undefined",
+  ])
+  const alone = writeApp(
+    PHONE_ONLY,
+    { "": { info: { HasWatchApp: true } } },
+    path.join(folder, "Alone.app"),
+  )
+  expect(checkPackage(alone)).toEqual([
+    "The iPhone app: it has no watch app, and HasWatchApp is true",
   ])
 })
 

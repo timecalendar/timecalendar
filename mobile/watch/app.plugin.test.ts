@@ -302,6 +302,16 @@ describe("a second prebuild of the same project", () => {
           expect(settings.TARGETED_DEVICE_FAMILY).toBe(4)
     }))
 
+  it("tells the iPhone app that it has a watch app", () =>
+    withProject(async (root) => {
+      await prebuild(root)
+      const file = join(root, "ios/HelloWorld/Info.plist")
+      expect(plist.parse(fs.readFileSync(file, "utf8"))).toHaveProperty(
+        "HasWatchApp",
+        true,
+      )
+    }))
+
   it("follows another identifier", () =>
     withProject(async (root) => {
       await prebuild(root)
