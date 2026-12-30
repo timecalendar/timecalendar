@@ -156,7 +156,7 @@ export function HomeScreen() {
   const topInset = isPane
     ? Spacing.two
     : getTopInset(safeInsets.top, compactHeight)
-  const scrollsUnderHeader = !isPane && ios
+  const scrollsUnderHeader = !isPane && ios && !fillsPage
   const [scrollY] = useState(() => new Animated.Value(0))
   const stickyOpacity = scrollY.interpolate({
     inputRange: [STICKY_FADE_START_Y, STICKY_FADE_END_Y],
