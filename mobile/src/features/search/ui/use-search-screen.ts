@@ -89,28 +89,20 @@ export function useSearchScreen() {
   const initialQuery = useRef(workspaceState.searchQuery)
   const [filters, setFilters] = useState<SearchFilters>(DEFAULT_SEARCH_FILTERS)
   const [now, setNow] = useState(() => new Date())
-  const [indexNow, setIndexNow] = useState(() => new Date())
-  const index = useSearchIndex(indexNow)
+  const index = useSearchIndex(now)
 
   // "Upcoming" is measured against the clock when the page is shown, the app
-  // returns, or the query changes — not frozen at mount. Only screen focus and
-  // foreground return refresh the index clock so typing never rebuilds it.
+  // returns, or the query changes — not frozen at mount. `useSearchIndex`
+  // quantizes `now` to 1-minute buckets so typing within a minute does not
+  // rebuild the index while recurring events still advance once an occurrence
+  // ends.
   useEffect(
-    () =>
-      navigation.addListener("focus", () => {
-        const current = new Date()
-        setNow(current)
-        setIndexNow(current)
-      }),
+    () => navigation.addListener("focus", () => setNow(new Date())),
     [navigation],
   )
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        const current = new Date()
-        setNow(current)
-        setIndexNow(current)
-      }
+      if (state === "active") setNow(new Date())
     })
     return () => subscription.remove()
   }, [])

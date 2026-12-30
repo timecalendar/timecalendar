@@ -1,6 +1,16 @@
 import type { ExamOverridesInput } from "@timecalendar/client-core/exams"
 
 import {
+  calendarEvents,
+  checklistItems,
+  classMarks,
+  dateMarks,
+  personalEvents,
+  subjectOverrides,
+  trackTableChanges,
+  userCalendars,
+} from "@/db"
+import {
   type CalendarEvent,
   type DateRange,
   type DecodeOptions,
@@ -24,26 +34,71 @@ import { readExamEventUids } from "./exam-uids"
 // What the student sees outside of the app: the widgets of the phone, and the watch. They
 // share this reading, so a class has the same name, color and marks on both.
 
+const SNAPSHOT_TABLES = [
+  calendarEvents,
+  userCalendars,
+  personalEvents,
+  dateMarks,
+  checklistItems,
+  classMarks,
+  subjectOverrides,
+]
+
+let snapshotRevision: (() => number) | undefined
+
+function currentSnapshotRevision(): number | undefined {
+  if (snapshotRevision === undefined) {
+    try {
+      snapshotRevision = trackTableChanges(SNAPSHOT_TABLES)
+    } catch {
+      return undefined
+    }
+  }
+  return snapshotRevision()
+}
+
 /**
  * Lazily-populated snapshot shared across `readShownEvents` / widget / watch
  * reads in a single background refresh, so the whole-table `loadTimetable()`,
  * mark book and task book are loaded at most once instead of up to 4 times.
+ * Automatically invalidates if any underlying timetable table changes.
  */
 export interface SharedTimetableSnapshot {
   getTimetable: () => StudentTimetable
   getMarkBook: () => MarkBook
   getTasks: () => TaskBook
+  isFresh: () => boolean
 }
 
 export function createSharedTimetableSnapshot(): SharedTimetableSnapshot {
+  const capturedRevision = currentSnapshotRevision()
   let timetable: StudentTimetable | undefined
   let markBook: MarkBook | undefined
   let tasks: TaskBook | undefined
-  const getTimetable = () => (timetable ??= loadTimetable())
+  const isFresh = () =>
+    capturedRevision === undefined ||
+    currentSnapshotRevision() === capturedRevision
+  const getTimetable = () => {
+    if (timetable !== undefined && isFresh()) return timetable
+    const fresh = loadTimetable()
+    if (isFresh()) timetable = fresh
+    return fresh
+  }
   return {
+    isFresh,
     getTimetable,
-    getMarkBook: () => (markBook ??= readMarkBook(getTimetable)),
-    getTasks: () => (tasks ??= loadTasksOfNow(getTimetable)),
+    getMarkBook: () => {
+      if (markBook !== undefined && isFresh()) return markBook
+      const fresh = readMarkBook(getTimetable)
+      if (isFresh()) markBook = fresh
+      return fresh
+    },
+    getTasks: () => {
+      if (tasks !== undefined && isFresh()) return tasks
+      const fresh = loadTasksOfNow(getTimetable)
+      if (isFresh()) tasks = fresh
+      return fresh
+    },
   }
 }
 
@@ -102,7 +157,9 @@ export function readShownEvents(
     snapshot?: SharedTimetableSnapshot | undefined
   } = {},
 ): EventMarks & { events: readonly CalendarEvent[] } {
-  const shared = snapshot ?? createSharedTimetableSnapshot()
+  const shared = snapshot?.isFresh()
+    ? snapshot
+    : createSharedTimetableSnapshot()
   const { hidden, exams } = shared.getMarkBook()
   const events = select(readCalendarEvents(range, hidden, options))
   return {

@@ -2,6 +2,16 @@ import { Platform } from "react-native"
 
 import { isBackendRuntimeReady } from "@/config/backend-runtime"
 import { isRemovingData } from "@/config/data-removal"
+import {
+  calendarEvents,
+  checklistItems,
+  classMarks,
+  dateMarks,
+  personalEvents,
+  subjectOverrides,
+  trackTableChanges,
+  userCalendars,
+} from "@/db"
 import { recordBackgroundStep } from "@/features/background-refresh/data/native-bridge"
 import type { SharedTimetableSnapshot } from "@/features/widgets/data"
 
@@ -40,6 +50,44 @@ const MAX_BYTES = 60 * 1024
 const ANSWER_MS = 60 * 1000
 /** How long a message waits for iOS to know the watch. */
 const SETTLE_MS = 3000
+
+const WATCH_TABLES = [
+  calendarEvents,
+  userCalendars,
+  personalEvents,
+  dateMarks,
+  checklistItems,
+  classMarks,
+  subjectOverrides,
+]
+
+let watchTablesRevision: (() => number) | undefined
+
+function currentWatchTablesRevision(): number | undefined {
+  if (watchTablesRevision === undefined) {
+    try {
+      watchTablesRevision = trackTableChanges(WATCH_TABLES)
+    } catch {
+      return undefined
+    }
+  }
+  return watchTablesRevision()
+}
+
+function freshSnapshotOf(
+  snapshot: SharedTimetableSnapshot | undefined,
+  revisionBeforeWait: number | undefined,
+): SharedTimetableSnapshot | undefined {
+  if (snapshot === undefined) return undefined
+  if (!snapshot.isFresh()) return undefined
+  if (
+    revisionBeforeWait !== undefined &&
+    currentWatchTablesRevision() !== revisionBeforeWait
+  ) {
+    return undefined
+  }
+  return snapshot
+}
 
 /** What iOS last said of the watch, once it knew. */
 let known: WatchState | undefined
@@ -114,6 +162,8 @@ async function sendNew(
 
 async function updateOnce(snapshot?: SharedTimetableSnapshot): Promise<void> {
   if (!maySend()) return
+  const revisionBeforeState =
+    snapshot !== undefined ? currentWatchTablesRevision() : undefined
   const state = await getWatchState()
   learn(state)
   // Read and given in one go: nothing can change in between.
@@ -124,7 +174,10 @@ async function updateOnce(snapshot?: SharedTimetableSnapshot): Promise<void> {
   if (!state.isSettled && !last) return
 
   const now = new Date()
-  const timetable = readWatchTimetable(now, snapshot)
+  const timetable = readWatchTimetable(
+    now,
+    freshSnapshotOf(snapshot, revisionBeforeState),
+  )
   const isNew = isNewWatch
   isNewWatch = false
   const lastRevision = readLastRevision()
@@ -167,6 +220,7 @@ async function updateOnce(snapshot?: SharedTimetableSnapshot): Promise<void> {
 
 let running: Promise<void> | undefined
 let isAskedAgain = false
+let updateGeneration = 0
 
 async function updateUntilDone(
   initialSnapshot?: SharedTimetableSnapshot,
@@ -188,6 +242,7 @@ async function updateUntilDone(
 
 /** One at a time. Whoever asks during one gets another one after it. */
 function update(snapshot?: SharedTimetableSnapshot): Promise<void> {
+  updateGeneration += 1
   if (running) isAskedAgain = true
   else running = updateUntilDone(snapshot)
   return running
@@ -264,8 +319,16 @@ export async function updateWatchForMessage(
 ): Promise<void> {
   if (Platform.OS !== "ios") return
   followWatch()
+  const revisionBeforeWait =
+    snapshot !== undefined ? currentWatchTablesRevision() : undefined
+  const generationBeforeWait = updateGeneration
   await waitUntilSettled(Math.min(end, Date.now() + SETTLE_MS))
-  if (Date.now() < end) await updateWatch(snapshot)
+  if (Date.now() >= end) return
+  const freshSnapshot =
+    generationBeforeWait === updateGeneration
+      ? freshSnapshotOf(snapshot, revisionBeforeWait)
+      : undefined
+  await updateWatch(freshSnapshot)
 }
 
 /**
@@ -301,5 +364,6 @@ export function resetWatchForTests(): void {
   givenAt = 0
   running = undefined
   isAskedAgain = false
+  updateGeneration = 0
   hasAnswered = false
 }

@@ -537,3 +537,25 @@ it("shares one timetable load across widget and watch reads when given a shared 
   })
   expect(actualWatch).toEqual(expectedWatch)
 })
+
+it("invalidates a shared snapshot when a timetable table changes before the watch reads", () => {
+  saveTwoClasses()
+
+  const shared = createSharedTimetableSnapshot()
+  const before = readWidgetSnapshot(NOW, shared)
+  expect(before.events.map(({ uid }) => uid)).toEqual(["algebra", "physics"])
+  expect(shared.isFresh()).toBe(true)
+
+  // A newer change lands after the widget snapshot was taken.
+  hideClass("algebra")
+  addTask("physics", "Read")
+  expect(shared.isFresh()).toBe(false)
+
+  const watchTimetable = readWatchTimetable(NOW, shared)
+  expect(watchTimetable.events.map(({ id }) => id)).toEqual(["physics"])
+  expect(watchTimetable.checklistProgress.get("physics")).toEqual({
+    completed: 0,
+    total: 1,
+    isComplete: false,
+  })
+})

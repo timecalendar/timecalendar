@@ -70,6 +70,7 @@ function signatureOf(plan: readonly PlannedClassReminder[]): string {
 function apply(
   build: PlanBuilder,
   channelCopy: { name: string; description: string },
+  onFailure?: () => void,
 ): void {
   running = running.then(async () => {
     if (isRemovingData()) return
@@ -84,6 +85,7 @@ function apply(
       lastAppliedSignature = signature
     } catch (error) {
       recordUnknownError(error, "class-reminders/reconcile")
+      onFailure?.()
     }
   })
 }
@@ -245,17 +247,35 @@ export function useClassRemindersSync(): void {
 
 /**
  * Lightweight disabled-mode counterpart to `useClassRemindersSync`: avoids
- * mounting the 7 SQLite live queries and the 15-minute clock timer while
+ * mounting the 7 SQLite live queries and any idle 15-minute clock timer while
  * reminders are turned off, while still reconciling an empty plan once OS
- * permission settles (including when the student turns reminders off).
+ * permission settles (including when the student turns reminders off) and
+ * retrying on foreground or after a failed cancellation.
  */
 export function useClassRemindersDisabledSync(): void {
   const { t } = useTranslation()
   const permission = useNotificationPermissionStatus()
+  const [trigger, setTrigger] = useState({
+    count: 0,
+    delayMs: RECONCILE_DEBOUNCE_MS,
+  })
 
   useEffect(() => {
     installClassReminderPresentation()
   }, [])
+
+  useEffect(() => {
+    if (permission === "unknown") return
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active" && lastAppliedSignature !== "") {
+        setTrigger((prev) => ({
+          count: prev.count + 1,
+          delayMs: RECONCILE_DEBOUNCE_MS,
+        }))
+      }
+    })
+    return () => subscription.remove()
+  }, [permission])
 
   const channel = {
     name: t("classReminders.channel.name"),
@@ -268,12 +288,26 @@ export function useClassRemindersDisabledSync(): void {
 
   useEffect(() => {
     if (permission === "unknown") return
-    const timer = setTimeout(
-      () => apply(() => [], latest.current),
-      RECONCILE_DEBOUNCE_MS,
-    )
-    return () => clearTimeout(timer)
-  }, [permission])
+    let active = true
+    const timer = setTimeout(() => {
+      apply(
+        () => [],
+        latest.current,
+        () => {
+          if (active) {
+            setTrigger((prev) => ({
+              count: prev.count + 1,
+              delayMs: CLOCK_TICK_MS,
+            }))
+          }
+        },
+      )
+    }, trigger.delayMs)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [permission, trigger])
 }
 
 function responseKey(response: NotificationResponse): string {

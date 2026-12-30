@@ -304,6 +304,65 @@ describe("useClassRemindersDisabledSync", () => {
     expect(mockList).not.toHaveBeenCalled()
     expect(mockCancel).not.toHaveBeenCalled()
   })
+
+  it("retries cancellation on foreground after a failed native listing or cancellation", async () => {
+    mockList.mockRejectedValueOnce(new Error("native list failure"))
+    await renderHook(() => useClassRemindersDisabledSync())
+    await flushApply()
+    expect(mockSnapshot).not.toHaveBeenCalled()
+    expect(useExamEventUids).not.toHaveBeenCalled()
+    expect(recordUnknownError).toHaveBeenCalledWith(
+      expect.any(Error),
+      "class-reminders/reconcile",
+    )
+    expect(mockCancel).not.toHaveBeenCalled()
+
+    // Listing recovers, but cancellation fails transiently once.
+    mockList.mockResolvedValue(["tc-class-reminder:stale"])
+    mockCancel.mockRejectedValueOnce(new Error("native cancel failure"))
+    await act(async () => {
+      appStateListener?.("active")
+    })
+    await flushApply()
+    expect(mockCancel).toHaveBeenCalledTimes(1)
+    expect(recordUnknownError).toHaveBeenCalledTimes(2)
+
+    // Next foreground retries and succeeds; further foregrounds are no-ops.
+    await act(async () => {
+      appStateListener?.("active")
+    })
+    await flushApply()
+    expect(mockCancel).toHaveBeenCalledTimes(2)
+    expect(mockCancel).toHaveBeenLastCalledWith("tc-class-reminder:stale")
+
+    const listCallsAfterSuccess = mockList.mock.calls.length
+    await act(async () => {
+      appStateListener?.("active")
+    })
+    await flushApply()
+    expect(mockList).toHaveBeenCalledTimes(listCallsAfterSuccess)
+  })
+
+  it("retries a failed cancellation on the fallback timer even without backgrounding", async () => {
+    mockList.mockRejectedValueOnce(new Error("native failure"))
+    await renderHook(() => useClassRemindersDisabledSync())
+    await flushApply()
+    expect(mockCancel).not.toHaveBeenCalled()
+
+    mockList.mockResolvedValue(["tc-class-reminder:stale"])
+    await act(async () => {
+      jest.advanceTimersByTime(15 * 60_000)
+      await settleClassReminderRuntime()
+    })
+    expect(mockCancel).toHaveBeenCalledWith("tc-class-reminder:stale")
+
+    const listCallsAfterSuccess = mockList.mock.calls.length
+    await act(async () => {
+      jest.advanceTimersByTime(15 * 60_000)
+      await settleClassReminderRuntime()
+    })
+    expect(mockList).toHaveBeenCalledTimes(listCallsAfterSuccess)
+  })
 })
 
 describe("cancelAllClassReminders", () => {
