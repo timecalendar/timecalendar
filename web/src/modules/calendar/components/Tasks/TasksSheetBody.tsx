@@ -29,6 +29,8 @@ export type TasksSheetBodyProps = {
   onOpenEvent: (event: WorkspaceEvent) => void
 }
 
+const EMPTY_CLASSES: readonly WorkspaceEvent[] = []
+
 /** Every task of the browser: by date, then those that have no class. */
 export function TasksSheetBody({
   tasks,
@@ -48,11 +50,13 @@ export function TasksSheetBody({
   )
   const classes = useMemo(
     () =>
-      events.filter(
-        (event) =>
-          event.personalId === undefined && canCopy(asSchoolGives(event)),
-      ),
-    [events],
+      attaching === null
+        ? EMPTY_CLASSES
+        : events.filter(
+            (event) =>
+              event.personalId === undefined && canCopy(asSchoolGives(event)),
+          ),
+    [attaching, events],
   )
 
   const { offerUndo, undoNotice } = useTaskUndo(listRef)

@@ -16,7 +16,10 @@ import { GetSchoolGroupsIcalUrlRepDto } from "modules/school-group/models/get-sc
 import { GetSchoolGroupsIcalUrlDto } from "modules/school-group/models/get-school-groups-ical-url.dto"
 import { SetSchoolGroupDto } from "modules/school-group/models/set-school-group.dto"
 import { SchoolGroupService } from "modules/school-group/services/school-group.service"
-import { acceptsGzip } from "modules/shared/http/accept-encoding"
+import {
+  ContentEncoding,
+  pickEncoding,
+} from "modules/shared/http/accept-encoding"
 
 @Controller("schools/:schoolId/school-group")
 @ApiTags("Schools")
@@ -37,23 +40,28 @@ export class SchoolGroupController {
       typeof response.end === "function" &&
       typeof this.service.findSchoolGroupsSerialized === "function"
     ) {
-      const wantsGzip = acceptsGzip(request?.headers?.["accept-encoding"])
+      const encoding = pickEncoding(request?.headers?.["accept-encoding"])
       const serialized = await this.service.findSchoolGroupsSerialized(
         schoolId,
-        wantsGzip,
+        encoding,
       )
-      const body =
-        wantsGzip && serialized.gzipBuffer
-          ? serialized.gzipBuffer
-          : serialized.jsonBuffer
+      let body = serialized.jsonBuffer
+      let actualEncoding: ContentEncoding = "identity"
+      if (encoding === "br" && serialized.brotliBuffer) {
+        body = serialized.brotliBuffer
+        actualEncoding = "br"
+      } else if (encoding === "gzip" && serialized.gzipBuffer) {
+        body = serialized.gzipBuffer
+        actualEncoding = "gzip"
+      }
       response.setHeader("Content-Type", "application/json; charset=utf-8")
       if (typeof response.vary === "function") {
         response.vary("Accept-Encoding")
       } else {
         response.setHeader("Vary", "Accept-Encoding")
       }
-      if (wantsGzip && serialized.gzipBuffer) {
-        response.setHeader("Content-Encoding", "gzip")
+      if (actualEncoding !== "identity") {
+        response.setHeader("Content-Encoding", actualEncoding)
       }
       response.setHeader("Content-Length", body.byteLength)
       response.status(200).end(body)

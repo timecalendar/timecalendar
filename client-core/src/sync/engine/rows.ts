@@ -9,7 +9,7 @@ import type {
 
 /** One text for a record, whatever its kind and id contain. */
 export const keyOf = ({ kind, record }: RecordRef): string =>
-  JSON.stringify([kind, record])
+  `${kind.length}:${kind}:${record}`
 
 /**
  * What changes here goes to an account, now or once the student is back. Without

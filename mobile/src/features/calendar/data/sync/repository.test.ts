@@ -47,8 +47,8 @@ describe("replaceAll", () => {
     await replaceAll([row("old")])
     await replaceAll([row("ev-1"), row("ev-2")])
     expect(db.select().from(calendarEvents).all()).toEqual([
-      { ...row("ev-1"), displayUid: null, sourceOrder: 0 },
-      { ...row("ev-2"), displayUid: null, sourceOrder: 1 },
+      { ...row("ev-1"), displayUid: null, sourceOrder: 0, isPreferred: true },
+      { ...row("ev-2"), displayUid: null, sourceOrder: 1, isPreferred: true },
     ])
   })
 
@@ -97,6 +97,86 @@ describe("replaceAll", () => {
   it("finds a second row with the same uid far from the first", async () => {
     await replaceAll([...many(60), row("ev-0", "again")])
     expect(stored()).toHaveLength(60)
+  })
+
+  it("performs zero SQL writes when re-syncing identical rows", async () => {
+    const initial = many(20)
+    await replaceAll(initial)
+    const writes: string[] = []
+    database.onExecute = (source) => {
+      if (/^(?:insert|update|delete)\b/iu.test(source)) writes.push(source)
+    }
+    await replaceAll(initial)
+    database.onExecute = undefined
+    expect(writes).toEqual([])
+    expect(stored()).toHaveLength(20)
+  })
+
+  it("applies incremental insert, update, order-only update, and delete accurately", async () => {
+    await replaceAll([
+      row("removed", "Removed"),
+      row("unchanged", "Unchanged"),
+      row("edited", "Before"),
+    ])
+    const writes: string[] = []
+    database.onExecute = (source) => {
+      if (/^(?:insert|update|delete)\b/iu.test(source)) writes.push(source)
+    }
+    await replaceAll([
+      row("added", "Added"),
+      row("unchanged", "Unchanged"),
+      { ...row("edited", "After"), allDay: true, location: "Lab 3" },
+    ])
+    database.onExecute = undefined
+
+    // 1 delete (removed), 1 full update (edited), 1 insert (added);
+    // "unchanged" kept sourceOrder=1 so it is untouched.
+    expect(writes).toHaveLength(3)
+    expect(
+      db
+        .select()
+        .from(calendarEvents)
+        .all()
+        .sort((a, b) => a.sourceOrder - b.sourceOrder),
+    ).toEqual([
+      {
+        ...row("added", "Added"),
+        displayUid: null,
+        sourceOrder: 0,
+        isPreferred: true,
+      },
+      {
+        ...row("unchanged", "Unchanged"),
+        displayUid: null,
+        sourceOrder: 1,
+        isPreferred: true,
+      },
+      {
+        ...row("edited", "After"),
+        allDay: true,
+        location: "Lab 3",
+        displayUid: null,
+        sourceOrder: 2,
+        isPreferred: true,
+      },
+    ])
+  })
+
+  it("rolls back atomically if an incremental update fails mid-transaction", async () => {
+    await replaceAll([row("ev-1", "Old 1"), row("ev-2", "Old 2")])
+    let updates = 0
+    database.onExecute = (source) => {
+      if (source.startsWith('update "calendar_events"') && ++updates === 2)
+        throw new Error("io error")
+    }
+    await expect(
+      replaceAll([row("ev-1", "New 1"), row("ev-2", "New 2")]),
+    ).rejects.toThrow("io error")
+    database.onExecute = undefined
+    expect(stored()).toEqual([
+      ["ev-1", "Old 1"],
+      ["ev-2", "Old 2"],
+    ])
   })
 })
 

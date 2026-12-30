@@ -567,7 +567,7 @@ describe("a tab that wakes up after others signed in", () => {
       items: [secretOf("a")],
       // Between the device and its pages, which are two reads.
       afterRead: async (refs) => {
-        if (refs === "all" && ++whole === 2) await door.pass()
+        if (refs === "all" && ++whole === 1) await door.pass()
       },
     })
     const joining = tab.beginJoin(identityOf("a"))

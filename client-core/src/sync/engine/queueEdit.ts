@@ -235,7 +235,20 @@ const getSeen = (position: number, rows: readonly QueueRow[]) =>
     ...rows.filter((row) => isLaterThan(row, position)).map(({ seen }) => seen),
   )
 
-const isOf = (ref: RecordRef) => (row: QueueRow) => keyOf(row) === keyOf(ref)
+const EMPTY_ROWS: readonly QueueRow[] = []
+
+function groupRowsByKey(
+  rows: readonly QueueRow[],
+): ReadonlyMap<string, readonly QueueRow[]> {
+  const byKey = new Map<string, QueueRow[]>()
+  for (const row of rows) {
+    const key = keyOf(row)
+    const list = byKey.get(key)
+    if (list) list.push(row)
+    else byKey.set(key, [row])
+  }
+  return byKey
+}
 
 /**
  * The tasks that the student saw on the event. The account may have another one there,
@@ -260,15 +273,28 @@ const getShownTasks = (
  */
 const getMovedTasks = (
   event: RecordRef,
-  { records, rows }: Pick<Context, "records" | "rows">,
-): readonly { readonly task: RecordRef; readonly move: QueueRow }[] =>
-  records.flatMap((task) => {
-    if (keyOf(task) === keyOf(event)) return []
-    const move = rows
-      .filter(isOf(task))
-      .findLast((row) => isMove(row) && isOnlyHere(row))
-    return move ? [{ task, move }] : []
-  })
+  records: Context["records"],
+  rowsByKey: ReadonlyMap<string, readonly QueueRow[]>,
+): readonly {
+  readonly task: RecordRef
+  readonly move: QueueRow
+  readonly taskRows: readonly QueueRow[]
+}[] => {
+  const eventKey = keyOf(event)
+  const moved: {
+    readonly task: RecordRef
+    readonly move: QueueRow
+    readonly taskRows: readonly QueueRow[]
+  }[] = []
+  for (const task of records) {
+    const taskKey = keyOf(task)
+    if (taskKey === eventKey) continue
+    const taskRows = rowsByKey.get(taskKey) ?? EMPTY_ROWS
+    const move = taskRows.findLast((row) => isMove(row) && isOnlyHere(row))
+    if (move) moved.push({ task, move, taskRows })
+  }
+  return moved
+}
 
 function queueRows(
   edit: Parameters<QueueEdit>[0],
@@ -280,7 +306,8 @@ function queueRows(
 
   const { kind, record } = edit
   const head = { kind, record, at: now, seen: memory.position }
-  if (edit.do === "create" && records.some((one) => keyOf(one) === keyOf(edit)))
+  const editKey = keyOf(edit)
+  if (edit.do === "create" && records.some((one) => keyOf(one) === editKey))
     return edit.isRepair
       ? change({ ...edit, do: "change" }, context)
       : addAgain(edit, context)
@@ -329,11 +356,13 @@ function queueRows(
       },
       { replaced, removed },
     )
+  const rowsByKey = groupRowsByKey(rows)
   return [
     ...deleteOne(edit, rows, rows, getShownTasks(edit, records)),
     // The student deleted the event: a later move of the task elsewhere stays (D02).
-    ...getMovedTasks(edit, context).flatMap(({ task, move }) =>
-      deleteOne(task, rows.filter(isOf(task)), [], ["owner"], move),
+    ...getMovedTasks(edit, records, rowsByKey).flatMap(
+      ({ task, move, taskRows }) =>
+        deleteOne(task, taskRows, [], ["owner"], move),
     ),
   ]
 }

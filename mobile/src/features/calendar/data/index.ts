@@ -84,6 +84,7 @@ export {
   useExamOverrideActions,
 } from "./exam-overrides-hooks"
 export {
+  type MarkBook,
   type MarkUndo,
   readMarkBook,
   useExamOverrides,

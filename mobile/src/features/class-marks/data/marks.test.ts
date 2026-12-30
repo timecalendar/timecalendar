@@ -649,11 +649,35 @@ describe("a mark by id alone that comes from an account", () => {
       prev?.(source)
     }
     try {
-      await commitSync([ALGEBRA, LAW])
+      await commitSync([
+        ALGEBRA,
+        LAW,
+        classRow({ uid: "C-3", title: "Physique", start: at(7) }),
+      ])
       await new Promise((resolve) => setTimeout(resolve, 10))
     } finally {
       database.onExecute = prev
     }
     expect(postWriteScans).toBe(1)
+  })
+
+  it("reuses the timetable loaded by saveMarks during cold start without a second scan", () => {
+    putMark("UNMATCHED-ID")
+    const dbMod = jest.requireActual<typeof import("@/db")>("@/db")
+    let timetableScans = 0
+    jest.isolateModules(() => {
+      jest.doMock("@/db", () => dbMod)
+      const freshStore = jest.requireActual<typeof import("./store")>("./store")
+      database.onExecute = (source) => {
+        if (
+          source.includes('from "calendar_events"') &&
+          source.includes("order by")
+        )
+          timetableScans += 1
+      }
+      freshStore.startClassMarks()
+      database.onExecute = undefined
+    })
+    expect(timetableScans).toBe(1)
   })
 })

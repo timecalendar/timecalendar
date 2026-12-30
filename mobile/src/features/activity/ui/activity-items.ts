@@ -63,7 +63,15 @@ export function buildActivitySections(logs: ActivityLog[]): ActivitySection[] {
 
 export type ActivityFilter = "all" | ActivityItem["kind"]
 
-function itemSearchText(item: ActivityItem): string[] {
+const FIELD_SEPARATOR = "\0"
+
+const itemSearchCache = new WeakMap<ActivityItem, string>()
+const sectionsSearchCache = new WeakMap<
+  readonly ActivitySection[],
+  readonly (readonly string[])[]
+>()
+
+function itemSearchFields(item: ActivityItem): string[] {
   if (item.kind === "changed") {
     const { previousItem, newItem } = item.change
     return [
@@ -74,6 +82,33 @@ function itemSearchText(item: ActivityItem): string[] {
     ]
   }
   return [item.event.title, item.event.location ?? ""]
+}
+
+function itemSearchBlob(item: ActivityItem): string {
+  let blob = itemSearchCache.get(item)
+  if (blob === undefined) {
+    if (item.kind === "changed") {
+      const { previousItem, newItem } = item.change
+      blob =
+        `${newItem.title}${FIELD_SEPARATOR}${previousItem.title}${FIELD_SEPARATOR}${newItem.location ?? ""}${FIELD_SEPARATOR}${previousItem.location ?? ""}`.toLocaleLowerCase()
+    } else {
+      blob =
+        `${item.event.title}${FIELD_SEPARATOR}${item.event.location ?? ""}`.toLocaleLowerCase()
+    }
+    itemSearchCache.set(item, blob)
+  }
+  return blob
+}
+
+function sectionSearchBlobs(
+  sections: readonly ActivitySection[],
+): readonly (readonly string[])[] {
+  let cached = sectionsSearchCache.get(sections)
+  if (cached === undefined || cached.length !== sections.length) {
+    cached = sections.map((section) => section.data.map(itemSearchBlob))
+    sectionsSearchCache.set(sections, cached)
+  }
+  return cached
 }
 
 /**
@@ -87,15 +122,36 @@ export function filterActivitySections(
   query: string,
 ): ActivitySection[] {
   const needle = query.trim().toLocaleLowerCase()
-  return sections.flatMap((section) => {
-    const data = section.data.filter(
-      (item) =>
-        (filter === "all" || item.kind === filter) &&
-        (needle.length === 0 ||
-          itemSearchText(item).some((text) =>
-            text.toLocaleLowerCase().includes(needle),
-          )),
-    )
-    return data.length === 0 ? [] : [{ ...section, data }]
-  })
+  const hasQuery = needle.length > 0
+  const hasSeparator = hasQuery && needle.includes(FIELD_SEPARATOR)
+  const blobs =
+    hasQuery && !hasSeparator ? sectionSearchBlobs(sections) : undefined
+
+  const result: ActivitySection[] = []
+  for (let s = 0; s < sections.length; s += 1) {
+    const section = sections[s]!
+    const items = section.data
+    const sectionBlobs = blobs?.[s]
+    let matched: ActivityItem[] | undefined
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i]!
+      if (filter !== "all" && item.kind !== filter) continue
+      if (hasQuery) {
+        if (hasSeparator) {
+          if (
+            !itemSearchFields(item).some((text) =>
+              text.toLocaleLowerCase().includes(needle),
+            )
+          )
+            continue
+        } else if (!sectionBlobs![i]!.includes(needle)) {
+          continue
+        }
+      }
+      if (matched === undefined) matched = [item]
+      else matched.push(item)
+    }
+    if (matched !== undefined) result.push({ log: section.log, data: matched })
+  }
+  return result
 }

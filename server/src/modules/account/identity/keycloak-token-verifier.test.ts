@@ -178,4 +178,124 @@ describe("KeycloakTokenVerifier", () => {
       ).resolves.toBeNull()
     },
   )
+
+  describe("verification LRU cache", () => {
+    const spyOnVerify = () => {
+      const target = verifier as unknown as {
+        getKey: (...args: unknown[]) => unknown
+      }
+      const original = target.getKey
+      const spy = jest.fn((...args: unknown[]) => original(...args))
+      target.getKey = spy
+      return spy
+    }
+
+    afterEach(() => {
+      jest.useRealTimers()
+      jest.restoreAllMocks()
+    })
+
+    it("caches verified identities keyed by SHA-256 hash without storing raw JWTs", async () => {
+      const verifySpy = spyOnVerify()
+      const token = sign()
+
+      const first = await verifier.verify(token)
+      const second = await verifier.verify(token)
+
+      expect(first).toEqual(second)
+      expect(first).not.toBe(second)
+      expect(verifySpy).toHaveBeenCalledTimes(1)
+
+      // Raw JWT must never be stored in cache keys.
+      const internalCache = (
+        verifier as unknown as { cache: Map<string, unknown> }
+      ).cache
+      expect(internalCache.size).toBe(1)
+      for (const key of internalCache.keys()) {
+        expect(key).not.toBe(token)
+        expect(key).not.toContain(".")
+      }
+    })
+
+    it("expires cached tokens before 30s when exp is earlier", async () => {
+      jest.useFakeTimers({
+        doNotFake: ["nextTick", "setImmediate"],
+        now: new Date("2026-09-01T12:00:00.000Z"),
+      })
+      const verifySpy = spyOnVerify()
+      const nowSec = Math.floor(Date.now() / 1000)
+      const shortLived = sign({ exp: nowSec + 5 })
+
+      await expect(verifier.verify(shortLived)).resolves.not.toBeNull()
+      expect(verifySpy).toHaveBeenCalledTimes(1)
+
+      jest.advanceTimersByTime(4_000)
+      await expect(verifier.verify(shortLived)).resolves.not.toBeNull()
+      expect(verifySpy).toHaveBeenCalledTimes(1)
+
+      // At t + 5s the token has expired and must be rejected, not served from cache.
+      jest.advanceTimersByTime(1_000)
+      await expect(verifier.verify(shortLived)).resolves.toBeNull()
+      expect(verifySpy).toHaveBeenCalledTimes(2)
+    })
+
+    it("re-verifies long-lived tokens after the 30s cache TTL", async () => {
+      jest.useFakeTimers({
+        doNotFake: ["nextTick", "setImmediate"],
+        now: new Date("2026-09-01T12:00:00.000Z"),
+      })
+      const verifySpy = spyOnVerify()
+      const nowSec = Math.floor(Date.now() / 1000)
+      const longLived = sign({ exp: nowSec + 3_600 })
+
+      await expect(verifier.verify(longLived)).resolves.not.toBeNull()
+      expect(verifySpy).toHaveBeenCalledTimes(1)
+
+      jest.advanceTimersByTime(29_999)
+      await expect(verifier.verify(longLived)).resolves.not.toBeNull()
+      expect(verifySpy).toHaveBeenCalledTimes(1)
+
+      jest.advanceTimersByTime(1)
+      await expect(verifier.verify(longLived)).resolves.not.toBeNull()
+      expect(verifySpy).toHaveBeenCalledTimes(2)
+    })
+
+    it("evicts least-recently-used entries when maxEntries is reached", async () => {
+      const verifySpy = spyOnVerify()
+      verifier.configureCache({ maxEntries: 2 })
+
+      const tokenA = sign({ sub: "alice" })
+      const tokenB = sign({ sub: "bob" })
+      const tokenC = sign({ sub: "carol" })
+
+      await verifier.verify(tokenA)
+      await verifier.verify(tokenB)
+      // Touch A so B becomes least-recently-used.
+      await verifier.verify(tokenA)
+      await verifier.verify(tokenC)
+      expect(verifySpy).toHaveBeenCalledTimes(3)
+
+      // A and C are still cached; B was evicted.
+      await verifier.verify(tokenA)
+      await verifier.verify(tokenC)
+      expect(verifySpy).toHaveBeenCalledTimes(3)
+
+      await verifier.verify(tokenB)
+      expect(verifySpy).toHaveBeenCalledTimes(4)
+    })
+
+    it("never caches invalid or unauthorized tokens", async () => {
+      const verifySpy = spyOnVerify()
+      const wrongClient = sign({ azp: "account-deletion" })
+
+      await expect(verifier.verify(wrongClient)).resolves.toBeNull()
+      await expect(verifier.verify(wrongClient)).resolves.toBeNull()
+      expect(verifySpy).toHaveBeenCalledTimes(2)
+
+      const internalCache = (
+        verifier as unknown as { cache: Map<string, unknown> }
+      ).cache
+      expect(internalCache.size).toBe(0)
+    })
+  })
 })

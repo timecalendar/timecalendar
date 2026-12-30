@@ -8,17 +8,16 @@ import { compareTasks, matchTasks } from "@timecalendar/client-core/tasks"
 import { useSyncExternalStore } from "react"
 
 import {
+  and,
   calendarEvents,
   type CalendarClassRow,
-  and,
-  classColumns,
-  classEventId,
-  preferredClass,
   checklistItems,
+  classColumns,
   dateMarks,
   db,
-  inArray,
+  matchClassEventIds,
   personalEvents,
+  preferredClass,
   readTaskOwner,
   subscribeToTableChanges,
   type TaskOwner,
@@ -216,6 +215,21 @@ export function loadTasks(
     ]),
   )
   const first = firstDates(stored)
+  const classIds = [...byEvent.keys()]
+  const classRows: CalendarClassRow[] = []
+  // Chunk at 400 ids (800 binds across uid + display_uid) to stay safely under
+  // SQLite's historical 999 bound-parameter limit even with 1,000+ tasks.
+  for (let i = 0; i < classIds.length; i += 400) {
+    classRows.push(
+      ...reader
+        .select(classColumns)
+        .from(calendarEvents)
+        .where(
+          and(preferredClass, matchClassEventIds(classIds.slice(i, i + 400))),
+        )
+        .all(),
+    )
+  }
   return {
     tasks: [
       ...[...byEvent.values()].flat(),
@@ -223,16 +237,7 @@ export function loadTasks(
     ],
     byEvent,
     byDate: tasksByDate(byEvent, first.shown),
-    classRows:
-      byEvent.size === 0
-        ? []
-        : reader
-            .select(classColumns)
-            .from(calendarEvents)
-            .where(
-              and(preferredClass, inArray(classEventId, [...byEvent.keys()])),
-            )
-            .all(),
+    classRows,
     eventRows: first.rows.filter(({ uid }) => byEvent.has(uid)),
   }
 }
@@ -263,9 +268,12 @@ export function readTasks(): TaskBook {
  * The same from the database itself, for a read without a screen: `readTasks` only
  * knows of a change once the database told it.
  */
-export function loadTasksOfNow(): TaskBook {
+export function loadTasksOfNow(
+  getTimetable?: () => StudentTimetable,
+): TaskBook {
   let timetable: StudentTimetable | undefined
-  return loadTasks(undefined, () => (timetable ??= loadTimetable()))
+  const load = getTimetable ?? (() => (timetable ??= loadTimetable()))
+  return loadTasks(undefined, load)
 }
 
 /**

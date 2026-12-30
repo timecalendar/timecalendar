@@ -19,7 +19,7 @@ import {
   searchTimezones,
   type TimezoneCatalogLocale,
   type TimezoneCatalogRecord,
-} from "@/features/settings/data"
+} from "@/features/settings/data/timezone-catalog"
 import {
   selectManualTimezone,
   useLastManualTimezoneRead,

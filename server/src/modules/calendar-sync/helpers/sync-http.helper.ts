@@ -36,7 +36,7 @@ export const withSyncAbortSignal = async <T>(
 export const sendSerializedCalendars = (
   response: Response,
   status: number,
-  { body, gzipped }: SerializedCalendarsPayload,
+  { body, encoding }: SerializedCalendarsPayload,
 ): void => {
   response.setHeader("Content-Type", "application/json; charset=utf-8")
   if (typeof response.vary === "function") {
@@ -44,8 +44,8 @@ export const sendSerializedCalendars = (
   } else {
     response.setHeader("Vary", "Accept-Encoding")
   }
-  if (gzipped) {
-    response.setHeader("Content-Encoding", "gzip")
+  if (encoding !== "identity") {
+    response.setHeader("Content-Encoding", encoding)
   }
   response.setHeader("Content-Length", body.byteLength)
   response.status(status).end(body)

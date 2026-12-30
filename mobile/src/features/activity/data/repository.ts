@@ -170,6 +170,10 @@ function pruneToHeldIn(tx: Transaction, heldCalendarIds: string[]): void {
   }
 }
 
+// SQLite caps bound variables per statement (~999 on older builds); 100 rows ×
+// 6 columns = 600 binds, matching the server's 100-row page cap in one query.
+const UPSERT_CHUNK_SIZE = 100
+
 // The shared page-write transaction body, in the fixed order the design freezes:
 // upsert → prune by age → prune by ownership → advance state. State is written
 // LAST and INSIDE the same transaction, so a throw anywhere in the earlier steps
@@ -182,36 +186,24 @@ function writePageIn(
   write: ActivityPageWrite,
   mode: "newest" | "older",
 ): void {
-  // 1. Upsert by log id with one prepared statement reused across the page's
-  // rows (avoiding per-row Drizzle query-builder and SQLite statement compile
-  // overhead). Upsert identity makes a repeated newest page, an overlapping
-  // older page and a restarted pagination chain idempotent rather than
-  // duplicating.
-  if (write.rows.length > 0) {
-    const upsert = tx
-      .insert(activityLogs)
-      .values({
-        id: sql.placeholder("id"),
-        calendarId: sql.placeholder("calendarId"),
-        calendarName: sql.placeholder("calendarName"),
-        changeJson: sql.placeholder("changeJson"),
-        createdAt: sql.placeholder("createdAt"),
-        updatedAt: sql.placeholder("updatedAt"),
-      })
+  // 1. Batch upsert by log id so a 100-row page executes one SQL statement
+  // instead of compiling and running 100 individual inserts. Upsert identity is
+  // what makes a repeated newest page, an overlapping older page and a restarted
+  // pagination chain idempotent rather than duplicating.
+  for (let i = 0; i < write.rows.length; i += UPSERT_CHUNK_SIZE) {
+    tx.insert(activityLogs)
+      .values(write.rows.slice(i, i + UPSERT_CHUNK_SIZE))
       .onConflictDoUpdate({
         target: activityLogs.id,
         set: {
-          calendarId: sql`${sql.placeholder("calendarId")}`,
-          calendarName: sql`${sql.placeholder("calendarName")}`,
-          changeJson: sql`${sql.placeholder("changeJson")}`,
-          createdAt: sql`${sql.placeholder("createdAt")}`,
-          updatedAt: sql`${sql.placeholder("updatedAt")}`,
+          calendarId: sql`excluded.calendar_id`,
+          calendarName: sql`excluded.calendar_name`,
+          changeJson: sql`excluded.change_json`,
+          createdAt: sql`excluded.created_at`,
+          updatedAt: sql`excluded.updated_at`,
         },
       })
-      .prepare()
-    for (const row of write.rows) {
-      upsert.run(row)
-    }
+      .run()
   }
 
   // 2. Prune by age — one year before the latest TRUSTED server snapshot.

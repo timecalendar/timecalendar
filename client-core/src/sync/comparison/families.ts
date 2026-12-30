@@ -90,7 +90,7 @@ function getFirstName(item: Pick<Item, "fields">) {
 }
 
 /** The first series that an item names, null when it names none. */
-function getNamed({ kind, fields }: Item): string | null {
+export function getNamed({ kind, fields }: Item): string | null {
   const name = FIELD_OF[kind]
   const place = name === undefined ? null : asObject(fields[name])
   const { event } = (place ?? {}) as { readonly event?: Json }

@@ -2,13 +2,14 @@ import {
   and,
   calendarEvents,
   classEventId,
-  preferredClass,
   db,
   eq,
+  examClass,
   gt,
   gte,
   lt,
   or,
+  preferredClass,
   useLiveQuery,
 } from "@/db"
 import { useTasks } from "@/features/event-checklists/data"
@@ -75,7 +76,7 @@ export function selectExamEventUids({
     .where(
       and(
         preferredClass,
-        eq(calendarEvents.type, "exam"),
+        examClass,
         or(
           and(
             eq(calendarEvents.allDay, false),

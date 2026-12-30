@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest"
 import classExamples from "../examples/classes.json"
 import examples from "../examples/tasks.json"
 import { copyClass, indexTimetable, type TimetableClass } from "../src/classes"
+import { locate } from "../src/classes/find"
+import type { SubjectKey } from "../src/subjects"
 import { isPosition } from "../src/sync/comparison/positions"
 import type { TaskOwner } from "../src/sync/contract"
 import {
@@ -212,5 +214,70 @@ describe("the owner of a task", () => {
   it("gives nothing to a class without a usable start", () => {
     const { tasksOfClass } = matchTasks([], timetableOf(["C-1"]), [])
     expect(tasksOfClass({ ...classOf("C-1"), start: "" })).toEqual([])
+  })
+
+  it("matches unmatched classes identically to per-event locate() across all 4 rules and edge cases", () => {
+    let state = 99
+    const rand = (max: number) => {
+      state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0
+      return Math.floor((state / 2 ** 32) * max)
+    }
+    const baseMs = Date.UTC(2026, 8, 1, 8, 0, 0)
+    const dayMs = 86_400_000
+    const starts = [
+      new Date(baseMs).toISOString(),
+      new Date(baseMs + 5 * dayMs).toISOString(),
+      new Date(baseMs + 120 * dayMs).toISOString(),
+      new Date(baseMs + 121 * dayMs).toISOString(),
+      "invalid-start",
+    ]
+    const uids = ["U-1", "U-2", "U-3", "", "   "]
+    const titles = ["Algèbre", "Physique", ""]
+    const places = ["A101", "B202", "", null, undefined]
+
+    const tasks = Array.from({ length: 120 }, (_, i) => {
+      if (i % 10 === 0) {
+        return {
+          id: `pe-${i}`,
+          position: `V${String(i).padStart(4, "0")}V`,
+          owner: { personalEvent: `missing-pe-${i}` },
+        }
+      }
+      const uid = uids[rand(uids.length)]!
+      const title = titles[rand(titles.length)]!
+      return {
+        id: `t-${i}`,
+        position: `V${String(i % 17).padStart(2, "0")}V`,
+        owner: {
+          class: {
+            uid,
+            title,
+            ...(i % 9 === 0 ? { titleKey: "bad\nkey" as SubjectKey } : {}),
+            start: starts[rand(starts.length)]!,
+            location: places[rand(places.length)],
+            calendarId: i % 2 === 0 ? "cal-a" : "cal-b",
+            hadTwin: i % 3 === 0,
+          },
+        },
+      }
+    })
+
+    const emptyTimetable = indexTimetable([], [{ id: "cal-a" }])
+    const matched = matchTasks(tasks, emptyTimetable, [])
+
+    for (let i = 0; i < 100; i += 1) {
+      const ev = {
+        uid: uids[rand(uids.length)]!,
+        title: titles[rand(titles.length)]!,
+        start: starts[rand(starts.length)]!,
+        location: places[rand(places.length)],
+        calendarId: i % 2 === 0 ? "cal-a" : "cal-b",
+      }
+      const alone = indexTimetable([ev], [])
+      const expected = matched.withoutOwner.filter(({ owner }) =>
+        locate("class" in owner ? owner.class : null, alone),
+      )
+      expect(matched.tasksOfClass(ev)).toEqual(expected)
+    }
   })
 })

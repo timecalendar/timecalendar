@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import type { AddCalendarTab, SavedCalendar } from "../types"
 
 export type AddDialogState = {
@@ -24,35 +24,50 @@ export function useWorkspaceDialogs() {
     session: 0,
   })
 
-  return {
-    shortcutsOpen,
-    openShortcuts: () => setShortcutsOpen(true),
-    closeShortcuts: () => setShortcutsOpen(false),
-    searchOpen,
-    openSearch: () => setSearchOpen(true),
-    closeSearch: () => setSearchOpen(false),
-    subjectsOpen,
-    openSubjects: () => setSubjectsOpen(true),
-    closeSubjects: () => setSubjectsOpen(false),
-    hiddenOpen,
-    openHidden: () => setHiddenOpen(true),
-    closeHidden: () => setHiddenOpen(false),
-    tasksOpen,
-    openTasks: () => setTasksOpen(true),
-    closeTasks: () => setTasksOpen(false),
-    addDialog,
-    openAddDialog: (
-      tab: AddCalendarTab = "school",
-      replaces: SavedCalendar | null = null,
-    ) =>
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), [])
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), [])
+  const openSearch = useCallback(() => setSearchOpen(true), [])
+  const closeSearch = useCallback(() => setSearchOpen(false), [])
+  const openSubjects = useCallback(() => setSubjectsOpen(true), [])
+  const closeSubjects = useCallback(() => setSubjectsOpen(false), [])
+  const openHidden = useCallback(() => setHiddenOpen(true), [])
+  const closeHidden = useCallback(() => setHiddenOpen(false), [])
+  const openTasks = useCallback(() => setTasksOpen(true), [])
+  const closeTasks = useCallback(() => setTasksOpen(false), [])
+  const openAddDialog = useCallback(
+    (tab: AddCalendarTab = "school", replaces: SavedCalendar | null = null) =>
       setAddDialog((current) => ({
         open: true,
         tab,
         replaces,
         session: current.session + 1,
       })),
-    closeAddDialog: () =>
-      setAddDialog((current) => ({ ...current, open: false })),
+    [],
+  )
+  const closeAddDialog = useCallback(
+    () => setAddDialog((current) => ({ ...current, open: false })),
+    [],
+  )
+
+  return {
+    shortcutsOpen,
+    openShortcuts,
+    closeShortcuts,
+    searchOpen,
+    openSearch,
+    closeSearch,
+    subjectsOpen,
+    openSubjects,
+    closeSubjects,
+    hiddenOpen,
+    openHidden,
+    closeHidden,
+    tasksOpen,
+    openTasks,
+    closeTasks,
+    addDialog,
+    openAddDialog,
+    closeAddDialog,
   }
 }
 

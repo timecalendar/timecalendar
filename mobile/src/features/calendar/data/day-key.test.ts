@@ -37,6 +37,62 @@ describe("dayKey", () => {
     expect(dayKey(instant, "US/Eastern")).toBe("2025-12-31")
     expect(dayKey(instant, "Asia/Kathmandu")).toBe("2026-01-01")
   })
+
+  it("does not collide across 1-minute DST transitions in America/St_Johns", () => {
+    // In 2010 Newfoundland fell back at 00:01 local time: 02:30Z is 00:00 on
+    // Nov 7 (UTC-2:30), while 02:31Z falls back to 23:01 on Nov 6 (UTC-3:30).
+    expect(
+      dayKey(new Date("2010-11-07T02:30:00.000Z"), "America/St_Johns"),
+    ).toBe("2010-11-07")
+    expect(
+      dayKey(new Date("2010-11-07T02:30:59.999Z"), "America/St_Johns"),
+    ).toBe("2010-11-07")
+    expect(
+      dayKey(new Date("2010-11-07T02:31:00.000Z"), "America/St_Johns"),
+    ).toBe("2010-11-06")
+  })
+
+  it("assembles YYYY-MM-DD from formatToParts regardless of non-ISO locale formatting", () => {
+    // CLDR 42 changed en-CA format() to MM/DD/YYYY; dayKey must read parts by
+    // type instead of assuming format() outputs ISO YYYY-MM-DD.
+    const originalFormat = Object.getOwnPropertyDescriptor(
+      Intl.DateTimeFormat.prototype,
+      "format",
+    )
+    const formatAccessed = jest.fn(() => () => "06/05/2026")
+    Object.defineProperty(Intl.DateTimeFormat.prototype, "format", {
+      configurable: true,
+      get: formatAccessed,
+    })
+    const partsSpy = jest
+      .spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
+      .mockReturnValue([
+        { type: "month", value: "06" },
+        { type: "literal", value: "/" },
+        { type: "day", value: "05" },
+        { type: "literal", value: "/" },
+        { type: "year", value: "2026" },
+      ])
+    try {
+      const key = dayKey(
+        new Date("2026-06-05T14:00:00.000Z"),
+        "America/Toronto",
+      )
+      expect(key).toBe("2026-06-05")
+      expect(shiftDayKey(key, 1)).toBe("2026-06-06")
+      expect(partsSpy).toHaveBeenCalled()
+      expect(formatAccessed).not.toHaveBeenCalled()
+    } finally {
+      partsSpy.mockRestore()
+      if (originalFormat !== undefined) {
+        Object.defineProperty(
+          Intl.DateTimeFormat.prototype,
+          "format",
+          originalFormat,
+        )
+      }
+    }
+  })
 })
 
 describe("what is kept between two calls", () => {
@@ -179,6 +235,39 @@ describe("zoneOffsetMinutes", () => {
 
   it("throws for an unsupported zone", () => {
     expect(() => zoneOffsetMinutes(new Date(0), "Not/AZone")).toThrow()
+  })
+
+  it("reads Europe/Paris offset in June even when Hermes splits GMT+02:00 punctuation in formatToParts", () => {
+    // Hermes on Apple platforms (PlatformIntlApple.mm) tokenizes `GMT+02:00` at
+    // punctuation boundaries (`+`, `:`), producing separate parts instead of a
+    // single `timeZoneName: "GMT+02:00"` part.
+    const original = Intl.DateTimeFormat.prototype.formatToParts
+    const spy = jest
+      .spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
+      .mockImplementation(function (this: Intl.DateTimeFormat, date) {
+        const parts = original.call(this, date)
+        return parts.flatMap((part) => {
+          if (part.type !== "timeZoneName") return [part]
+          const match = /^(GMT|UTC)([+\-\u2212])(\d{2}):(\d{2})$/.exec(
+            part.value,
+          )
+          if (match === null) return [part]
+          return [
+            { type: "timeZoneName" as const, value: match[1]! },
+            { type: "literal" as const, value: match[2]! },
+            { type: "literal" as const, value: match[3]! },
+            { type: "literal" as const, value: ":" },
+            { type: "literal" as const, value: match[4]! },
+          ]
+        })
+      })
+    try {
+      expect(
+        zoneOffsetMinutes(new Date("2028-06-15T12:00:00.000Z"), "Europe/Paris"),
+      ).toBe(120)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 

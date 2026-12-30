@@ -130,14 +130,16 @@ afterEach(() => {
 })
 
 describe("selectSyncedTimedRowsInRange on real SQLite", () => {
-  it("searches calendar_events_range_idx on all_day and starts_at", () => {
+  it("searches calendar_events_preferred_range_idx on all_day and starts_at without a correlated subquery", () => {
     const plan = queryPlan(
       selectSyncedTimedRowsInRange({ from, to }) as unknown as BuiltQuery,
     )
     expect(plan).toMatch(
-      /SEARCH calendar_events USING INDEX calendar_events_range_idx \(all_day=\? AND starts_at<\?\)/,
+      /SEARCH calendar_events USING INDEX calendar_events_preferred_range_idx \(all_day=\? AND starts_at<\?\)/,
     )
-    expect(plan).not.toMatch(/MULTI-INDEX OR|SCAN calendar_events/)
+    expect(plan).not.toMatch(
+      /MULTI-INDEX OR|SCAN calendar_events|CORRELATED SCALAR SUBQUERY/,
+    )
   })
 
   it("returns exactly the rows intersecting [from, to), points at `from` included", async () => {
@@ -197,14 +199,16 @@ describe("selectSyncedTimedRowsInRange on real SQLite", () => {
 describe("selectSyncedDateOnlyRowsInRange on real SQLite", () => {
   const civil = { fromDay: "2026-06-15", toDay: "2026-06-22" }
 
-  it("searches calendar_events_range_idx on all_day and starts_at", () => {
+  it("searches calendar_events_preferred_range_idx on all_day and starts_at without a correlated subquery", () => {
     const plan = queryPlan(
       selectSyncedDateOnlyRowsInRange(civil) as unknown as BuiltQuery,
     )
     expect(plan).toMatch(
-      /SEARCH calendar_events USING INDEX calendar_events_range_idx \(all_day=\? AND starts_at<\?\)/,
+      /SEARCH calendar_events USING INDEX calendar_events_preferred_range_idx \(all_day=\? AND starts_at<\?\)/,
     )
-    expect(plan).not.toMatch(/MULTI-INDEX OR|SCAN calendar_events/)
+    expect(plan).not.toMatch(
+      /MULTI-INDEX OR|SCAN calendar_events|CORRELATED SCALAR SUBQUERY/,
+    )
   })
 
   it("returns the floating days intersecting [fromDay, toDay)", async () => {

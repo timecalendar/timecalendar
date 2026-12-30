@@ -5,12 +5,17 @@ import type {
   LocalRecord,
   OfferedText,
 } from "../contract"
-import { getRestoredId } from "../engine/derivedIds"
-import { getEarlierId } from "../engine/earlierOffers"
+import {
+  getDerivedId,
+  getRestoredId,
+  isDerivedIdFormat,
+} from "../engine/derivedIds"
+import { serializeEarlierTexts } from "../engine/earlierOffers"
 import {
   findFirstSeries,
   getFamiliesHere,
   getFamiliesInAccount,
+  getNamed,
   getPlace,
   getShift,
   getStart,
@@ -240,31 +245,128 @@ function renameOffers(
   { live }: InAccount,
   families: ReadonlyMap<string, NewName>,
 ) {
+  if (families.size === 0 || plan.offerIndex.size === 0) return
   const { offers } = plan
-  if (families.size === 0) return
-  const items = [...offers, ...plan.records.values(), ...live.values()]
+  const renamed: {
+    readonly index: number
+    readonly offer: OfferedText
+    readonly fields: Fields
+  }[] = []
+  for (let index = 0; index < offers.length; index += 1) {
+    const offer = offers[index]
+    if (!offer) continue
+    const fields = rename(offer, families)
+    if (fields) renamed.push({ index, offer, fields })
+  }
+  if (renamed.length === 0) return
+
+  type CandidateIndex = {
+    readonly byKindAndFamily: Map<string, Set<string>>
+    readonly byKind: Map<string, Set<string>>
+    readonly detachedEvents: Set<string>
+  }
+  let candidates: CandidateIndex | null = null
+  const getCandidates = (): CandidateIndex => {
+    if (candidates) return candidates
+    const byKindAndFamily = new Map<string, Set<string>>()
+    const byKind = new Map<string, Set<string>>()
+    const detachedEvents = new Set<string>()
+    const newFamilies = new Set<string>()
+    for (const { event } of families.values()) newFamilies.add(event)
+    const addTo = (
+      map: Map<string, Set<string>>,
+      key: string,
+      value: string,
+    ) => {
+      let set = map.get(key)
+      if (!set) {
+        set = new Set()
+        map.set(key, set)
+      }
+      set.add(value)
+    }
+    const indexItem = (one: {
+      readonly kind: string
+      readonly record: string
+      readonly fields: Fields
+    }) => {
+      addTo(byKind, one.kind, one.record)
+      const named = getNamed(one)
+      if (named !== null) {
+        if (families.has(named) || newFamilies.has(named))
+          addTo(byKindAndFamily, `${one.kind}\n${named}`, one.record)
+      } else if (one.kind === EVENT && one.fields["partOf"] === null) {
+        detachedEvents.add(one.record)
+      }
+      if (
+        one.kind === EVENT &&
+        (families.has(one.record) || newFamilies.has(one.record))
+      ) {
+        addTo(byKindAndFamily, `${EVENT}\n${one.record}`, one.record)
+      }
+    }
+    for (const one of offers) indexItem(one)
+    for (const one of plan.records.values()) indexItem(one)
+    for (const one of live.values()) indexItem(one)
+    candidates = { byKindAndFamily, byKind, detachedEvents }
+    return candidates
+  }
+
   const getId = (offer: OfferedText, fields: Fields) => {
     const { kind, record } = offer
+    if (!isDerivedIdFormat(record)) return record
+    const oldTextJson = serializeEarlierTexts(offer)
+    const newTextJson = serializeEarlierTexts({ ...offer, fields })
+    if (newTextJson === oldTextJson) return record
     const back = keyOf({ kind, record: getRestoredId(offer) })
     if (plan.records.has(back) || live.has(back)) return record
-    const newer = items.find(
-      (one) =>
-        one.kind === kind &&
-        getEarlierId({ ...offer, record: one.record }) === record,
-    )
-    return newer ? getEarlierId({ kind, record: newer.record, fields }) : record
+    const oldFamily = getNamed(offer) ?? (families.has(record) ? record : null)
+    const newFamily = oldFamily !== null ? families.get(oldFamily)?.event : null
+    const { byKindAndFamily, byKind, detachedEvents } = getCandidates()
+    const checked = new Set<string>()
+    const findMatch = (bucket: ReadonlySet<string> | undefined) => {
+      if (!bucket) return undefined
+      for (const candidateRecord of bucket) {
+        if (checked.has(candidateRecord)) continue
+        checked.add(candidateRecord)
+        if (
+          getDerivedId("earlier", kind, candidateRecord, oldTextJson) === record
+        )
+          return candidateRecord
+      }
+      return undefined
+    }
+    const matched =
+      (oldFamily !== null
+        ? findMatch(byKindAndFamily.get(`${kind}\n${oldFamily}`))
+        : undefined) ??
+      (newFamily !== null && newFamily !== undefined
+        ? findMatch(byKindAndFamily.get(`${kind}\n${newFamily}`))
+        : undefined) ??
+      (kind === EVENT ? findMatch(detachedEvents) : undefined) ??
+      findMatch(byKind.get(kind))
+    return matched !== undefined
+      ? getDerivedId("earlier", kind, matched, newTextJson)
+      : record
   }
-  const lines = offers.map((offer) => {
-    const fields = rename(offer, families)
-    return fields ? { ...offer, fields, record: getId(offer, fields) } : offer
-  })
+
+  const lines = [...offers]
+  for (const { index, offer, fields } of renamed) {
+    lines[index] = { ...offer, fields, record: getId(offer, fields) }
+  }
   // With one id for two lines, one of the texts would be lost.
   const isClear = new Set(lines.map(keyOf)).size === offers.length
+  const anyRecordChanged =
+    isClear &&
+    renamed.some(({ index, offer }) => lines[index]!.record !== offer.record)
+  if (!anyRecordChanged) {
+    for (const { index, offer } of renamed) {
+      plan.offer({ ...lines[index]!, record: offer.record })
+    }
+    return
+  }
   for (const offer of offers) plan.dropOffer(offer)
-  lines.forEach((line, index) => {
-    const { record } = (isClear ? line : offers[index]) ?? line
-    plan.offer({ ...line, record })
-  })
+  for (const line of lines) plan.offer(line)
 }
 
 /** The task with the event that its own one became, the same one when that one stays. */

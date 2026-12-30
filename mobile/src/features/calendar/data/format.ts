@@ -11,7 +11,8 @@
 // never the zone.
 
 import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
+import { enUS } from "date-fns/locale/en-US"
+import { fr } from "date-fns/locale/fr"
 
 import { createDateTimeFormatCache } from "./intl-cache"
 
@@ -27,7 +28,8 @@ const INTL_LOCALES: Record<AppLocale, string> = { fr: "fr-FR", en: "en-US" }
 // must not grow the formatter set without limit.
 const HOUR_12_FORMATTERS = createDateTimeFormatCache(16)
 const HOUR_24_FORMATTERS = createDateTimeFormatCache(16)
-const DAY_HEADER_FORMATTERS = createDateTimeFormatCache(16)
+const SHORT_WEEKDAY_FORMATTERS = createDateTimeFormatCache(16)
+const DAY_NUMBER_FORMATTERS = createDateTimeFormatCache(16)
 const NARROW_WEEKDAY_FORMATTERS = createDateTimeFormatCache(16)
 const MONTH_YEAR_FORMATTERS = createDateTimeFormatCache(16)
 
@@ -57,12 +59,22 @@ function hour24Formatter(zone: string): Intl.DateTimeFormat {
   })
 }
 
-function dayHeaderFormatter(
+function shortWeekdayFormatter(
   locale: AppLocale,
   zone: string,
 ): Intl.DateTimeFormat {
-  return DAY_HEADER_FORMATTERS.get(`${locale}:${zone}`, INTL_LOCALES[locale], {
-    weekday: "short",
+  return SHORT_WEEKDAY_FORMATTERS.get(
+    `${locale}:${zone}`,
+    INTL_LOCALES[locale],
+    {
+      weekday: "short",
+      timeZone: zone,
+    },
+  )
+}
+
+function dayNumberFormatter(zone: string): Intl.DateTimeFormat {
+  return DAY_NUMBER_FORMATTERS.get(zone, "en-US", {
     day: "numeric",
     timeZone: zone,
   })
@@ -142,19 +154,19 @@ export function formatHourStartLabel(
 }
 
 // The day header's two parts (Flutter `fullDayToShortDay` + `day.day`): the short
-// weekday abbreviation UPPERCASED ("LUN" / "MON") + the day-of-month number.
+// weekday abbreviation UPPERCASED ("LUN." / "MON") + the day-of-month number.
+// Uses two separate `.format()` calls instead of a combined `formatToParts()`
+// because Hermes on Apple platforms (`PlatformIntlApple.mm`) splits `"lun. 15"`
+// at the period and drops the `"day"` part.
 export function formatDayHeaderParts(
   day: Date,
   locale: AppLocale,
   zone: string,
 ): { weekday: string; dayOfMonth: string } {
-  let weekday = ""
-  let dayOfMonth = ""
-  for (const part of dayHeaderFormatter(locale, zone).formatToParts(day)) {
-    if (part.type === "weekday") weekday = part.value.toUpperCase()
-    else if (part.type === "day") dayOfMonth = part.value
+  return {
+    weekday: shortWeekdayFormatter(locale, zone).format(day).toUpperCase(),
+    dayOfMonth: dayNumberFormatter(zone).format(day),
   }
-  return { weekday, dayOfMonth }
 }
 
 export function formatNarrowWeekday(
@@ -191,10 +203,10 @@ export function formatTimeRange(
 
 export function formatTime(
   date: Date,
-  locale: AppLocale,
+  _locale: AppLocale,
   zone: string,
 ): string {
-  return formatInTimeZone(date, zone, "HH:mm", { locale: LOCALES[locale] })
+  return hour24Formatter(zone).format(date)
 }
 
 /**

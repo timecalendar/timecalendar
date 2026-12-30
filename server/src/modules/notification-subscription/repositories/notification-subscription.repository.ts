@@ -38,7 +38,7 @@ export class NotificationSubscriptionRepository {
          AND ns."isActive" = true
          AND fcm."token" = $2
          AND (
-           SELECT COUNT(DISTINCT cns."calendarId")
+           SELECT COUNT(*)
            FROM "calendar_notification_subscription" cns
            JOIN "calendar" c
              ON c."id" = cns."calendarId"
@@ -60,23 +60,40 @@ export class NotificationSubscriptionRepository {
     afterId: string | null,
     limit: number,
   ): Promise<BackgroundSubscription[]> {
+    const query =
+      afterId === null
+        ? `SELECT ns."id" AS "subscriptionId", fcm."token",
+                  array_agg(c."id") AS "calendarIds"
+           FROM "notification_subscription" ns
+           JOIN "fcm_notification_channel" fcm
+             ON fcm."notificationSubscriptionId" = ns."id"
+           JOIN "calendar_notification_subscription" cns
+             ON cns."notificationSubscriptionId" = ns."id"
+           JOIN "calendar" c
+             ON c."id" = cns."calendarId" AND c."deletedAt" IS NULL
+           WHERE ns."refreshesInBackground" = true
+             AND ns."isActive" = true
+           GROUP BY ns."id", fcm."token"
+           ORDER BY ns."id"
+           LIMIT $1`
+        : `SELECT ns."id" AS "subscriptionId", fcm."token",
+                  array_agg(c."id") AS "calendarIds"
+           FROM "notification_subscription" ns
+           JOIN "fcm_notification_channel" fcm
+             ON fcm."notificationSubscriptionId" = ns."id"
+           JOIN "calendar_notification_subscription" cns
+             ON cns."notificationSubscriptionId" = ns."id"
+           JOIN "calendar" c
+             ON c."id" = cns."calendarId" AND c."deletedAt" IS NULL
+           WHERE ns."refreshesInBackground" = true
+             AND ns."isActive" = true
+             AND ns."id" > $1::uuid
+           GROUP BY ns."id", fcm."token"
+           ORDER BY ns."id"
+           LIMIT $2`
     return this.dataSource.query(
-      `SELECT ns."id" AS "subscriptionId", fcm."token",
-              array_agg(c."id") AS "calendarIds"
-       FROM "notification_subscription" ns
-       JOIN "fcm_notification_channel" fcm
-         ON fcm."notificationSubscriptionId" = ns."id"
-       JOIN "calendar_notification_subscription" cns
-         ON cns."notificationSubscriptionId" = ns."id"
-       JOIN "calendar" c
-         ON c."id" = cns."calendarId" AND c."deletedAt" IS NULL
-       WHERE ns."refreshesInBackground" = true
-         AND ns."isActive" = true
-         AND ($1::uuid IS NULL OR ns."id" > $1::uuid)
-       GROUP BY ns."id", fcm."token"
-       ORDER BY ns."id"
-       LIMIT $2`,
-      [afterId, limit],
+      query,
+      afterId === null ? [limit] : [afterId, limit],
     )
   }
 

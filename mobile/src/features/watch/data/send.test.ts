@@ -2,6 +2,7 @@
 import { setBackendRuntimeReady } from "@/config/backend-runtime"
 import { setDataRemoval } from "@/config/data-removal"
 import type { CalendarEvent } from "@/features/calendar/data"
+import type { SharedTimetableSnapshot } from "@/features/widgets/data"
 import { recordUnknownError } from "@/firebase"
 import {
   clearBackendBoundStorage,
@@ -33,12 +34,15 @@ jest.mock("./native-bridge", () => {
   return nativeBridge
 })
 let mockTimetable: Omit<WatchTimetable, "now">
-const mockRead = jest.fn((now: Date): WatchTimetable => ({
-  ...mockTimetable,
-  now,
-}))
+const mockRead = jest.fn(
+  (now: Date, _snapshot?: SharedTimetableSnapshot): WatchTimetable => ({
+    ...mockTimetable,
+    now,
+  }),
+)
 jest.mock("./read-timetable", () => ({
-  readWatchTimetable: (now: Date) => mockRead(now),
+  readWatchTimetable: (now: Date, snapshot?: SharedTimetableSnapshot) =>
+    mockRead(now, snapshot),
   readLanguageAndZone: () => ({ locale: "fr", timeZone: "Europe/Paris" }),
 }))
 let mockSteps: string[] = []
@@ -109,7 +113,11 @@ beforeEach(() => {
   resetWatchForTests()
   resetWatchFailuresForTests()
   jest.mocked(recordUnknownError).mockClear()
-  mockRead.mockClear()
+  mockRead.mockReset()
+  mockRead.mockImplementation((now: Date): WatchTimetable => ({
+    ...mockTimetable,
+    now,
+  }))
   mockSteps = []
   mockTimetable = {
     locale: "fr",
@@ -468,6 +476,64 @@ it("a message ends its wait with iOS, whatever the watch", async () => {
   expect(endedAt).toBe(NOW + 1000)
   expect(falseWatch.sent).toHaveLength(1)
   expect(jest.getTimerCount()).toBe(0)
+})
+
+it("drops a stale pre-wait snapshot when the timetable changes during the connectivity wait", async () => {
+  await updateWatch()
+  restart()
+  falseWatch.tell({ isSettled: false, ...NO_APP })
+
+  let fresh = true
+  const preWaitSnapshot = {
+    isFresh: () => fresh,
+    getTimetable: jest.fn(),
+    getMarkBook: jest.fn(),
+    getTasks: jest.fn(),
+  } as unknown as SharedTimetableSnapshot
+
+  const staleTimetable: Omit<WatchTimetable, "now"> = {
+    ...mockTimetable,
+    events: [lesson("stale-algebra", 2)],
+  }
+  const newerTimetable: Omit<WatchTimetable, "now"> = {
+    ...mockTimetable,
+    events: [lesson("newer-history", 5)],
+  }
+  mockRead.mockImplementation((now, snapshot) => ({
+    ...(snapshot === preWaitSnapshot ? staleTimetable : newerTimetable),
+    now,
+  }))
+
+  const pending = updateWatchForMessage(NOW + 10_000, preWaitSnapshot)
+  // Simulate a timetable write arriving during the 3s Watch connectivity wait.
+  await jest.advanceTimersByTimeAsync(1_000)
+  fresh = false
+  await jest.advanceTimersByTimeAsync(3_000)
+  await pending
+
+  expect(mockRead).toHaveBeenLastCalledWith(expect.any(Date), undefined)
+  expect(uids()).toEqual(["newer-history"])
+})
+
+it("reuses a fresh snapshot when nothing changed during the connectivity wait", async () => {
+  await updateWatch()
+  restart()
+  falseWatch.tell({ isSettled: false, ...NO_APP })
+
+  const freshSnapshot = {
+    isFresh: () => true,
+    getTimetable: jest.fn(),
+    getMarkBook: jest.fn(),
+    getTasks: jest.fn(),
+  } as unknown as SharedTimetableSnapshot
+
+  setEvents(lesson("algebra", 3))
+  const pending = updateWatchForMessage(NOW + 10_000, freshSnapshot)
+  await jest.advanceTimersByTimeAsync(3_500)
+  await pending
+
+  expect(mockRead).toHaveBeenLastCalledWith(expect.any(Date), freshSnapshot)
+  expect(uids()).toEqual(["algebra"])
 })
 
 describe("the watch face", () => {

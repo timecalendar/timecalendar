@@ -2,7 +2,18 @@ import { Platform } from "react-native"
 
 import { isBackendRuntimeReady } from "@/config/backend-runtime"
 import { isRemovingData } from "@/config/data-removal"
+import {
+  calendarEvents,
+  checklistItems,
+  classMarks,
+  dateMarks,
+  personalEvents,
+  subjectOverrides,
+  trackTableChanges,
+  userCalendars,
+} from "@/db"
 import { recordBackgroundStep } from "@/features/background-refresh/data/native-bridge"
+import type { SharedTimetableSnapshot } from "@/features/widgets/data"
 
 import {
   buildEmptyDocument,
@@ -39,6 +50,44 @@ const MAX_BYTES = 60 * 1024
 const ANSWER_MS = 60 * 1000
 /** How long a message waits for iOS to know the watch. */
 const SETTLE_MS = 3000
+
+const WATCH_TABLES = [
+  calendarEvents,
+  userCalendars,
+  personalEvents,
+  dateMarks,
+  checklistItems,
+  classMarks,
+  subjectOverrides,
+]
+
+let watchTablesRevision: (() => number) | undefined
+
+function currentWatchTablesRevision(): number | undefined {
+  if (watchTablesRevision === undefined) {
+    try {
+      watchTablesRevision = trackTableChanges(WATCH_TABLES)
+    } catch {
+      return undefined
+    }
+  }
+  return watchTablesRevision()
+}
+
+function freshSnapshotOf(
+  snapshot: SharedTimetableSnapshot | undefined,
+  revisionBeforeWait: number | undefined,
+): SharedTimetableSnapshot | undefined {
+  if (snapshot === undefined) return undefined
+  if (!snapshot.isFresh()) return undefined
+  if (
+    revisionBeforeWait !== undefined &&
+    currentWatchTablesRevision() !== revisionBeforeWait
+  ) {
+    return undefined
+  }
+  return snapshot
+}
 
 /** What iOS last said of the watch, once it knew. */
 let known: WatchState | undefined
@@ -111,8 +160,10 @@ async function sendNew(
   }
 }
 
-async function updateOnce(): Promise<void> {
+async function updateOnce(snapshot?: SharedTimetableSnapshot): Promise<void> {
   if (!maySend()) return
+  const revisionBeforeState =
+    snapshot !== undefined ? currentWatchTablesRevision() : undefined
   const state = await getWatchState()
   learn(state)
   // Read and given in one go: nothing can change in between.
@@ -123,7 +174,10 @@ async function updateOnce(): Promise<void> {
   if (!state.isSettled && !last) return
 
   const now = new Date()
-  const timetable = readWatchTimetable(now)
+  const timetable = readWatchTimetable(
+    now,
+    freshSnapshotOf(snapshot, revisionBeforeState),
+  )
   const isNew = isNewWatch
   isNewWatch = false
   const lastRevision = readLastRevision()
@@ -166,12 +220,18 @@ async function updateOnce(): Promise<void> {
 
 let running: Promise<void> | undefined
 let isAskedAgain = false
+let updateGeneration = 0
 
-async function updateUntilDone(): Promise<void> {
+async function updateUntilDone(
+  initialSnapshot?: SharedTimetableSnapshot,
+): Promise<void> {
+  let snapshot = initialSnapshot
   do {
     isAskedAgain = false
+    const currentSnapshot = snapshot
+    snapshot = undefined
     try {
-      await updateOnce()
+      await updateOnce(currentSnapshot)
     } catch {
       // The error can quote what was read, so it stops here.
       reportWatchFailure("read")
@@ -181,9 +241,10 @@ async function updateUntilDone(): Promise<void> {
 }
 
 /** One at a time. Whoever asks during one gets another one after it. */
-function update(): Promise<void> {
+function update(snapshot?: SharedTimetableSnapshot): Promise<void> {
+  updateGeneration += 1
   if (running) isAskedAgain = true
-  else running = updateUntilDone()
+  else running = updateUntilDone(snapshot)
   return running
 }
 
@@ -194,11 +255,11 @@ let hasAnswered = false
  * An occasion to send: the watch gets the timetable of the phone if it does not have it. It
  * never rejects. Without a watch that has the app, nothing is read.
  */
-export function updateWatch(): Promise<void> {
+export function updateWatch(snapshot?: SharedTimetableSnapshot): Promise<void> {
   // The Android app has no watch.
   if (Platform.OS !== "ios") return Promise.resolve()
   hasAnswered = false
-  return update()
+  return update(snapshot)
 }
 
 let following: { remove: () => void }[] = []
@@ -252,11 +313,22 @@ async function waitUntilSettled(time: number): Promise<void> {
  * The occasion of a message, in an app that can have no screen. iOS stops waiting at `end`,
  * in milliseconds since 1970. A watch that iOS knows later is heard by `followWatch`.
  */
-export async function updateWatchForMessage(end: number): Promise<void> {
+export async function updateWatchForMessage(
+  end: number,
+  snapshot?: SharedTimetableSnapshot,
+): Promise<void> {
   if (Platform.OS !== "ios") return
   followWatch()
+  const revisionBeforeWait =
+    snapshot !== undefined ? currentWatchTablesRevision() : undefined
+  const generationBeforeWait = updateGeneration
   await waitUntilSettled(Math.min(end, Date.now() + SETTLE_MS))
-  if (Date.now() < end) await updateWatch()
+  if (Date.now() >= end) return
+  const freshSnapshot =
+    generationBeforeWait === updateGeneration
+      ? freshSnapshotOf(snapshot, revisionBeforeWait)
+      : undefined
+  await updateWatch(freshSnapshot)
 }
 
 /**
@@ -292,5 +364,6 @@ export function resetWatchForTests(): void {
   givenAt = 0
   running = undefined
   isAskedAgain = false
+  updateGeneration = 0
   hasAnswered = false
 }

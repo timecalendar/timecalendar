@@ -6,7 +6,17 @@ import { createLruCache } from "./lru-cache"
 // Two instants for each class of a full year, and some room.
 const KEPT_DAYS = 4096
 const DAY_MS = 86_400_000
-const DAY_KEYS = createLruCache<string, string>(KEPT_DAYS)
+// Every IANA timezone offset and DST transition since 1986-01-01 falls on a
+// whole-minute UTC boundary (including 1-minute transitions such as
+// America/St_Johns in 2010), so instants inside the same UTC minute share the
+// exact same local civil day without per-millisecond LRU thrashing.
+const MINUTE_MS = 60_000
+const MODERN_TZ_START_MS = 504_921_600_000 // 1986-01-01T00:00:00.000Z
+const MAX_ZONE_DAY_KEYS = 8192
+const DAY_KEY_FORMATTERS = createDateTimeFormatCache(16)
+const DAY_KEYS_BY_ZONE = createLruCache<string, Map<number, string>>(16)
+let lastDayKeyZone: string | undefined
+let lastDayKeyCache: Map<number, string> | undefined
 const DAY_STARTS = createLruCache<string, number>(KEPT_DAYS)
 // The same for the two readings a calendar page needs for each of its classes: a
 // change of one class builds the page again.
@@ -16,14 +26,36 @@ const ZONE_OFFSETS = createLruCache<string, number>(KEPT_DAYS)
 // minutes when a UTC day has no DST transition, or `null` on transition days
 // (which fall back to exact instant lookup in ZONE_OFFSETS).
 const DAY_OFFSETS = createLruCache<string, number | null>(KEPT_DAYS)
-const OFFSET_FORMATTERS = createDateTimeFormatCache(16)
 
-function offsetFormatter(zone: string): Intl.DateTimeFormat {
-  return OFFSET_FORMATTERS.get(zone, "en-US", {
+function dayKeyFormatter(zone: string): Intl.DateTimeFormat {
+  return DAY_KEY_FORMATTERS.get(zone, "en-US", {
     timeZone: zone,
-    hour: "numeric",
-    timeZoneName: "longOffset",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
   })
+}
+
+function formatDayKey(date: Date, zone: string): string {
+  let year = ""
+  let month = ""
+  let day = ""
+  for (const part of dayKeyFormatter(zone).formatToParts(date)) {
+    if (part.type === "year") year = part.value
+    else if (part.type === "month") month = part.value
+    else if (part.type === "day") day = part.value
+  }
+  return `${year.padStart(4, "0")}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`
+}
+
+function zoneDayKeyCache(zone: string): Map<number, string> {
+  if (zone === lastDayKeyZone && lastDayKeyCache !== undefined) {
+    return lastDayKeyCache
+  }
+  const cache = DAY_KEYS_BY_ZONE.getOrCreate(zone, () => new Map())
+  lastDayKeyZone = zone
+  lastDayKeyCache = cache
+  return cache
 }
 
 // The display-zone calendar day of an instant as a `YYYY-MM-DD` string — the
@@ -36,9 +68,20 @@ function offsetFormatter(zone: string): Intl.DateTimeFormat {
 // Kept, because the zone arithmetic is slow on a phone and the Agenda asks for the
 // days of all its events again at each change of one of them.
 export function dayKey(date: Date, zone: string): string {
-  return DAY_KEYS.getOrCreate(`${zone}|${date.getTime()}`, () =>
-    formatInTimeZone(date, zone, "yyyy-MM-dd"),
-  )
+  const ms = date.getTime()
+  if (!Number.isFinite(ms)) throw new RangeError("Invalid time value")
+  if (zone === "UTC") return utcDayKey(date)
+  if (ms < MODERN_TZ_START_MS) return formatDayKey(date, zone)
+  const bucket = Math.floor(ms / MINUTE_MS)
+  const cache = zoneDayKeyCache(zone)
+  const cached = cache.get(bucket)
+  if (cached !== undefined) return cached
+  const formatted = formatDayKey(date, zone)
+  if (cache.size >= MAX_ZONE_DAY_KEYS) {
+    cache.delete(cache.keys().next().value as number)
+  }
+  cache.set(bucket, formatted)
+  return formatted
 }
 
 const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -184,7 +227,7 @@ export function atHourInZone(day: Date, hour: number, zone: string): Date {
   return zonedWallTimeToDate(key, hour, 0, zone)
 }
 
-const MINUTE_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
+const MINUTE_FORMATTERS = createDateTimeFormatCache(16)
 
 // The zone wall-clock minute-of-day of an instant (bucketing/positioning math;
 // display formatting stays in format.ts). Read straight from `Intl` in the
@@ -198,16 +241,12 @@ export function minuteOfDayInZone(date: Date, zone: string): number {
 }
 
 function readMinuteOfDay(date: Date, zone: string): number {
-  const formatter = MINUTE_FORMATTERS.getOrCreate(
-    zone,
-    () =>
-      new Intl.DateTimeFormat("en-US", {
-        timeZone: zone,
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      }),
-  )
+  const formatter = MINUTE_FORMATTERS.get(zone, "en-US", {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  })
   let hour = 0
   let minute = 0
   for (const part of formatter.formatToParts(date)) {
@@ -236,17 +275,13 @@ export function zoneOffsetMinutes(instant: Date, zone: string): number {
   )
 }
 
+// Uses `formatInTimeZone(..., "xxx")` instead of `longOffset` `formatToParts`:
+// Hermes on Apple platforms (`PlatformIntlApple.mm`) splits `GMT+02:00` across
+// multiple tokens at punctuation (`+`, `:`), breaking single-part extraction.
 function readZoneOffset(instant: Date, zone: string): number {
-  const parts = offsetFormatter(zone).formatToParts(instant)
-  for (let i = parts.length - 1; i >= 0; i -= 1) {
-    const part = parts[i]!
-    if (part.type !== "timeZoneName") continue
-    const value = part.value
-    if (value === "GMT" || value === "UTC") return 0
-    const sign = value[3] === "-" || value[3] === "\u2212" ? -1 : 1
-    return sign * (Number(value.slice(4, 6)) * 60 + Number(value.slice(7, 9)))
-  }
-  return 0
+  const offset = formatInTimeZone(instant, zone, "xxx")
+  const magnitude = Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6))
+  return offset.startsWith("-") ? -magnitude : magnitude
 }
 
 // The UTC calendar day of a `Date` as `YYYY-MM-DD` — the all-day key. An all-day

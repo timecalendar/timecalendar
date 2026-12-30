@@ -308,12 +308,10 @@ export function createFakeDb(config: {
       }
       const selected = take === null ? result : result.slice(0, take)
       if (projection === undefined) return selected
+      const projectedEntries = Object.entries(projection)
       return selected.map((row) =>
         Object.fromEntries(
-          Object.entries(projection).map(([key, token]) => [
-            key,
-            row[fieldOf(token)],
-          ]),
+          projectedEntries.map(([key, token]) => [key, row[fieldOf(token)]]),
         ),
       )
     }
@@ -373,14 +371,24 @@ export function createFakeDb(config: {
     let staged: Row[] = []
     let conflictSet: Row | null = null
     // Insert or upsert the staged rows (resolving placeholders when executed
-    // via a prepared statement). Shared by awaited (`then`), synchronous (`run`),
-    // and prepared (`prepare().run(params)`) executors.
+    // via a prepared statement). Handles both single-row explicit `set` and
+    // multi-row `excluded.*` batch upserts. Shared by awaited (`then`),
+    // synchronous (`run`), and prepared (`prepare().run(params)`) executors.
     const flush = (params?: Row) => {
       if (conflictSet !== null) {
-        const first = resolveRow(staged[0] ?? {}, params)
         const set = resolveRow(conflictSet, params)
-        const key = String(first[pk] ?? set[pk])
-        store.set(key, { ...store.get(key), ...first, ...set })
+        for (const rawRow of staged) {
+          const row = resolveRow(rawRow, params)
+          const key = String(row[pk] ?? set[pk])
+          const patch: Row = {}
+          for (const [col, val] of Object.entries(set)) {
+            patch[col] =
+              typeof val === "string" && val.startsWith("excluded.")
+                ? row[col]
+                : val
+          }
+          store.set(key, { ...store.get(key), ...row, ...patch })
+        }
         return
       }
       for (const row of staged) {
@@ -520,13 +528,15 @@ export function createFakeDb(config: {
       ) {
         return values[0] as unknown as Condition
       }
+      const text = parts.join("").trim()
       if (parts[0]?.trim() === "trim(" && typeof values[0] === "string") {
         // A column token, not a predicate: eq/inArray consume it as `col`.
         return `trim(${fieldOf(values[0])})` as unknown as Condition
       }
-      return parts.join("").trim() === "1 = 1"
-        ? { op: "alwaysTrue" }
-        : { op: "alwaysFalse" }
+      if (text.startsWith("excluded.")) {
+        return text as unknown as Condition
+      }
+      return text === "1 = 1" ? { op: "alwaysTrue" } : { op: "alwaysFalse" }
     },
     {
       placeholder: (name: string) => ({ [PLACEHOLDER]: name }),

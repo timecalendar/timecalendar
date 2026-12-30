@@ -1,5 +1,6 @@
 import type { CalendarEventForPublic } from "@/api/generated/timeCalendar.schemas"
 import type { CalendarClassRow } from "@/db"
+import { decodeSyncedEventRows } from "@/features/calendar/data/event-decoder"
 
 import {
   decodeFields,
@@ -361,5 +362,117 @@ describe("tryDtoToRow runtime validation", () => {
       expect(row?.[key]).not.toBeUndefined()
     }
     expect(row).toEqual(dtoToRow(dtoEvent(), "cal-1"))
+  })
+
+  it("matches decodeSyncedEventRows validation on date ranges, all-day boundaries, and calendar ids", () => {
+    const cases: [string, Partial<CalendarEventForPublic>, string, boolean][] =
+      [
+        [
+          "timed reversed range",
+          {
+            allDay: false,
+            startsAt: "2026-06-16T10:30:00.000Z",
+            endsAt: "2026-06-16T09:00:00.000Z",
+          },
+          "cal-1",
+          false,
+        ],
+        [
+          "timed zero-duration point event",
+          {
+            allDay: false,
+            startsAt: "2026-06-16T09:00:00.000Z",
+            endsAt: "2026-06-16T09:00:00.000Z",
+          },
+          "cal-1",
+          true,
+        ],
+        [
+          "all-day valid UTC midnight span",
+          {
+            allDay: true,
+            startsAt: "2026-06-16T00:00:00.000Z",
+            endsAt: "2026-06-17T00:00:00.000Z",
+          },
+          "cal-1",
+          true,
+        ],
+        [
+          "all-day pre-1970 valid UTC midnight span",
+          {
+            allDay: true,
+            startsAt: "1969-12-30T00:00:00.000Z",
+            endsAt: "1969-12-31T00:00:00.000Z",
+          },
+          "cal-1",
+          true,
+        ],
+        [
+          "all-day zero-duration rejected",
+          {
+            allDay: true,
+            startsAt: "2026-06-16T00:00:00.000Z",
+            endsAt: "2026-06-16T00:00:00.000Z",
+          },
+          "cal-1",
+          false,
+        ],
+        [
+          "all-day reversed range rejected",
+          {
+            allDay: true,
+            startsAt: "2026-06-17T00:00:00.000Z",
+            endsAt: "2026-06-16T00:00:00.000Z",
+          },
+          "cal-1",
+          false,
+        ],
+        [
+          "all-day non-midnight start rejected",
+          {
+            allDay: true,
+            startsAt: "2026-06-16T01:00:00.000Z",
+            endsAt: "2026-06-17T00:00:00.000Z",
+          },
+          "cal-1",
+          false,
+        ],
+        [
+          "all-day non-midnight end rejected",
+          {
+            allDay: true,
+            startsAt: "2026-06-16T00:00:00.000Z",
+            endsAt: "2026-06-17T00:00:01.000Z",
+          },
+          "cal-1",
+          false,
+        ],
+        [
+          "all-day offset midnight normalized to UTC non-midnight rejected",
+          {
+            allDay: true,
+            startsAt: "2026-06-16T00:00:00+02:00",
+            endsAt: "2026-06-17T00:00:00+02:00",
+          },
+          "cal-1",
+          false,
+        ],
+        ["whitespace-only userCalendarId rejected", {}, "   ", false],
+        [
+          "non-hex color still accepted (decoder falls back on read)",
+          { color: "not-a-hex" },
+          "cal-1",
+          true,
+        ],
+      ]
+
+    for (const [, overrides, calendarId, expectedAccepted] of cases) {
+      const dto = dtoEvent(overrides)
+      const row = tryDtoToRow(dto, calendarId)
+      const decoded =
+        decodeSyncedEventRows([dtoToRow(dto, calendarId)]).accepted.length > 0
+      expect(decoded).toBe(expectedAccepted)
+      expect(row !== null).toBe(expectedAccepted)
+    }
   })
 })

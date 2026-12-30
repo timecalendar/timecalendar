@@ -18,6 +18,7 @@ import {
   SerializedCalendarsPayload,
 } from "modules/calendar/services/calendar.service"
 import { School } from "modules/school/models/school.entity"
+import { ContentEncoding } from "modules/shared/http/accept-encoding"
 import { toErrorType } from "modules/shared/utils/to-error-type"
 import { withCalendarSyncSpan } from "modules/calendar-sync/calendar-sync-tracing"
 import {
@@ -159,7 +160,15 @@ export class CalendarSyncAllService {
   async syncAllForUserSerialized(
     { tokens, background = false }: SyncCalendarsDto,
     context: CalendarSyncContext = {},
-    { wantsGzip = false, withStatuses = false } = {},
+    {
+      encoding,
+      wantsGzip = false,
+      withStatuses = false,
+    }: {
+      encoding?: ContentEncoding
+      wantsGzip?: boolean
+      withStatuses?: boolean
+    } = {},
   ): Promise<SerializedCalendarsPayload> {
     return withCalendarSyncSpan("calendar_sync.batch", async () => {
       const startedAt = performance.now()
@@ -245,6 +254,7 @@ export class CalendarSyncAllService {
               this.calendarService.findCalendarsForPublicSerialized(tokens, {
                 preloadedMetadata:
                   dueCalendars.length === 0 ? metadata : undefined,
+                encoding,
                 wantsGzip,
                 withStatuses,
               }),

@@ -1,5 +1,5 @@
 import type { SignInIdentity } from "@timecalendar/client-core/sync"
-import type { TableAccess } from "./workspaceBackend"
+import type { ReadTableAccess } from "./workspaceBackend"
 import type { MetaRow } from "./workspaceRows"
 
 // The account kept in this browser: there is one at most, and this row of the
@@ -24,6 +24,11 @@ export const givenRow = (given: KeptAccount): MetaRow => ({
   value: given,
 })
 
-export const readGiven = async ({ all }: Pick<TableAccess, "all">) =>
-  ((await all("meta")).find(({ key }) => key === GIVEN_KEY)?.value ??
+export const readGiven = async ({
+  all,
+  get,
+}: Pick<ReadTableAccess, "all" | "get">) =>
+  ((get
+    ? (await get("meta", GIVEN_KEY))?.value
+    : (await all("meta")).find(({ key }) => key === GIVEN_KEY)?.value) ??
     null) as KeptAccount | null

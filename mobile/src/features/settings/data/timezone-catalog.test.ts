@@ -9,8 +9,8 @@ import {
   normalizeTimezoneSearch,
   searchTimezones,
   TIMEZONE_CATALOG,
-  TIMEZONE_CATALOG_PROVENANCE,
-} from "./index"
+} from "./timezone-catalog"
+import { TIMEZONE_CATALOG_PROVENANCE } from "./timezone-catalog.generated"
 
 const formerCurated = [
   "Europe/Paris",

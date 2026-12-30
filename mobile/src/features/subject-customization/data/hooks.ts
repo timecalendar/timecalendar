@@ -1,12 +1,20 @@
-import { db, subjectOverrides, useLiveQuery } from "@/db"
+import { useSyncExternalStore } from "react"
+
+import {
+  db,
+  subjectOverrides,
+  subscribeToTableChanges,
+  trackTableChanges,
+  useLiveQuery,
+} from "@/db"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 import {
   applySubjectOverride,
   type EffectiveSubject,
   subjectOverrideSignature,
-  type SubjectSource,
   type SubjectOverrideMap,
+  type SubjectSource,
   toSubjectOverrideMap,
 } from "./apply"
 import {
@@ -22,32 +30,15 @@ import {
   type SubjectOverride,
 } from "./types"
 
-// Reactive reads over the seam's coalescing useLiveQuery (the React Compiler
-// memoizes the derivations below — no manual useMemo, react-doctor). Each observes ONE
-// table (the seam's contract); the manager joins the two reads in JS, which is
-// a join of ~dozens of subjects against ~dozens of overrides.
+// Reactive reads over the shared subject_overrides store (and the seam's
+// coalescing useLiveQuery for subject occurrences; the React Compiler memoizes
+// derivations — no manual useMemo, react-doctor).
 
 export interface SubjectOverridesState {
   overrides: SubjectOverride[]
   /** True once the first read of subject_overrides resolved. */
   ready: boolean
   error: Error | undefined
-}
-
-export function useSubjectOverrides(): SubjectOverridesState {
-  const { data, updatedAt, error } = useLiveQuery(
-    db.select().from(subjectOverrides),
-  )
-  return {
-    overrides: data.map(rowToSubjectOverride),
-    ready: updatedAt !== undefined,
-    error,
-  }
-}
-
-/** The overrides keyed by normalized title — the input of applySubjectOverride. */
-export function useSubjectOverrideMap(): SubjectOverrideMap {
-  return toSubjectOverrideMap(useSubjectOverrides().overrides)
 }
 
 export interface SubjectOverrideSnapshot {
@@ -63,6 +54,150 @@ export interface SubjectOverrideSnapshot {
   error?: Error | undefined
 }
 
+interface SubjectOverridesRecord {
+  state: SubjectOverridesState
+  snapshot: SubjectOverrideSnapshot
+}
+
+const EMPTY_OVERRIDES: SubjectOverride[] = []
+const EMPTY_MAP: SubjectOverrideMap = new Map()
+
+const listeners = new Set<() => void>()
+let unsubscribeTable: (() => void) | undefined
+let tableRevision: (() => number) | undefined
+let cachedRecord: SubjectOverridesRecord | undefined
+let cachedRevision: number | undefined
+let notifyOnAttach = false
+
+function currentTableRevision(): number {
+  tableRevision ??= trackTableChanges([subjectOverrides])
+  return tableRevision()
+}
+
+function readSubjectOverridesRecord(): SubjectOverridesRecord {
+  try {
+    const overrides = db
+      .select()
+      .from(subjectOverrides)
+      .all()
+      .map(rowToSubjectOverride)
+    const map = toSubjectOverrideMap(overrides)
+    const signature = subjectOverrideSignature(overrides)
+    return {
+      state: { overrides, ready: true, error: undefined },
+      snapshot: { map, ready: true, signature, error: undefined },
+    }
+  } catch (error) {
+    const failure = error instanceof Error ? error : new Error(String(error))
+    return {
+      state: { overrides: EMPTY_OVERRIDES, ready: false, error: failure },
+      snapshot: {
+        map: EMPTY_MAP,
+        ready: true,
+        signature: "",
+        error: failure,
+      },
+    }
+  }
+}
+
+function getSubjectOverridesRecord(): SubjectOverridesRecord {
+  const revision = currentTableRevision()
+  if (
+    cachedRecord === undefined ||
+    (listeners.size === 0 && cachedRevision !== revision)
+  ) {
+    cachedRecord = readSubjectOverridesRecord()
+    cachedRevision = revision
+  }
+  return cachedRecord
+}
+
+function refreshSubjectOverrides(): void {
+  const revision = currentTableRevision()
+  cachedRecord = readSubjectOverridesRecord()
+  cachedRevision = revision
+  for (const listener of [...listeners]) listener()
+}
+
+function subscribeSubjectOverrides(listener: () => void): () => void {
+  const isFirst = listeners.size === 0
+  listeners.add(listener)
+  if (isFirst) {
+    unsubscribeTable = subscribeToTableChanges(
+      [subjectOverrides],
+      refreshSubjectOverrides,
+    )
+    if (
+      cachedRecord === undefined ||
+      cachedRevision !== currentTableRevision()
+    ) {
+      refreshSubjectOverrides()
+      if (listeners.size > 0) {
+        notifyOnAttach = true
+        queueMicrotask(() => {
+          notifyOnAttach = false
+        })
+      }
+    }
+  } else if (notifyOnAttach) {
+    listener()
+  }
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size > 0) return
+    unsubscribeTable?.()
+    unsubscribeTable = undefined
+    cachedRecord = undefined
+    cachedRevision = undefined
+    notifyOnAttach = false
+  }
+}
+
+function useSubjectOverridesStoreRecord(): SubjectOverridesRecord {
+  return useSyncExternalStore(
+    subscribeSubjectOverrides,
+    getSubjectOverridesRecord,
+  )
+}
+
+function useSubjectOverridesLiveQueryRecord(): SubjectOverridesRecord {
+  const { data, updatedAt, error } = useLiveQuery(
+    db.select().from(subjectOverrides),
+  )
+  const overrides = data.map(rowToSubjectOverride)
+  const ready = updatedAt !== undefined
+  return {
+    state: { overrides, ready, error },
+    snapshot: {
+      map: toSubjectOverrideMap(overrides),
+      // A failed read degrades to "no overrides" (as useEventSubject does)
+      // instead of holding every snapshot consumer in its loading state forever.
+      ready: ready || error !== undefined,
+      signature: subjectOverrideSignature(overrides),
+      error,
+    },
+  }
+}
+
+// Share one SQLite read, map, and signature across every mounted consumer on
+// Home/Calendar/Widgets/Reminders, while preserving partial @/db unit test mocks.
+const useSharedSubjectOverridesRecord: () => SubjectOverridesRecord =
+  typeof db?.select === "function" &&
+  typeof subscribeToTableChanges === "function" &&
+  typeof trackTableChanges === "function"
+    ? useSubjectOverridesStoreRecord
+    : useSubjectOverridesLiveQueryRecord
+
+export function useSubjectOverrides(): SubjectOverridesState {
+  return useSharedSubjectOverridesRecord().state
+}
+
+/** The overrides keyed by normalized title — the input of applySubjectOverride. */
+export function useSubjectOverrideMap(): SubjectOverrideMap {
+  return useSharedSubjectOverridesRecord().snapshot.map
+}
+
 /**
  * The overrides for a surface that caches its presentation (the Calendar page
  * cache, the Home/Agenda range snapshot): the map, whether it is loaded (so a
@@ -70,15 +205,7 @@ export interface SubjectOverrideSnapshot {
  * key its cache on.
  */
 export function useSubjectOverrideSnapshot(): SubjectOverrideSnapshot {
-  const { overrides, ready, error } = useSubjectOverrides()
-  return {
-    map: toSubjectOverrideMap(overrides),
-    // A failed read degrades to "no overrides" (as useEventSubject does)
-    // instead of holding every snapshot consumer in its loading state forever.
-    ready: ready || error !== undefined,
-    signature: subjectOverrideSignature(overrides),
-    error,
-  }
+  return useSharedSubjectOverridesRecord().snapshot
 }
 
 /**
@@ -122,10 +249,11 @@ export interface EventSubjectState {
 export function useEventSubject(
   event: SubjectSource | undefined,
 ): EventSubjectState {
-  const { overrides, ready, error } = useSubjectOverrides()
+  const { state, snapshot } = useSharedSubjectOverridesRecord()
   if (event === undefined) return { subject: undefined, ready: true }
-  if (!ready && error === undefined) return { subject: undefined, ready: false }
-  const subject = applySubjectOverride(event, toSubjectOverrideMap(overrides))
+  if (!state.ready && state.error === undefined)
+    return { subject: undefined, ready: false }
+  const subject = applySubjectOverride(event, snapshot.map)
   return { subject: subject.key === "" ? undefined : subject, ready: true }
 }
 

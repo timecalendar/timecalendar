@@ -12,14 +12,13 @@
 // combining marks in a regex is invisible in review.
 const COMBINING_FIRST = 0x0300
 const COMBINING_LAST = 0x036f
+const COMBINING_MARKS_REGEX = new RegExp(
+  `[\\u0${COMBINING_FIRST.toString(16)}-\\u0${COMBINING_LAST.toString(16)}]`,
+  "g",
+)
 
 function stripCombiningMarks(value: string): string {
-  let stripped = ""
-  for (const char of value) {
-    const code = char.codePointAt(0) ?? 0
-    if (code < COMBINING_FIRST || code > COMBINING_LAST) stripped += char
-  }
-  return stripped
+  return value.replace(COMBINING_MARKS_REGEX, "")
 }
 
 // Ligatures and typographic variants French timetables actually contain.
@@ -30,6 +29,15 @@ const SPECIAL_FOLDS: Readonly<Record<string, string>> = {
   [String.fromCodePoint(0x2019)]: "'", // right single quotation mark
   [String.fromCodePoint(0x2018)]: "'", // left single quotation mark
   [String.fromCodePoint(0x00a0)]: " ", // no-break space
+}
+
+const SPECIAL_FOLDS_REGEX = /[œæß\u2018\u2019\u00a0]/g
+
+function isAsciiOnly(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    if (value.charCodeAt(index) >= 0x80) return false
+  }
+  return true
 }
 
 /** A half-open `[start, end)` range of UTF-16 offsets into a source string. */
@@ -54,20 +62,52 @@ function foldCodePoint(char: string): string {
   return stripCombiningMarks(lower.normalize("NFD"))
 }
 
-/** Fold a string without tracking offsets (queries, keyword tests). */
+/** Fold a string without tracking offsets (queries, index storage, keyword tests). */
 export function foldString(source: string): string {
-  return foldText(source).text
+  if (source.length === 0) return ""
+  if (isAsciiOnly(source)) return source.toLowerCase()
+  return stripCombiningMarks(
+    source
+      .toLowerCase()
+      .replace(SPECIAL_FOLDS_REGEX, (char) => SPECIAL_FOLDS[char] ?? char)
+      .normalize("NFD"),
+  )
 }
 
 /** Fold `source`, keeping a per-unit map back to source offsets. */
 export function foldText(source: string): FoldedText {
+  const length = source.length
+  if (length === 0) return { text: "", starts: [], ends: [] }
+  if (isAsciiOnly(source)) {
+    const starts: number[] = []
+    const ends: number[] = []
+    for (let index = 0; index < length; index += 1) {
+      starts.push(index)
+      ends.push(index + 1)
+    }
+    return { text: source.toLowerCase(), starts, ends }
+  }
   let text = ""
   const starts: number[] = []
   const ends: number[] = []
   let offset = 0
-  for (const char of source) {
+  while (offset < length) {
+    const code = source.charCodeAt(offset)
+    if (code < 0x80) {
+      text +=
+        code >= 65 && code <= 90
+          ? String.fromCharCode(code + 32)
+          : source[offset]!
+      starts.push(offset)
+      ends.push(offset + 1)
+      offset += 1
+      continue
+    }
+    const codePoint = source.codePointAt(offset)!
+    const charLength = codePoint > 0xffff ? 2 : 1
+    const char = source.slice(offset, offset + charLength)
     const folded = foldCodePoint(char)
-    const end = offset + char.length
+    const end = offset + charLength
     if (folded.length === 0) {
       // A dropped combining mark belongs to the character it decorates: grow
       // that character's span over it, so a highlight never ends between a
@@ -79,12 +119,13 @@ export function foldText(source: string): FoldedText {
       ) {
         ends[unit] = end
       }
+    } else {
+      for (let unit = 0; unit < folded.length; unit += 1) {
+        starts.push(offset)
+        ends.push(end)
+      }
+      text += folded
     }
-    for (let unit = 0; unit < folded.length; unit += 1) {
-      starts.push(offset)
-      ends.push(end)
-    }
-    text += folded
     offset = end
   }
   return { text, starts, ends }

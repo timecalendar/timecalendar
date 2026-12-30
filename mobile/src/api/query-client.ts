@@ -13,6 +13,20 @@ import { cancelInFlightApiRequests } from "./mutator"
 // here (R-1 prose-at-the-constant).
 export const QUERY_MAX_AGE_MS = 24 * 60 * 60 * 1000 // 24h — the persister window.
 
+export function isAbortOrTimeoutError(error: unknown): boolean {
+  if (error === null || typeof error !== "object") return false
+  const name = (error as { name?: unknown }).name
+  return name === "AbortError" || name === "TimeoutError"
+}
+
+export function shouldRetryQuery(
+  failureCount: number,
+  error: unknown,
+): boolean {
+  if (isAbortOrTimeoutError(error)) return false
+  return failureCount < 2
+}
+
 const queryDefaults = {
   // Schools/groups are near-static — a non-zero staleTime avoids refetching on
   // every screen focus; with the persister, a restored cache within staleTime
@@ -23,13 +37,13 @@ const queryDefaults = {
   // persist-client requires (ADR 013). Kept equal to maxAge.
   gcTime: QUERY_MAX_AGE_MS,
   // A small bounded retry so a flaky mobile network recovers without spinning
-  // forever; a genuine failure still surfaces isError (the screens render an
-  // accessible error + retry).
-  retry: 2,
+  // forever; aborted/timed-out requests fail immediately after the single 15s
+  // mutator timeout instead of hanging for 48s across 3 sequential timeouts.
+  retry: shouldRetryQuery,
 } as const
 
 // Module-scoped client (one per app), built once. Mounted by the root layout's
-// PersistQueryClientProvider.
+// QueryClientProvider (onboarding lazily attaches the schools/groups persister).
 export const queryClient = new QueryClient({
   defaultOptions: { queries: queryDefaults },
 })
