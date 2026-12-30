@@ -388,6 +388,22 @@ async function importOldBlock(backend: WorkspaceBackend) {
     const { isBlockMissing } = await write(backend, () => Promise.resolve())
     return { error: null, importFailed: isBlockMissing, unreadable: false }
   } catch (error) {
+    if (error instanceof ClosedCalendarError) {
+      return { error, importFailed: false, unreadable: false }
+    }
+    // If the failure also prevented reading `meta` (or `meta` records a handoff),
+    // never publish a potentially handed-over local calendar.
+    const given = await readGivenOnce(backend)
+    if (given.status === "given") {
+      return {
+        error: new ClosedCalendarError(),
+        importFailed: false,
+        unreadable: false,
+      }
+    }
+    if (given.status === "unreadable") {
+      return { error: given.error, importFailed: false, unreadable: true }
+    }
     // An outdated page already asks to be reloaded, which imports again.
     const importFailed = failureOf(error) !== "outdated"
     if (importFailed) reportStoreError("import", error)

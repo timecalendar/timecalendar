@@ -3,6 +3,11 @@ import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query"
 export type Download<Module extends object> = {
   name: string
   load: () => Promise<Module>
+  /**
+   * Surfaces an offline chunk failure immediately instead of pausing
+   * indefinitely in `offlineFirst` mode (for on-demand dialogs behind Suspense).
+   */
+  failWhenOffline?: boolean
 }
 
 export const downloadKey = ({ name }: { name: string }) => ["download", name]
@@ -10,14 +15,20 @@ export const downloadKey = ({ name }: { name: string }) => ["download", name]
 export const downloadQuery = <Module extends object>({
   name,
   load,
+  failWhenOffline = false,
 }: Download<Module>) =>
   queryOptions({
     queryKey: downloadKey({ name }),
     queryFn: load,
     // Explicit so prefetchQuery/fetchQuery keep the standard retry policy too.
-    retry: 3,
-    // Without a network, the browser may still have it. If not, it waits for the network.
-    networkMode: "offlineFirst",
+    retry: failWhenOffline
+      ? (failureCount) =>
+          (typeof navigator === "undefined" || navigator.onLine !== false) &&
+          failureCount < 3
+      : 3,
+    // Without a network, the browser may still have it. On-demand dialogs fail
+    // immediately instead of pausing indefinitely behind Suspense.
+    networkMode: failWhenOffline ? "always" : "offlineFirst",
     // A module does not change, and is not data to compare.
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: Number.POSITIVE_INFINITY,
