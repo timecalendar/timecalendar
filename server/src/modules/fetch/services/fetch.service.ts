@@ -6,7 +6,11 @@ import {
 import { InjectStrategies } from "modules/fetch/decorators/inject-strategies"
 import { CalendarNotModifiedError } from "modules/fetch/fetchers/ical-fetcher"
 import { CalendarSource } from "modules/fetch/models/calendar-source"
-import { FetcherCalendarEvent } from "modules/fetch/models/event.model"
+import {
+  CalendarEventCustomFields,
+  EventTag,
+  FetcherCalendarEvent,
+} from "modules/fetch/models/event.model"
 import {
   FetchContext,
   HttpValidators,
@@ -19,15 +23,24 @@ const DEFAULT_COALESCE_TTL_MS = 30_000
 const DEFAULT_COALESCE_MAX_ENTRIES = 128
 const DEFAULT_COALESCE_MAX_BYTES = 16 * 1024 * 1024
 const DEFAULT_VALIDATOR_MAX_ENTRIES = 4_096
+const DEFAULT_VALIDATOR_TTL_MS = 6 * 60 * 60 * 1000
+const MAX_NESTED_DEPTH = 8
 
 type CachedPayload = {
   events: FetcherCalendarEvent[]
   validators?: HttpValidators
+  degraded: boolean
 }
 
 type CachedEntry = CachedPayload & {
   expiresAt: number
   bytes: number
+}
+
+type CachedValidatorEntry = {
+  validators: HttpValidators
+  contentVersion: string
+  expiresAt: number
 }
 
 type InFlightEntry<T> = {
@@ -42,20 +55,151 @@ type ConditionalInFlightPayload =
       notModified: false
       events: FetcherCalendarEvent[]
       validators?: HttpValidators
+      degraded: boolean
     }
 
 export type ConditionalFetchResult =
   | {
       notModified: true
-      commitValidators: () => void
+      commitValidators: (contentVersion?: string | null) => void
     }
   | {
       notModified: false
       events: FetcherCalendarEvent[]
-      commitValidators: () => void
+      commitValidators: (contentVersion?: string | null) => void
     }
 
 const noop = () => {}
+
+/**
+ * Forces V8 to allocate a fresh flat string decoupled from any parent
+ * `SlicedString` (e.g. a multi-MB raw ICS response buffer).
+ */
+const detachString = (value: string): string =>
+  value.length === 0 ? "" : Buffer.from(value).toString()
+
+const detachValidators = (
+  validators: HttpValidators | undefined,
+): HttpValidators | undefined => {
+  if (!validators) return undefined
+  const etag =
+    validators.etag !== undefined ? detachString(validators.etag) : undefined
+  const lastModified =
+    validators.lastModified !== undefined
+      ? detachString(validators.lastModified)
+      : undefined
+  if (!etag && !lastModified) return undefined
+  return {
+    ...(etag ? { etag } : {}),
+    ...(lastModified ? { lastModified } : {}),
+  }
+}
+
+const cloneValue = (value: unknown, detach: boolean, depth = 0): unknown => {
+  if (typeof value === "string") return detach ? detachString(value) : value
+  if (value === null || typeof value !== "object") return value
+  if (value instanceof Date) return new Date(value.getTime())
+  if (depth >= MAX_NESTED_DEPTH) return value
+  if (Array.isArray(value)) {
+    const len = value.length
+    const out = new Array<unknown>(len)
+    for (let i = 0; i < len; i++) {
+      out[i] = cloneValue(value[i], detach, depth + 1)
+    }
+    return out
+  }
+  const src = value as Record<string, unknown>
+  const keys = Object.keys(src)
+  const out: Record<string, unknown> = {}
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]
+    out[detach ? detachString(key) : key] = cloneValue(
+      src[key],
+      detach,
+      depth + 1,
+    )
+  }
+  return out
+}
+
+const cloneEvent = (
+  ev: FetcherCalendarEvent,
+  detach: boolean,
+): FetcherCalendarEvent => {
+  const str = detach ? detachString : (s: string) => s
+  const teachersLen = ev.teachers.length
+  const teachers = new Array<string>(teachersLen)
+  for (let i = 0; i < teachersLen; i++) teachers[i] = str(ev.teachers[i])
+
+  const tagsLen = ev.tags.length
+  const tags = new Array<EventTag>(tagsLen)
+  for (let i = 0; i < tagsLen; i++) {
+    const tag = ev.tags[i]
+    tags[i] = {
+      name: str(tag.name),
+      color: str(tag.color),
+      icon: str(tag.icon),
+    }
+  }
+
+  const cloned: FetcherCalendarEvent = {
+    uid: str(ev.uid),
+    title: str(ev.title),
+    start: ev.start instanceof Date ? new Date(ev.start.getTime()) : ev.start,
+    end: ev.end instanceof Date ? new Date(ev.end.getTime()) : ev.end,
+    location: str(ev.location),
+    allDay: ev.allDay,
+    description: str(ev.description),
+    teachers,
+    tags,
+    type: ev.type,
+    fields: cloneValue(ev.fields, detach) as CalendarEventCustomFields,
+  }
+  if (ev.source) {
+    cloned.source = {
+      title: str(ev.source.title),
+      location: ev.source.location === null ? null : str(ev.source.location),
+    }
+  }
+  return cloned
+}
+
+const cloneEvents = (
+  events: FetcherCalendarEvent[],
+  detach = false,
+): FetcherCalendarEvent[] => {
+  const len = events.length
+  const out = new Array<FetcherCalendarEvent>(len)
+  for (let i = 0; i < len; i++) {
+    out[i] = cloneEvent(events[i], detach)
+  }
+  return out
+}
+
+const estimateValueBytes = (value: unknown, depth = 0): number => {
+  if (value == null) return 8
+  const kind = typeof value
+  if (kind === "string") return 24 + 2 * (value as string).length
+  if (kind === "number" || kind === "boolean") return 8
+  if (kind !== "object") return 16
+  if (value instanceof Date) return 48
+  if (depth >= MAX_NESTED_DEPTH) return 32
+  if (Array.isArray(value)) {
+    let bytes = 32
+    for (let i = 0; i < value.length; i++) {
+      bytes += estimateValueBytes(value[i], depth + 1)
+    }
+    return bytes
+  }
+  const obj = value as Record<string, unknown>
+  const keys = Object.keys(obj)
+  let bytes = 48
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]
+    bytes += 24 + 2 * key.length + estimateValueBytes(obj[key], depth + 1)
+  }
+  return bytes
+}
 
 const estimateEventsBytes = (events: FetcherCalendarEvent[]): number => {
   let bytes = 64
@@ -67,17 +211,51 @@ const estimateEventsBytes = (events: FetcherCalendarEvent[]): number => {
         (ev.uid.length +
           ev.title.length +
           ev.location.length +
-          ev.description.length)
+          ev.description.length +
+          ev.type.length)
     for (let t = 0; t < ev.teachers.length; t++)
       bytes += 16 + 2 * ev.teachers[t].length
-    for (let g = 0; g < ev.tags.length; g++)
-      bytes += 48 + 2 * ev.tags[g].name.length
+    for (let g = 0; g < ev.tags.length; g++) {
+      const tag = ev.tags[g]
+      bytes += 48 + 2 * (tag.name.length + tag.color.length + tag.icon.length)
+    }
+    if (ev.fields) {
+      bytes += estimateValueBytes(ev.fields)
+    }
     if (ev.source) {
       bytes +=
         48 + 2 * (ev.source.title.length + (ev.source.location?.length ?? 0))
     }
   }
   return bytes
+}
+
+const estimateCacheEntryBytes = (
+  key: string,
+  payload: CachedPayload,
+): number => {
+  let bytes = 64 + 2 * key.length + estimateEventsBytes(payload.events)
+  if (payload.validators) {
+    bytes +=
+      48 +
+      2 *
+        ((payload.validators.etag?.length ?? 0) +
+          (payload.validators.lastModified?.length ?? 0))
+  }
+  return bytes
+}
+
+const mergeValidators = (
+  saved: HttpValidators | undefined,
+  incoming: HttpValidators | undefined,
+): HttpValidators | undefined => {
+  const etag = incoming?.etag ?? saved?.etag
+  const lastModified = incoming?.lastModified ?? saved?.lastModified
+  if (!etag && !lastModified) return undefined
+  return {
+    ...(etag ? { etag } : {}),
+    ...(lastModified ? { lastModified } : {}),
+  }
 }
 
 const validatorsMatch = (
@@ -150,7 +328,7 @@ export class FetchService {
   >()
   private readonly responseCache = new Map<string, CachedEntry>()
   private responseCacheBytes = 0
-  private readonly validatorCache = new Map<string, HttpValidators>()
+  private readonly validatorCache = new Map<string, CachedValidatorEntry>()
 
   private coalescingEnabled = process.env.NODE_ENV !== "test"
   private coalescingTtlMs = DEFAULT_COALESCE_TTL_MS
@@ -159,6 +337,7 @@ export class FetchService {
 
   private conditionalEnabled = process.env.NODE_ENV !== "test"
   private validatorMaxEntries = DEFAULT_VALIDATOR_MAX_ENTRIES
+  private validatorTtlMs = DEFAULT_VALIDATOR_TTL_MS
 
   constructor(@InjectStrategies() strategies: SchoolStrategy[]) {
     this.strategies = [genericStrategy, ...strategies]
@@ -182,17 +361,72 @@ export class FetchService {
   configureConditionalRequests(options: {
     enabled?: boolean
     maxEntries?: number
+    ttlMs?: number
   }): void {
     if (options.enabled !== undefined) this.conditionalEnabled = options.enabled
     if (options.maxEntries !== undefined)
       this.validatorMaxEntries = options.maxEntries
-    this.evictValidators()
+    if (options.ttlMs !== undefined) this.validatorTtlMs = options.ttlMs
+    this.evictValidators(Date.now())
   }
 
   clearCaches(): void {
     this.responseCache.clear()
     this.responseCacheBytes = 0
     this.validatorCache.clear()
+  }
+
+  hasValidator(
+    calendarId: string,
+    calendarSource: CalendarSource,
+    school: string | null,
+  ): boolean {
+    if (!this.conditionalEnabled || !calendarId) return false
+    const validatorKey = this.tryValidatorKey(
+      calendarId,
+      calendarSource,
+      school,
+    )
+    if (!validatorKey) return false
+    return this.getValidator(validatorKey) !== undefined
+  }
+
+  invalidateValidators(
+    calendarId: string,
+    calendarSource: CalendarSource,
+    school: string | null,
+  ): void {
+    if (!calendarId) return
+    const validatorKey = this.tryValidatorKey(
+      calendarId,
+      calendarSource,
+      school,
+    )
+    if (validatorKey) this.validatorCache.delete(validatorKey)
+  }
+
+  private tryValidatorKey(
+    calendarId: string,
+    calendarSource: CalendarSource,
+    school: string | null,
+  ): string | undefined {
+    const classification = classifyCalendarSource(calendarSource.url)
+    if (!classification.accepted) return undefined
+    const { cacheKey } = this.resolveTarget(calendarSource, school)
+    return `${calendarId}\0${cacheKey}`
+  }
+
+  private transformWithMeta(
+    readingStrategy: SchoolStrategy,
+    rawEvents: FetcherCalendarEvent[],
+  ): { events: FetcherCalendarEvent[]; degraded: boolean } {
+    if (typeof readingStrategy.transformEventsWithMeta === "function") {
+      return readingStrategy.transformEventsWithMeta(rawEvents)
+    }
+    return {
+      events: readingStrategy.transformEvents(rawEvents),
+      degraded: false,
+    }
   }
 
   /**
@@ -305,7 +539,7 @@ export class FetchService {
       context,
       this.conditionalEnabled,
     )
-    return payload.events.slice()
+    return cloneEvents(payload.events)
   }
 
   async fetchEventsConditional(
@@ -313,6 +547,7 @@ export class FetchService {
     school: string | null,
     context: FetchContext = {},
     calendarId?: string,
+    contentVersion?: string | null,
   ): Promise<ConditionalFetchResult> {
     const { transformedUrl, readingStrategy, cacheKey } = this.resolveTarget(
       calendarSource,
@@ -340,7 +575,7 @@ export class FetchService {
       )
       return {
         notModified: false,
-        events: payload.events.slice(),
+        events: cloneEvents(payload.events),
         commitValidators: noop,
       }
     }
@@ -350,34 +585,56 @@ export class FetchService {
     }
 
     const validatorKey = `${calendarId}\0${cacheKey}`
-    const savedValidators = this.getValidator(validatorKey)
+    let savedEntry = this.getValidator(validatorKey)
+    if (
+      savedEntry &&
+      (!contentVersion || savedEntry.contentVersion !== contentVersion)
+    ) {
+      this.validatorCache.delete(validatorKey)
+      savedEntry = undefined
+    }
 
     if (this.coalescingEnabled) {
       const cached = this.getResponseCache(cacheKey)
       if (cached) {
         if (
-          savedValidators &&
-          validatorsMatch(savedValidators, cached.validators)
+          savedEntry &&
+          validatorsMatch(savedEntry.validators, cached.validators)
         ) {
+          const boundEntry = savedEntry
           return {
             notModified: true,
-            commitValidators: () =>
-              this.setValidator(
-                validatorKey,
-                cached.validators ?? savedValidators,
-              ),
+            commitValidators: (committedVersion) => {
+              if (
+                committedVersion &&
+                committedVersion === boundEntry.contentVersion
+              ) {
+                this.setValidator(
+                  validatorKey,
+                  mergeValidators(boundEntry.validators, cached.validators),
+                  committedVersion,
+                  boundEntry.expiresAt,
+                )
+              } else {
+                this.validatorCache.delete(validatorKey)
+              }
+            },
           }
         }
         return {
           notModified: false,
-          events: cached.events.slice(),
-          commitValidators: () =>
-            this.setValidator(validatorKey, cached.validators),
+          events: cloneEvents(cached.events),
+          commitValidators: (committedVersion) =>
+            this.setValidator(
+              validatorKey,
+              cached.validators,
+              committedVersion,
+            ),
         }
       }
     }
 
-    if (!savedValidators) {
+    if (!savedEntry) {
       if (this.coalescingEnabled) {
         const payload = await this.fetchCoalesced(
           readingStrategy,
@@ -388,9 +645,15 @@ export class FetchService {
         )
         return {
           notModified: false,
-          events: payload.events.slice(),
-          commitValidators: () =>
-            this.setValidator(validatorKey, payload.validators),
+          events: cloneEvents(payload.events),
+          commitValidators: payload.degraded
+            ? () => this.validatorCache.delete(validatorKey)
+            : (committedVersion) =>
+                this.setValidator(
+                  validatorKey,
+                  payload.validators,
+                  committedVersion,
+                ),
         }
       }
       let capturedValidators: HttpValidators | undefined
@@ -402,33 +665,66 @@ export class FetchService {
           },
         },
       })
+      const { events, degraded } = this.transformWithMeta(
+        readingStrategy,
+        rawEvents,
+      )
       return {
         notModified: false,
-        events: readingStrategy.transformEvents(rawEvents),
-        commitValidators: () =>
-          this.setValidator(validatorKey, capturedValidators),
+        events,
+        commitValidators: degraded
+          ? () => this.validatorCache.delete(validatorKey)
+          : (committedVersion) =>
+              this.setValidator(
+                validatorKey,
+                capturedValidators,
+                committedVersion,
+              ),
       }
     }
 
+    const boundEntry = savedEntry
     const conditionalPayload = await this.fetchConditionalUpstream(
       readingStrategy,
       transformedUrl,
       cacheKey,
-      savedValidators,
+      boundEntry.validators,
       context,
     )
     if (conditionalPayload.notModified) {
       return {
         notModified: true,
-        commitValidators: () =>
-          this.setValidator(validatorKey, conditionalPayload.validators),
+        commitValidators: (committedVersion) => {
+          if (
+            committedVersion &&
+            committedVersion === boundEntry.contentVersion
+          ) {
+            this.setValidator(
+              validatorKey,
+              mergeValidators(
+                boundEntry.validators,
+                conditionalPayload.validators,
+              ),
+              committedVersion,
+              boundEntry.expiresAt,
+            )
+          } else {
+            this.validatorCache.delete(validatorKey)
+          }
+        },
       }
     }
     return {
       notModified: false,
-      events: conditionalPayload.events.slice(),
-      commitValidators: () =>
-        this.setValidator(validatorKey, conditionalPayload.validators),
+      events: cloneEvents(conditionalPayload.events),
+      commitValidators: conditionalPayload.degraded
+        ? () => this.validatorCache.delete(validatorKey)
+        : (committedVersion) =>
+            this.setValidator(
+              validatorKey,
+              conditionalPayload.validators,
+              committedVersion,
+            ),
     }
   }
 
@@ -479,12 +775,18 @@ export class FetchService {
         transformedUrl,
         sharedContext,
       )
-      const events = readingStrategy.transformEvents(rawEvents)
+      const { events, degraded } = this.transformWithMeta(
+        readingStrategy,
+        rawEvents,
+      )
       const payload: CachedPayload = {
         events,
-        validators: capturedValidators,
+        validators: degraded ? undefined : capturedValidators,
+        degraded,
       }
-      this.putResponseCache(cacheKey, payload)
+      if (!degraded) {
+        this.putResponseCache(cacheKey, payload)
+      }
       return payload
     })().finally(() => {
       if (this.inFlight.get(cacheKey) === entry) {
@@ -523,25 +825,32 @@ export class FetchService {
           transformedUrl,
           sharedContext,
         )
-        const events = readingStrategy.transformEvents(rawEvents)
+        const { events, degraded } = this.transformWithMeta(
+          readingStrategy,
+          rawEvents,
+        )
         const payload: CachedPayload = {
           events,
-          validators: capturedValidators,
+          validators: degraded ? undefined : capturedValidators,
+          degraded,
         }
-        if (this.coalescingEnabled) {
+        if (this.coalescingEnabled && !degraded) {
           this.putResponseCache(cacheKey, payload)
         }
         return {
           notModified: false,
           events,
-          validators: capturedValidators,
+          validators: payload.validators,
+          degraded,
         }
       } catch (error) {
         if (error instanceof CalendarNotModifiedError) {
           return {
             notModified: true,
-            validators:
-              error.validators ?? capturedValidators ?? savedValidators,
+            validators: mergeValidators(
+              savedValidators,
+              error.validators ?? capturedValidators,
+            ),
           }
         }
         throw error
@@ -601,13 +910,14 @@ export class FetchService {
 
   private putResponseCache(key: string, payload: CachedPayload): void {
     if (
+      payload.degraded ||
       this.coalescingTtlMs <= 0 ||
       this.coalescingMaxEntries <= 0 ||
       this.coalescingMaxBytes <= 0
     ) {
       return
     }
-    const bytes = estimateEventsBytes(payload.events)
+    const bytes = estimateCacheEntryBytes(key, payload)
     if (bytes > this.coalescingMaxBytes) return
 
     const existing = this.responseCache.get(key)
@@ -617,8 +927,11 @@ export class FetchService {
     }
 
     const now = Date.now()
-    this.responseCache.set(key, {
-      ...payload,
+    const detachedKey = detachString(key)
+    this.responseCache.set(detachedKey, {
+      events: cloneEvents(payload.events, true),
+      validators: detachValidators(payload.validators),
+      degraded: false,
       expiresAt: now + this.coalescingTtlMs,
       bytes,
     })
@@ -645,9 +958,16 @@ export class FetchService {
     }
   }
 
-  private getValidator(key: string): HttpValidators | undefined {
+  private getValidator(
+    key: string,
+    now = Date.now(),
+  ): CachedValidatorEntry | undefined {
     const entry = this.validatorCache.get(key)
     if (!entry) return undefined
+    if (now >= entry.expiresAt) {
+      this.validatorCache.delete(key)
+      return undefined
+    }
     this.validatorCache.delete(key)
     this.validatorCache.set(key, entry)
     return entry
@@ -656,20 +976,38 @@ export class FetchService {
   private setValidator(
     key: string,
     validators: HttpValidators | undefined,
+    contentVersion: string | null | undefined,
+    expiresAt?: number,
   ): void {
     this.validatorCache.delete(key)
     if (
       !validators ||
       (!validators.etag && !validators.lastModified) ||
-      this.validatorMaxEntries <= 0
+      !contentVersion ||
+      this.validatorMaxEntries <= 0 ||
+      this.validatorTtlMs <= 0
     ) {
       return
     }
-    this.validatorCache.set(key, validators)
-    this.evictValidators()
+    const now = Date.now()
+    const effectiveExpiresAt = expiresAt ?? now + this.validatorTtlMs
+    if (now >= effectiveExpiresAt) return
+    const detachedValidators = detachValidators(validators)
+    if (!detachedValidators) return
+    this.validatorCache.set(detachString(key), {
+      validators: detachedValidators,
+      contentVersion: detachString(contentVersion),
+      expiresAt: effectiveExpiresAt,
+    })
+    this.evictValidators(now)
   }
 
-  private evictValidators(): void {
+  private evictValidators(now = Date.now()): void {
+    for (const [key, entry] of this.validatorCache) {
+      if (now >= entry.expiresAt) {
+        this.validatorCache.delete(key)
+      }
+    }
     while (this.validatorCache.size > this.validatorMaxEntries) {
       const oldest = this.validatorCache.keys().next()
       if (oldest.done) break

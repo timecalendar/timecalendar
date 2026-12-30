@@ -180,6 +180,50 @@ const extractValidators = (
   }
 }
 
+const normalizeUrlForCompare = (value: unknown): string | undefined =>
+  typeof value === "string" ? parseUrl(value)?.href : undefined
+
+const stripConditionalHeaders = (
+  headers: Record<string, unknown> | undefined,
+): void => {
+  if (!headers) return
+  for (const key of Object.keys(headers)) {
+    const lower = key.toLowerCase()
+    if (lower === "if-none-match" || lower === "if-modified-since") {
+      delete headers[key]
+    }
+  }
+}
+
+const wasRedirectedToDifferentUrl = (
+  rep: AxiosResponse,
+  normalizedRequestedUrl: string | undefined,
+  redirectedFlag: boolean,
+): boolean => {
+  const request = rep.request as
+    | {
+        res?: { responseUrl?: unknown }
+        _redirectable?: { _redirectCount?: number }
+      }
+    | undefined
+  const responseUrl = normalizeUrlForCompare(request?.res?.responseUrl)
+  if (
+    responseUrl &&
+    normalizedRequestedUrl &&
+    responseUrl !== normalizedRequestedUrl
+  ) {
+    return true
+  }
+  const redirectCount = request?._redirectable?._redirectCount ?? 0
+  if (
+    (redirectedFlag || redirectCount > 0) &&
+    (!responseUrl || responseUrl !== normalizedRequestedUrl)
+  ) {
+    return true
+  }
+  return false
+}
+
 /**
  * Thrown by `IcalFetcher.fetch` only when the caller passed conditional HTTP
  * validators (`If-None-Match` / `If-Modified-Since`) and the upstream replied
@@ -260,6 +304,9 @@ export class IcalFetcher implements Fetcher {
         (status >= 200 && status < 300) || status === 304
     }
 
+    const requestedUrl = axiosConfig.url ?? url
+    const normalizedRequestedUrl = normalizeUrlForCompare(requestedUrl)
+
     let outcome: CalendarFetchOutcome = "cancelled"
     let finalDisposition: CalendarFetchFinalDisposition = "cancelled"
     let lastFailure: CalendarFetchFailure | undefined
@@ -283,21 +330,60 @@ export class IcalFetcher implements Fetcher {
         if (importEffort) importEffort.attemptsLeft--
 
         try {
-          const rep = await axios.request<string>({
-            ...axiosConfig,
-            timeout: Math.min(
-              this.options.attemptTimeoutMs ?? ICAL_ATTEMPT_TIMEOUT_MS,
-              remainingBudget,
-            ),
-          })
+          let redirectedToDifferentUrl = false
+          const buildAttemptConfig = (
+            includeConditional: boolean,
+          ): AxiosRequestConfig => {
+            const { validateStatus, ...baseConfig } = axiosConfig
+            const headers = axiosConfig.headers
+              ? { ...(axiosConfig.headers as Record<string, string>) }
+              : undefined
+            if (!includeConditional) stripConditionalHeaders(headers)
+            return {
+              ...baseConfig,
+              ...(headers ? { headers } : {}),
+              ...(includeConditional && validateStatus
+                ? { validateStatus }
+                : {}),
+              timeout: Math.min(
+                this.options.attemptTimeoutMs ?? ICAL_ATTEMPT_TIMEOUT_MS,
+                Math.max(1, budgetEndsAt - Date.now()),
+              ),
+              beforeRedirect: (options: Record<string, unknown>) => {
+                const targetUrl = normalizeUrlForCompare(options.href)
+                if (!targetUrl || targetUrl !== normalizedRequestedUrl) {
+                  redirectedToDifferentUrl = true
+                  stripConditionalHeaders(
+                    options.headers as Record<string, unknown> | undefined,
+                  )
+                }
+              },
+            }
+          }
+
+          let rep = await axios.request<string>(
+            buildAttemptConfig(hasConditionalHeaders),
+          )
+          let redirected = wasRedirectedToDifferentUrl(
+            rep,
+            normalizedRequestedUrl,
+            redirectedToDifferentUrl,
+          )
 
           if (hasConditionalHeaders && rep.status === 304) {
-            const responseValidators = extractValidators(rep.headers)
-            if (responseValidators)
-              context.conditional?.onResponseValidators?.(responseValidators)
-            outcome = "success"
-            finalDisposition = "success"
-            throw new CalendarNotModifiedError(responseValidators)
+            if (!redirected) {
+              const responseValidators = extractValidators(rep.headers)
+              if (responseValidators)
+                context.conditional?.onResponseValidators?.(responseValidators)
+              outcome = "success"
+              finalDisposition = "success"
+              throw new CalendarNotModifiedError(responseValidators)
+            }
+            // A 304 received after redirecting to a different resource cannot
+            // be trusted against the original URL's validators; refetch
+            // unconditionally without storing validators.
+            rep = await axios.request<string>(buildAttemptConfig(false))
+            redirected = true
           }
 
           let events: FetcherCalendarEvent[]
@@ -323,7 +409,7 @@ export class IcalFetcher implements Fetcher {
               "no_events",
               new Error("No events found"),
             )
-          if (context.conditional?.onResponseValidators) {
+          if (!redirected && context.conditional?.onResponseValidators) {
             const responseValidators = extractValidators(rep.headers)
             if (responseValidators)
               context.conditional.onResponseValidators(responseValidators)

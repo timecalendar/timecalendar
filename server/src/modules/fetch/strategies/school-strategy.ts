@@ -97,6 +97,13 @@ export class SchoolStrategy {
   }
 
   transformEvents(events: FetcherCalendarEvent[]) {
+    return this.transformEventsWithMeta(events).events
+  }
+
+  transformEventsWithMeta(events: FetcherCalendarEvent[]): {
+    events: FetcherCalendarEvent[]
+    degraded: boolean
+  } {
     const pipes = this.compiledPipes
     const pipeLen = pipes.length
     const len = events.length
@@ -109,20 +116,20 @@ export class SchoolStrategy {
       out[i] = ev
     }
     const { reader } = this
-    if (!reader) return out
+    if (!reader) return { events: out, degraded: false }
 
     const memoKey = reader.memoKey
     const templateMemo = new Map<string, ReadTemplate>()
     let count = 0
+    let degraded = false
     const isDone = runWithin(MAX_READING_TIME_MS, () => {
       for (; count < len; count++) {
         const ev = out[count]
         const extra = memoKey ? memoKey(ev) : ""
         if (extra === null) {
-          out[count] = applyReadTemplate(
-            ev,
-            computeReadTemplate(reader, ev).template,
-          )
+          const computed = computeReadTemplate(reader, ev)
+          if (!computed.cacheable) degraded = true
+          out[count] = applyReadTemplate(ev, computed.template)
           continue
         }
         const teachersKey =
@@ -134,11 +141,13 @@ export class SchoolStrategy {
         } else {
           const computed = computeReadTemplate(reader, ev)
           if (computed.cacheable) templateMemo.set(key, computed.template)
+          else degraded = true
           out[count] = applyReadTemplate(ev, computed.template)
         }
       }
     })
     if (!isDone) {
+      degraded = true
       logger.warn(
         `Read ${count} of ${len} classes of ${this.options.school} in time, the others stay as written`,
       )
@@ -148,7 +157,7 @@ export class SchoolStrategy {
           description: withoutPrivateLines(out[count].description),
         }
     }
-    return out
+    return { events: out, degraded }
   }
 
   fetchEvents(url: string, context: FetchContext = {}) {

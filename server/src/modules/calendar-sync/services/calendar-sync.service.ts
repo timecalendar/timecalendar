@@ -52,7 +52,7 @@ type FullFetchedEvents =
       ok: true
       notModified?: false
       events: CalendarEvent[]
-      commitValidators?: () => void
+      commitValidators?: (contentVersion?: string | null) => void
     }
   | {
       ok: false
@@ -65,7 +65,7 @@ type FetchedEvents =
   | {
       ok: true
       notModified: true
-      commitValidators?: () => void
+      commitValidators?: (contentVersion?: string | null) => void
     }
 
 export type CalendarSyncOptions = CalendarSyncContext & {
@@ -173,6 +173,13 @@ export class CalendarSyncService {
             ...context,
             onAttempt: () => this.calendarSyncMetricsService.recordAttempt(),
           }
+          const shouldCheckVersion =
+            Boolean(id) &&
+            (typeof this.fetchService.hasValidator !== "function" ||
+              this.fetchService.hasValidator(id!, source, code))
+          const persistedContentVersion = shouldCheckVersion
+            ? await this.findPersistedContentVersion(id!)
+            : null
           let fetchedEvents: FetchedEvents
           let pastedLink:
             | Awaited<ReturnType<CalendarSyncService["fetchPastedLink"]>>
@@ -184,7 +191,30 @@ export class CalendarSyncService {
                 pastedLink = await this.fetchPastedLink(url, code, fetchContext)
               fetchedEvents =
                 pastedLink?.opened ??
-                (await this.fetchEvents(source, code, fetchContext, id))
+                (await this.fetchEvents(
+                  source,
+                  code,
+                  fetchContext,
+                  id,
+                  persistedContentVersion,
+                ))
+              if (fetchedEvents.ok && fetchedEvents.notModified && id) {
+                const confirmedVersion =
+                  await this.findPersistedContentVersion(id)
+                if (
+                  !confirmedVersion ||
+                  confirmedVersion !== persistedContentVersion
+                ) {
+                  this.fetchService.invalidateValidators?.(id, source, code)
+                  fetchedEvents = await this.fetchEvents(
+                    source,
+                    code,
+                    fetchContext,
+                    id,
+                    null,
+                  )
+                }
+              }
               if (fetchedEvents.ok) {
                 this.calendarSyncMetricsService.recordFetchOutcome(
                   "success",
@@ -290,6 +320,9 @@ export class CalendarSyncService {
                 ),
             )
           } catch (error) {
+            if (id) {
+              this.fetchService.invalidateValidators?.(id, { url: link }, code)
+            }
             const isAbort = isCalendarSyncAbort(error, context.signal)
             // A calendar that was read and not saved is not refreshed. The
             // database can also fail after the deadline, so only the error tells.
@@ -309,7 +342,24 @@ export class CalendarSyncService {
               fetchedEvents.error,
             )
 
-          fetchedEvents.commitValidators?.()
+          if (fetchedEvents.commitValidators) {
+            if (fetchedEvents.notModified) {
+              fetchedEvents.commitValidators(persistedContentVersion)
+            } else if (id) {
+              const committedVersion = await this.findPersistedContentVersion(
+                id,
+              ).catch(() => null)
+              if (committedVersion) {
+                fetchedEvents.commitValidators(committedVersion)
+              } else {
+                this.fetchService.invalidateValidators?.(
+                  id,
+                  { url: link },
+                  code,
+                )
+              }
+            }
+          }
           count()
           span.setStatus({ code: SpanStatusCode.OK })
           return savedCalendar
@@ -443,16 +493,20 @@ export class CalendarSyncService {
     code: string | null,
     context: CalendarSyncContext,
     calendarId: string | undefined,
+    contentVersion?: string | null,
   ): Promise<FetchedEvents>
   private async fetchEvents(
     source: CalendarSource,
     code: string | null,
     context: CalendarSyncContext,
     calendarId?: string,
+    contentVersion?: string | null,
   ): Promise<FetchedEvents> {
     try {
       let fetchedEvents: Awaited<ReturnType<FetchService["fetchEvents"]>>
-      let commitValidators: (() => void) | undefined
+      let commitValidators:
+        | ((contentVersion?: string | null) => void)
+        | undefined
 
       if (
         calendarId &&
@@ -463,6 +517,7 @@ export class CalendarSyncService {
           code,
           context,
           calendarId,
+          contentVersion,
         )
         if (result.notModified) {
           return {
@@ -526,5 +581,16 @@ export class CalendarSyncService {
     }
     const school = await this.schoolRepository.findOneOrFail(schoolId)
     return school.code
+  }
+
+  private async findPersistedContentVersion(
+    calendarId: string,
+  ): Promise<string | null> {
+    if (
+      typeof this.calendarRepository.findPersistedContentVersion !== "function"
+    ) {
+      return null
+    }
+    return this.calendarRepository.findPersistedContentVersion(calendarId)
   }
 }
