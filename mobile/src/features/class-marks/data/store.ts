@@ -10,6 +10,7 @@ import {
   type StudentEdit,
   subjectOverrides,
   subscribeToTableChanges,
+  trackTableChanges,
   type Transaction,
   userCalendars,
   writeStudentEdits,
@@ -64,6 +65,25 @@ let book = emptyMarkBook()
 let source: Source | undefined
 let isConnected = false
 const listeners = new Set<() => void>()
+let timetableRevision: (() => number) | undefined
+let savedTimetable:
+  | { revision: number; timetable: StudentTimetable }
+  | undefined
+
+function currentTimetableRevision(): number {
+  timetableRevision ??= trackTableChanges([calendarEvents, userCalendars])
+  return timetableRevision()
+}
+
+function readCurrentTimetable(): StudentTimetable {
+  if (
+    savedTimetable !== undefined &&
+    savedTimetable.revision === currentTimetableRevision()
+  )
+    return savedTimetable.timetable
+  savedTimetable = undefined
+  return readTimetable()
+}
 
 const textOf = ({ classes, subjects, events }: MarkRows): string =>
   JSON.stringify([classes, [...subjects.values()], [...events]])
@@ -108,7 +128,9 @@ const reuse = <T extends HiddenEventsSet | ExamOverridesSet>(
 ): T => (JSON.stringify(before) === JSON.stringify(next) ? before : next)
 
 /** Reads the marks as they are now. Throws when the database cannot be read. */
-function read(loadToday: () => StudentTimetable = readTimetable): Source {
+function read(
+  loadToday: () => StudentTimetable = readCurrentTimetable,
+): Source {
   const rows = readMarkRows(db)
   const text = textOf(rows)
   const today = needsTimetable(rows) ? loadToday() : null
@@ -153,17 +175,26 @@ function connect(): void {
  * failure does not stop the app: each refresh does it again, before it writes.
  */
 export function startClassMarks(): void {
+  // Register revision tracking before saveMarks so any calendar/class write
+  // after this point invalidates the locally reused timetable.
+  currentTimetableRevision()
+  let loaded: StudentTimetable | undefined
   try {
-    db.transaction(saveMarks)
+    loaded = db.transaction(saveMarks)
   } catch (error) {
     recordUnknownError(error, "class-marks/save")
   }
+  if (loaded !== undefined)
+    savedTimetable = { revision: currentTimetableRevision(), timetable: loaded }
   if (isConnected) refresh()
   else connect()
 }
 
 /** Right after the timetable was replaced: the database tells it a moment later. */
-export const showMarksOfNewTimetable = (): void => refresh(loadTimetable)
+export const showMarksOfNewTimetable = (): void => {
+  savedTimetable = undefined
+  refresh(loadTimetable)
+}
 
 /**
  * An exam mark is on one date. The event that takes one is read again here, whoever asks:
@@ -191,7 +222,7 @@ export function editMarks(
       placeLearned(tx)
       const held = date && holdDate(tx, date, say)
       const rows = readMarkRows(tx)
-      const timetable = readTimetable()
+      const timetable = readCurrentTimetable()
       // Most times it is what the screens show already.
       const shown = source?.text === textOf(rows) ? source.placed : null
       const placed =

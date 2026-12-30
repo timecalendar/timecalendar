@@ -631,3 +631,270 @@ describe("a calendar that moves", () => {
     expect(row(db.select().from(userCalendars).all()).name).toBe("A")
   })
 })
+
+describe("putAll fast-path parity", () => {
+  const FULL_BATCH: readonly SyncOperation[] = [
+    // Calendar with full server metadata
+    {
+      do: "put",
+      kind: "calendar",
+      record: "sub-1",
+      fields: { name: "L3 Info", visible: true, color: "#112233" },
+      calendar: serverCalendar("srv-1"),
+    },
+    // Calendar with optional color omitted and unavailable (calendar: null)
+    {
+      do: "put",
+      kind: "calendar",
+      record: "sub-2",
+      fields: { name: "Archived", visible: false },
+      calendar: null,
+    },
+    // Subject with nullable boolean hidden = null (cleared), true, false, and omitted
+    {
+      do: "put",
+      kind: "subject",
+      record: "subj-cleared",
+      fields: {
+        rawTitle: "Maths",
+        title: null,
+        color: null,
+        hidden: null,
+        exam: null,
+      },
+    },
+    {
+      do: "put",
+      kind: "subject",
+      record: "subj-true",
+      fields: {
+        title: "Algorithmique",
+        emoji: "📘",
+        note: "Salle 4",
+        hidden: true,
+        exam: "yes",
+      },
+    },
+    {
+      do: "put",
+      kind: "subject",
+      record: "subj-false",
+      fields: { rawTitle: "Droit", hidden: false, exam: "no" },
+    },
+    {
+      do: "put",
+      kind: "subject",
+      record: "subj-minimal",
+      fields: { note: "Only note" },
+    },
+    // ClassMark with hidden = null, true, false, omitted
+    {
+      do: "put",
+      kind: "classMark",
+      record: "mark-null",
+      fields: { hidden: null, exam: null },
+    },
+    {
+      do: "put",
+      kind: "classMark",
+      record: "mark-full",
+      fields: {
+        class: {
+          uid: "cls-1",
+          title: "Algèbre",
+          start: FROM,
+          calendarId: "srv-1",
+        },
+        hidden: true,
+        exam: "yes",
+      },
+    },
+    {
+      do: "put",
+      kind: "classMark",
+      record: "mark-false",
+      fields: { hidden: false, exam: "no" },
+    },
+    // PersonalEvent with optional fields omitted, cleared, and populated
+    {
+      do: "put",
+      kind: "personalEvent",
+      record: "ev-min",
+      fields: {
+        title: "Révisions",
+        color: "#445566",
+        time: { startsAt: FROM, endsAt: TO },
+      },
+    },
+    {
+      do: "put",
+      kind: "personalEvent",
+      record: "ev-full",
+      fields: {
+        title: "Partiel",
+        color: "#AA0000",
+        time: {
+          startsAt: "2027-01-11T08:00:00Z",
+          endsAt: "2027-01-11T10:00:00Z",
+        },
+        location: "Amphi A",
+        description: null,
+        exam: "yes",
+        repeat: { every: 1, unit: "week" },
+        partOf: null,
+      },
+    },
+    // Tasks with all owner variants and done omitted / true / false
+    {
+      do: "put",
+      kind: "task",
+      record: "task-pe",
+      fields: {
+        owner: { personalEvent: "ev-min" },
+        text: "Relire le cours",
+      },
+    },
+    {
+      do: "put",
+      kind: "task",
+      record: "task-cls",
+      fields: {
+        owner: {
+          class: {
+            uid: "cls-1",
+            title: "Algèbre",
+            start: FROM,
+            calendarId: "srv-1",
+          },
+        },
+        text: "Faire les exercices",
+        done: true,
+        position: "a0",
+      },
+    },
+    {
+      do: "put",
+      kind: "task",
+      record: "task-cid",
+      fields: {
+        owner: { classId: "cls-2" },
+        text: "Apporter la blouse",
+        done: false,
+      },
+    },
+    // DateMark
+    {
+      do: "put",
+      kind: "dateMark",
+      record: "dm-1",
+      fields: {
+        date: { event: "ev-full", day: "2027-01-18" },
+        hidden: true,
+      },
+    },
+    {
+      do: "put",
+      kind: "dateMark",
+      record: "dm-2",
+      fields: {
+        date: { event: "ev-full", day: "2027-01-25" },
+        hidden: false,
+      },
+    },
+  ]
+
+  it("produces byte-identical SQLite rows across all 6 record kinds compared to the baseline path", () => {
+    // 1. Run putAll through the fast-path (no sync_unknown rows present)
+    const fastStatements: string[] = []
+    database.onExecute = (source) => fastStatements.push(source)
+    write(FULL_BATCH)
+    database.onExecute = undefined
+    const fastDump = dump(database)
+
+    // Verify no per-record findRow SELECTs ran during the fast-path
+    const perRowSelects = fastStatements.filter((sql) =>
+      /^select .+ where .+ = \?$/iu.test(sql),
+    )
+    expect(perRowSelects).toEqual([])
+
+    // Verify nullable booleans stay SQL NULL when cleared or omitted (never 0)
+    const rawSubjectCleared = database.sqlite
+      .prepare(
+        `SELECT hidden, field_states FROM subject_overrides WHERE normalized_key = 'subj-cleared'`,
+      )
+      .get() as { hidden: number | null; field_states: string | null }
+    expect(rawSubjectCleared.hidden).toBeNull()
+    const rawSubjectMinimal = database.sqlite
+      .prepare(
+        `SELECT hidden FROM subject_overrides WHERE normalized_key = 'subj-minimal'`,
+      )
+      .get() as { hidden: number | null }
+    expect(rawSubjectMinimal.hidden).toBeNull()
+    const rawMarkNull = database.sqlite
+      .prepare(`SELECT hidden FROM class_marks WHERE key = 'mark-null'`)
+      .get() as { hidden: number | null }
+    expect(rawMarkNull.hidden).toBeNull()
+
+    // 2. Run the exact same batch with a dummy sync_unknown row present so
+    //    writeDeviceData takes the baseline (findRow + statements.insert) path.
+    clearAppDatabase(database)
+    database.sqlite.exec(
+      `INSERT INTO sync_unknown VALUES ('other_kind', 'x', '{"a":1}', 1)`,
+    )
+    write(FULL_BATCH)
+    database.sqlite.exec(`DELETE FROM sync_unknown`)
+    const baselineDump = dump(database)
+
+    expect(fastDump).toEqual(baselineDump)
+  })
+
+  it("handles duplicate records and matching calendar server IDs within one putAll batch", () => {
+    write([
+      {
+        do: "put",
+        kind: "personalEvent",
+        record: "ev-dup",
+        fields: {
+          title: "First",
+          color: "#111111",
+          time: { startsAt: FROM, endsAt: TO },
+        },
+      },
+      {
+        do: "put",
+        kind: "personalEvent",
+        record: "ev-dup",
+        fields: { title: "Second" },
+      },
+      {
+        do: "put",
+        kind: "calendar",
+        record: "sub-a",
+        fields: { name: "First Cal", visible: true },
+        calendar: serverCalendar("same-server-id"),
+      },
+      {
+        do: "put",
+        kind: "calendar",
+        record: "sub-b",
+        fields: { name: "Renamed Cal", visible: true },
+        calendar: serverCalendar("same-server-id"),
+      },
+    ])
+
+    expect(
+      db
+        .select()
+        .from(personalEvents)
+        .where(eq(personalEvents.uid, "ev-dup"))
+        .get()?.title,
+    ).toBe("Second")
+    const calendars = db.select().from(userCalendars).all()
+    expect(calendars).toHaveLength(1)
+    expect(calendars[0]).toMatchObject({
+      id: "same-server-id",
+      subscriptionId: "sub-b",
+      name: "Renamed Cal",
+    })
+  })
+})

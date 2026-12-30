@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import ContentPasteRounded from "@mui/icons-material/ContentPasteRounded"
 import Stack from "@mui/material/Stack"
 import { zodResolver } from "@hookform/resolvers/zod"
