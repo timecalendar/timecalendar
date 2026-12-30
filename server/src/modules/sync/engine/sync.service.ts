@@ -51,19 +51,24 @@ export class SyncService {
   ) {}
 
   /**
-   * Answers one request of this person. The account is read here, and again
-   * under its lock: the one a guard read before may be gone. The body is what a
-   * device sent. A test may call this without a server, with a clock of its own.
+   * Answers one request of this person. When a guard already loaded `Account`,
+   * warm no-op polls reuse it without a second unlocked read; any write,
+   * download, or restore still re-reads the account under its lock. The body is
+   * what a device sent. A test may call this without a server, with a clock of
+   * its own.
    */
   async sync(
     person: Login,
     body: unknown,
     now = new Date(),
+    preloadedAccount?: Account,
   ): Promise<SyncAnswer> {
     const request = readRequest(body)
+    const preloaded =
+      preloadedAccount ?? (person instanceof Account ? person : undefined)
     try {
       const { answer, fullDownload } =
-        (await this.answerWithoutLock(person, request, now)) ??
+        (await this.answerWithoutLock(person, request, now, preloaded)) ??
         (await this.store.inTransaction((manager) =>
           this.answerLocked(manager, person, request, now),
         ))
@@ -79,13 +84,34 @@ export class SyncService {
     person: Login,
     request: ReadRequest,
     now: Date,
+    preloaded?: Account,
   ): Promise<Done | null> {
     const { manager } = this.store
+    const { changes, position } = request
+
+    if (
+      preloaded &&
+      preloaded.id === request.account &&
+      preloaded.issuer === person.issuer &&
+      preloaded.subject === person.subject &&
+      !preloaded.blockedAt &&
+      !isOfAnotherEpoch(request, preloaded)
+    ) {
+      if (changes.length > 0 || position !== preloaded.version) return null
+
+      await this.store.markUsed(manager, preloaded, now)
+      const page = new SyncPage(
+        preloaded.epoch,
+        restoresFor(request, preloaded),
+        none,
+      )
+      return { answer: page.answer({ position, count: preloaded.liveRecords }) }
+    }
+
     const found = await this.store.findAccount(manager, person)
     const account = await this.checkAccount(manager, person, request, found)
     if (isOfAnotherEpoch(request, account))
       return { answer: restart(account), fullDownload: "other_epoch" }
-    const { changes, position } = request
     if (changes.length > 0 || position !== account.version) return null
 
     await this.store.markUsed(manager, account, now)

@@ -18,17 +18,13 @@ type SchoolsGridProps = {
 
 const MemoSchoolCard = memo(SchoolCardUI)
 
-const cardItemSx = {
-  contentVisibility: "auto",
-  containIntrinsicSize: "auto 96px",
-} as const
-
 /** The searchable school directory. */
 export function SchoolsGrid({ schools }: SchoolsGridProps) {
   const { t } = useTranslation("school")
   const { searchTerm, setSearchTerm, resetSearch, filteredSchools } =
     useSchoolSearch(schools)
   const deferredSchools = useDeferredValue(filteredSchools)
+  const cardCta = t("directory.card.cta")
 
   return (
     <Box component="section" sx={{ py: { xs: 8, md: 12 } }}>
@@ -74,9 +70,15 @@ export function SchoolsGrid({ schools }: SchoolsGridProps) {
               key={school.id}
               size={{ xs: 12, sm: 6, lg: 4 }}
               role="listitem"
-              sx={cardItemSx}
             >
-              <MemoSchoolCard school={school} />
+              <MemoSchoolCard
+                school={school}
+                linkLabel={t("directory.card.linkLabel", {
+                  school: school.name,
+                })}
+                ctaLabel={cardCta}
+                logoAlt={t("directory.card.logoAlt", { school: school.name })}
+              />
             </Grid>
           ))}
         </Grid>

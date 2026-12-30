@@ -76,7 +76,7 @@ export class SyncController {
     @Body() body: unknown,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SyncAnswer> {
-    const answer = await this.service.sync(account, body)
+    const answer = await this.service.sync(account, body, undefined, account)
     describeSync(res, body as SyncRequest, answer)
     return answer
   }

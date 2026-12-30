@@ -1,11 +1,6 @@
 import Box from "@mui/material/Box"
-import {
-  addDays,
-  addMonths,
-  isSameDay,
-  isSameMonth,
-  startOfMonth,
-} from "date-fns"
+import { addDays, addMonths, format, isSameMonth, startOfMonth } from "date-fns"
+import { fr } from "date-fns/locale"
 import { memo, useMemo, useState } from "react"
 import {
   busyDayKeys,
@@ -40,8 +35,34 @@ export const MiniMonthCalendar = memo(function MiniMonthCalendar({
 }: MiniMonthCalendarProps) {
   const [month, setMonth] = useState(() => startOfMonth(anchorDate))
   const monthTime = month.getTime()
-  const gridStart = startOfCalendarWeek(month)
+
+  // Stable cell metadata per month so week navigation within a month lets
+  // unchanged MiniMonthDayUI cells bail out through React.memo.
+  const rows = useMemo(() => {
+    const monthDate = new Date(monthTime)
+    const gridStart = startOfCalendarWeek(monthDate)
+    return Array.from({ length: 6 }, (_, row) =>
+      Array.from({ length: 7 }, (_, column) => {
+        const date = addDays(gridStart, row * 7 + column)
+        return {
+          date,
+          time: date.getTime(),
+          column,
+          inMonth: isSameMonth(date, monthDate),
+          dayKey: formatDayKey(date),
+          dayNumber: date.getDate(),
+          ariaLabel: format(date, "EEEE d MMMM yyyy", { locale: fr }),
+        }
+      }),
+    )
+  }, [monthTime])
+
   const activeWeek = weekRange(anchorDate)
+  const activeStart = activeWeek.start.getTime()
+  const activeEnd = activeWeek.end.getTime()
+  const todayKey = formatDayKey(now)
+  const selectedKey = formatDayKey(anchorDate)
+
   const busyDays = useMemo(() => {
     const start = startOfCalendarWeek(new Date(monthTime))
     const shown = datesInRange(events, {
@@ -50,7 +71,11 @@ export const MiniMonthCalendar = memo(function MiniMonthCalendar({
     })
     return busyDayKeys(shown, start, DAYS_ON_SCREEN)
   }, [events, monthTime])
-  const title = formatMonthTitle(month)
+
+  const title = useMemo(
+    () => formatMonthTitle(new Date(monthTime)),
+    [monthTime],
+  )
 
   return (
     <Box>
@@ -85,26 +110,23 @@ export const MiniMonthCalendar = memo(function MiniMonthCalendar({
             </Box>
           ))}
         </Box>
-        {Array.from({ length: 6 }, (_, row) => (
+        {rows.map((week, row) => (
           <Box key={row} sx={{ display: "contents" }}>
-            {Array.from({ length: 7 }, (_, column) => {
-              const date = addDays(gridStart, row * 7 + column)
-              return (
-                <MiniMonthDayUI
-                  key={column}
-                  date={date}
-                  column={column}
-                  inMonth={isSameMonth(date, month)}
-                  today={isSameDay(date, now)}
-                  selected={isSameDay(date, anchorDate)}
-                  inActiveWeek={
-                    date >= activeWeek.start && date < activeWeek.end
-                  }
-                  busy={busyDays.has(formatDayKey(date))}
-                  onSelect={onSelectDate}
-                />
-              )
-            })}
+            {week.map((cell) => (
+              <MiniMonthDayUI
+                key={cell.column}
+                date={cell.date}
+                column={cell.column}
+                inMonth={cell.inMonth}
+                today={cell.dayKey === todayKey}
+                selected={cell.dayKey === selectedKey}
+                inActiveWeek={cell.time >= activeStart && cell.time < activeEnd}
+                busy={busyDays.has(cell.dayKey)}
+                ariaLabel={cell.ariaLabel}
+                dayNumber={cell.dayNumber}
+                onSelect={onSelectDate}
+              />
+            ))}
           </Box>
         ))}
       </Box>
