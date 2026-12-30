@@ -1,5 +1,6 @@
 import {
   annotateOutgoingHttpSpan,
+  createNodeInstrumentations,
   sanitizedOutgoingHttpAttributes,
 } from "./instrumentations"
 
@@ -54,5 +55,22 @@ describe("outgoing HTTP span sanitization", () => {
     expect(JSON.stringify(attributes)).not.toMatch(
       /private\.example|student|top-secret|raw-host|password/,
     )
+  })
+
+  it("enables only the lean set of Node auto-instrumentations", () => {
+    const groups = createNodeInstrumentations() as unknown as {
+      instrumentationName: string
+    }[][]
+    const names = groups
+      .flat()
+      .map((instrumentation) => instrumentation.instrumentationName)
+      .sort()
+
+    expect(names).toEqual([
+      "@opentelemetry/instrumentation-http",
+      "@opentelemetry/instrumentation-pg",
+      "@opentelemetry/instrumentation-runtime-node",
+      "@opentelemetry/instrumentation-undici",
+    ])
   })
 })
