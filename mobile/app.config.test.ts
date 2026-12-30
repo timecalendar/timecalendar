@@ -474,14 +474,10 @@ describe("Store compliance configuration", () => {
         ]),
       )
       expect(reasons).toEqual({
-        NSPrivacyAccessedAPICategoryUserDefaults: ["CA92.1"],
-        NSPrivacyAccessedAPICategoryFileTimestamp: [
-          "C617.1",
-          "0A2A.1",
-          "3B52.1",
-        ],
+        NSPrivacyAccessedAPICategoryUserDefaults: ["CA92.1", "1C8F.1"],
+        NSPrivacyAccessedAPICategoryFileTimestamp: ["C617.1"],
         NSPrivacyAccessedAPICategorySystemBootTime: ["35F9.1"],
-        NSPrivacyAccessedAPICategoryDiskSpace: ["E174.1", "85F4.1"],
+        NSPrivacyAccessedAPICategoryDiskSpace: ["E174.1"],
       })
     },
   )

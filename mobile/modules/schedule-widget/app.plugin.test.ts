@@ -141,6 +141,28 @@ describe("schedule-widget app.plugin", () => {
       sources.files!.map((file) => file.comment.replaceAll('"', "")),
     ).toEqual(SWIFT_FILES.map((name) => `${name} in Sources`))
 
+    // In the widget, and in no other target: the app has its own.
+    const resources =
+      objects.PBXResourcesBuildPhase![
+        target.buildPhases!.find((phase) => phase.comment === "Resources")!
+          .value
+      ]!
+    expect(resources.files!.map((file) => file.comment)).toEqual([
+      "PrivacyInfo.xcprivacy in Resources",
+    ])
+    const { fileRef } = objects.PBXBuildFile![resources.files![0]!.value]!
+    expect(objects.PBXFileReference![fileRef as string]).toMatchObject({
+      path: "PrivacyInfo.xcprivacy",
+      lastKnownFileType: "text.xml",
+    })
+    expect(
+      Object.values(objects.PBXGroup!).filter((group) =>
+        (group.children as { value: string }[] | undefined)?.some(
+          ({ value }) => value === fileRef,
+        ),
+      ),
+    ).toEqual([expect.objectContaining({ path: "TimeCalendarWidget" })])
+
     for (const configuration of targetConfigurations(project, target)) {
       expect(configuration.buildSettings).toMatchObject({
         PRODUCT_BUNDLE_IDENTIFIER: '"com.example.app.TimeCalendarWidget"',
@@ -212,6 +234,35 @@ describe("schedule-widget app.plugin", () => {
     }
   })
 
+  it("adds the privacy manifest once to a widget made before it existed", () => {
+    const options = {
+      bundleIdentifier: "com.example.app",
+      swiftFiles: SWIFT_FILES,
+    }
+    const project = plugin.addWidgetExtensionTarget(loadFixture(), options)
+    const objects = project.hash.project.objects
+    const phase = plugin
+      .findWidgetTarget(project)!
+      .buildPhases!.find(({ comment }) => comment === "Resources")!
+    const resources = objects.PBXResourcesBuildPhase![phase.value]!
+    const group = Object.values(objects.PBXGroup!).find(
+      ({ path }) => path === "TimeCalendarWidget",
+    ) as { children: { comment: string }[] }
+    const manifests = () =>
+      group.children.filter(
+        ({ comment }) => comment === "PrivacyInfo.xcprivacy",
+      )
+
+    resources.files = []
+    group.children = group.children.filter(
+      (child) => !manifests().includes(child),
+    )
+    plugin.addWidgetExtensionTarget(project, options)
+    plugin.addWidgetExtensionTarget(project, options)
+    expect(resources.files).toHaveLength(1)
+    expect(manifests()).toHaveLength(1)
+  })
+
   it("writes the extension sources, Info.plist and entitlements", async () => {
     const root = mkdtempSync(join(tmpdir(), "schedule-widget-ios-"))
     try {
@@ -243,6 +294,21 @@ describe("schedule-widget app.plugin", () => {
       expect(readFileSync(join(dir, "ScheduleWidget.swift"), "utf8")).toContain(
         "@main",
       )
+      // 1C8F.1: defaults shared inside one App Group, which is all it reads.
+      expect(
+        plist.parse(readFileSync(join(dir, "PrivacyInfo.xcprivacy"), "utf8")),
+      ).toEqual({
+        NSPrivacyTracking: false,
+        NSPrivacyTrackingDomains: [],
+        NSPrivacyCollectedDataTypes: [],
+        NSPrivacyAccessedAPITypes: [
+          {
+            NSPrivacyAccessedAPIType:
+              "NSPrivacyAccessedAPICategoryUserDefaults",
+            NSPrivacyAccessedAPITypeReasons: ["1C8F.1"],
+          },
+        ],
+      })
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

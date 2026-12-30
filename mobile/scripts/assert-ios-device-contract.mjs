@@ -8,6 +8,11 @@ const require = createRequire(import.meta.url)
 const plist = require("@expo/plist").default
 const xcode = require("xcode")
 const { addWatchTargets } = require("../watch/app.plugin.js")
+const {
+  addWidgetExtensionTarget,
+  findWidgetTarget,
+  TARGET_NAME: WIDGET_NAME,
+} = require("../modules/schedule-widget/app.plugin.js")
 
 const SDK_PROJECT = fileURLToPath(
   new URL("../plugins/__fixtures__/sdk58/project.pbxproj", import.meta.url),
@@ -23,11 +28,18 @@ const REQUIRED_ORIENTATIONS = new Set([
 
 const REQUIRED_LOCALIZATIONS = ["fr", "en"]
 const REQUIRED_API_REASONS = {
-  NSPrivacyAccessedAPICategoryUserDefaults: ["CA92.1"],
-  NSPrivacyAccessedAPICategoryFileTimestamp: ["C617.1", "0A2A.1", "3B52.1"],
+  NSPrivacyAccessedAPICategoryUserDefaults: ["CA92.1", "1C8F.1"],
+  NSPrivacyAccessedAPICategoryFileTimestamp: ["C617.1"],
   NSPrivacyAccessedAPICategorySystemBootTime: ["35F9.1"],
-  NSPrivacyAccessedAPICategoryDiskSpace: ["E174.1", "85F4.1"],
+  NSPrivacyAccessedAPICategoryDiskSpace: ["E174.1"],
 }
+
+// The widget only reads the App Group that the app writes.
+const WIDGET_API_REASONS = {
+  NSPrivacyAccessedAPICategoryUserDefaults: ["1C8F.1"],
+}
+const PRIVACY_MANIFEST = "PrivacyInfo.xcprivacy"
+const WIDGET_MANIFEST_PATH = path.join(WIDGET_NAME, PRIVACY_MANIFEST)
 
 const unquote = (value) => String(value).replace(/^"|"$/g, "")
 
@@ -189,6 +201,53 @@ export const verifyPrivacyManifest = (privacyManifest) => {
   return { accessedApiCategories: [...accessed.keys()] }
 }
 
+/** The manifest of the widget says what its own binary uses, and no more. */
+export const verifyWidgetPrivacyManifest = (privacyManifest) => {
+  assert.equal(privacyManifest.NSPrivacyTracking, false)
+  assert.deepEqual(
+    Object.fromEntries(
+      (privacyManifest.NSPrivacyAccessedAPITypes ?? []).map((entry) => [
+        entry.NSPrivacyAccessedAPIType,
+        entry.NSPrivacyAccessedAPITypeReasons,
+      ]),
+    ),
+    WIDGET_API_REASONS,
+    `${WIDGET_NAME} must declare the App Group reason, and only it`,
+  )
+}
+
+/** Where a file is, from the folder of the project: each group can add a folder. */
+const resolveInGroups = (objects, id) => {
+  const item = objects.PBXFileReference[id] ?? objects.PBXGroup[id]
+  const parent = Object.keys(objects.PBXGroup).find((key) =>
+    objects.PBXGroup[key].children?.some(({ value }) => value === id),
+  )
+  return path.join(
+    parent ? resolveInGroups(objects, parent) : "",
+    item?.path ? unquote(item.path) : "",
+  )
+}
+
+/**
+ * A manifest that is in the folder but not in Resources never reaches the store.
+ * `expected` is its path from the folder of the project: every target calls it the same.
+ */
+export const verifyPrivacyManifestIsBuilt = (project, target, expected) => {
+  const objects = project.hash.project.objects
+  const { value } = target.buildPhases.find(
+    ({ comment }) => comment === "Resources",
+  )
+  const paths = objects.PBXResourcesBuildPhase[value].files.map((file) => {
+    const { fileRef } = objects.PBXBuildFile[file.value]
+    return resolveInGroups(objects, fileRef)
+  })
+  assert.deepEqual(
+    paths.filter((file) => path.basename(file) === PRIVACY_MANIFEST),
+    [expected],
+    `${unquote(target.name)} must build ${expected} once`,
+  )
+}
+
 const findProjectFile = (iosRoot) => {
   const projects = fs
     .readdirSync(iosRoot, { withFileTypes: true })
@@ -238,6 +297,19 @@ export const verifyGeneratedProject = (iosRoot) => {
   const { accessedApiCategories } = verifyPrivacyManifest(
     plist.parse(fs.readFileSync(privacyManifestPath, "utf8")),
   )
+  const widgetTarget = findWidgetTarget(project)
+  assert.ok(widgetTarget, `Target ${WIDGET_NAME} is missing`)
+  verifyWidgetPrivacyManifest(
+    plist.parse(
+      fs.readFileSync(path.join(iosRoot, WIDGET_MANIFEST_PATH), "utf8"),
+    ),
+  )
+  verifyPrivacyManifestIsBuilt(
+    project,
+    applicationTarget,
+    path.relative(iosRoot, privacyManifestPath),
+  )
+  verifyPrivacyManifestIsBuilt(project, widgetTarget, WIDGET_MANIFEST_PATH)
   for (const locale of REQUIRED_LOCALIZATIONS) {
     const stringsPath = path.join(
       appRoot,
@@ -466,10 +538,44 @@ const runSelfTest = () => {
     /must not be used for tracking/,
   )
 
+  const widgetPrivacyManifest = {
+    NSPrivacyTracking: false,
+    NSPrivacyAccessedAPITypes: [
+      {
+        NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
+        NSPrivacyAccessedAPITypeReasons: ["1C8F.1"],
+      },
+    ],
+  }
+  verifyWidgetPrivacyManifest(widgetPrivacyManifest)
+  assert.throws(
+    () =>
+      verifyWidgetPrivacyManifest({
+        ...widgetPrivacyManifest,
+        NSPrivacyAccessedAPITypes: [],
+      }),
+    /must declare the App Group reason/,
+  )
+
   // The watch app is an application too, whatever the order of the targets.
   const project = xcode.project(SDK_PROJECT)
   project.parseSync()
   const phone = findApplicationTarget(project)
+  addWidgetExtensionTarget(project, {
+    bundleIdentifier: "com.example.app",
+    swiftFiles: [],
+  })
+  const widget = findWidgetTarget(project)
+  verifyPrivacyManifestIsBuilt(project, widget, WIDGET_MANIFEST_PATH)
+  assert.throws(
+    () =>
+      verifyPrivacyManifestIsBuilt(
+        project,
+        widget,
+        path.join("TimeCalendar", PRIVACY_MANIFEST),
+      ),
+    /must build TimeCalendar\/PrivacyInfo\.xcprivacy once/,
+  )
   addWatchTargets(project, {
     bundleIdentifier: "com.example.app",
     files: { TimeCalendarWatch: [], TimeCalendarWatchWidget: [] },
@@ -480,6 +586,14 @@ const runSelfTest = () => {
     "TimeCalendarWatch",
   )
   assert.equal(findApplicationTarget(project), phone)
+  verifyPrivacyManifestIsBuilt(project, widget, WIDGET_MANIFEST_PATH)
+  project.hash.project.objects.PBXResourcesBuildPhase[
+    widget.buildPhases.find(({ comment }) => comment === "Resources").value
+  ].files = []
+  assert.throws(
+    () => verifyPrivacyManifestIsBuilt(project, widget, WIDGET_MANIFEST_PATH),
+    /must build TimeCalendarWidget\/PrivacyInfo\.xcprivacy once/,
+  )
 
   verifyAppDelegateFirebase("FirebaseApp.configure()")
   assert.throws(

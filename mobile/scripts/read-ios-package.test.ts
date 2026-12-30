@@ -116,6 +116,18 @@ function fatProgram(programs: { processor: number; content: Buffer }[]) {
   ])
 }
 
+function privacyManifest(reasons: string[] | string, tracks = false) {
+  return plist.build({
+    NSPrivacyTracking: tracks,
+    NSPrivacyAccessedAPITypes: [
+      {
+        NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
+        NSPrivacyAccessedAPITypeReasons: reasons,
+      },
+    ],
+  })
+}
+
 /** Writes an app with these parts, each one changed as asked. */
 function writeApp(
   parts: string[],
@@ -163,7 +175,7 @@ function writeApp(
       "Program",
       programs.length === 1 ? programs[0]!.content : fatProgram(programs),
     )
-    write("PrivacyInfo.xcprivacy", "")
+    write("PrivacyInfo.xcprivacy", privacyManifest(["CA92.1", "1C8F.1"]))
     write("Assets.car", "")
     if (profile) {
       const { until = NEXT_YEAR, ...allowed } = profile
@@ -576,6 +588,45 @@ describe("a file that is not a package", () => {
     fs.symlinkSync("PrivacyInfo.xcprivacy", path.join(app, "Same"))
     expect(run(zip("-y")).status).toBe(0)
   })
+})
+
+it("asks every part inside the iPhone app for its privacy manifest", () => {
+  for (const part of [WIDGET, WATCH, WATCH_WIDGET]) {
+    const app = writeApp(
+      ALL,
+      {},
+      path.join(folder, `${path.basename(part)}.x.app`),
+    )
+    fs.rmSync(path.join(app, part, "PrivacyInfo.xcprivacy"))
+    expect(checkPackage(app, { watch: true })).toEqual([
+      `${part}: it has no privacy manifest`,
+    ])
+  }
+})
+
+it.each([
+  ["not a property list", "its privacy manifest cannot be read"],
+  ["", "its privacy manifest cannot be read"],
+  [
+    privacyManifest(["CA92.1"]),
+    "its privacy manifest does not give 1C8F.1 for UserDefaults",
+  ],
+  [
+    privacyManifest("1C8F.1"),
+    "its privacy manifest does not give its reasons as lists",
+  ],
+  [
+    plist.build({ NSPrivacyTracking: false, NSPrivacyAccessedAPITypes: {} }),
+    "its privacy manifest does not give its reasons as lists",
+  ],
+  [
+    privacyManifest(["1C8F.1"], true),
+    "its privacy manifest does not say that it does not track",
+  ],
+])("reads the privacy manifest of the widget: %#", (content, problem) => {
+  const app = writeApp(PHONE_ONLY)
+  fs.writeFileSync(path.join(app, WIDGET, "PrivacyInfo.xcprivacy"), content)
+  expect(checkPackage(app, {})).toEqual([`${WIDGET}: ${problem}`])
 })
 
 it("asks for a profile only in a signed file", () => {

@@ -29,6 +29,7 @@ const VERSIONS = ["CFBundleShortVersionString", "CFBundleVersion"]
 const GROUPS = "com.apple.security.application-groups"
 const APP_ID = "application-identifier"
 const TEAM = "com.apple.developer.team-identifier"
+const USER_DEFAULTS = "NSPrivacyAccessedAPICategoryUserDefaults"
 const WIDGET_POINT = "com.apple.widgetkit-extension"
 // A name of React Native, Hermes and Expo that a program made with them contains.
 const REACT = ["RCTBridge", "hermes", "ExpoModulesCore"]
@@ -48,12 +49,14 @@ const ENTITLEMENTS_SLOT = 5
 const ENTITLEMENTS = 0xfade7171
 
 const [watchApp, watchWidget] = PARTS
+// `defaults`: the reasons that a part must give to Apple for its use of UserDefaults.
 const PHONE = [
-  { path: "", id: "" },
+  { path: "", id: "", defaults: ["CA92.1", "1C8F.1"] },
   {
     path: "PlugIns/TimeCalendarWidget.appex",
     id: ".TimeCalendarWidget",
     isWidget: true,
+    defaults: ["1C8F.1"],
   },
 ]
 const WATCH = [
@@ -197,6 +200,33 @@ function readProfile(folder) {
   return readEmbeddedPlist(content, content.indexOf("<?xml"))
 }
 
+/** What is wrong with the privacy manifest of a part, or null. */
+function checkPrivacyManifest(folder, { defaults = [] }) {
+  const file = path.join(folder, "PrivacyInfo.xcprivacy")
+  if (!fs.existsSync(file)) return "it has no privacy manifest"
+  let manifest
+  try {
+    manifest = plist.parse(fs.readFileSync(file))
+  } catch {
+    return "its privacy manifest cannot be read"
+  }
+  if (manifest?.NSPrivacyTracking !== false)
+    return "its privacy manifest does not say that it does not track"
+  const uses = manifest.NSPrivacyAccessedAPITypes ?? []
+  if (
+    !Array.isArray(uses) ||
+    !uses.every((use) => Array.isArray(use.NSPrivacyAccessedAPITypeReasons))
+  )
+    return "its privacy manifest does not give its reasons as lists"
+  const reasons = uses
+    .filter((use) => use.NSPrivacyAccessedAPIType === USER_DEFAULTS)
+    .flatMap((use) => use.NSPrivacyAccessedAPITypeReasons)
+  const missing = defaults.filter((reason) => !reasons.includes(reason))
+  return missing.length > 0
+    ? `its privacy manifest does not give ${missing.join(", ")} for UserDefaults`
+    : null
+}
+
 /** A text also has `includes`, and it would accept a part of a longer name. */
 const hasGroup = (entitlements, group) =>
   Array.isArray(entitlements[GROUPS]) && entitlements[GROUPS].includes(group)
@@ -233,6 +263,9 @@ function checkPart(folder, part, { app, owner, build, signed }) {
       "it is not a widget",
     )
 
+  const privacyProblem = checkPrivacyManifest(folder, part)
+  need(!privacyProblem, privacyProblem)
+
   if (part.isWatch) {
     need(
       info.CFBundleSupportedPlatforms?.join() === "WatchOS" &&
@@ -253,7 +286,6 @@ function checkPart(folder, part, { app, owner, build, signed }) {
       ),
       "it is not built for both 32-bit and 64-bit watches",
     )
-    need(files.includes("PrivacyInfo.xcprivacy"), "it has no privacy manifest")
     need(
       !files.includes("Frameworks") &&
         !files.some((name) => name.endsWith(".jsbundle")) &&

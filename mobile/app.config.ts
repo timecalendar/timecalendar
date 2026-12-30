@@ -103,9 +103,13 @@ const COLLECTED_DATA_TYPES_WITH_ACCOUNT: CollectedDataType[] = [
   ["OtherDiagnosticData", ["AppFunctionality"], "linked"],
 ]
 
-// iOS PrivacyInfo.xcprivacy (App Store requirement since May 2024). The
-// Required Reason APIs cover React Native core, Expo modules, expo-sqlite,
-// MMKV and Firebase; the reason codes are the ones those SDKs document.
+// iOS PrivacyInfo.xcprivacy (App Store requirement since May 2024): the reasons
+// of the code in the app's own binary. 1C8F.1 is the App Group that the app
+// shares with its widget, and the widget has a manifest of its own
+// (modules/schedule-widget/widget-ios). A library declares its own reasons:
+// in the manifest of its framework, or in this one, where React Native adds them
+// at `pod install`. A reason that Apple keeps for libraries (0A2A.1), or a use
+// that we do not have, is therefore not listed.
 export const iosPrivacyManifests = (withAccount: boolean) => ({
   NSPrivacyTracking: false,
   NSPrivacyTrackingDomains: [],
@@ -123,11 +127,11 @@ export const iosPrivacyManifests = (withAccount: boolean) => ({
   NSPrivacyAccessedAPITypes: [
     {
       NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
-      NSPrivacyAccessedAPITypeReasons: ["CA92.1"],
+      NSPrivacyAccessedAPITypeReasons: ["CA92.1", "1C8F.1"],
     },
     {
       NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp",
-      NSPrivacyAccessedAPITypeReasons: ["C617.1", "0A2A.1", "3B52.1"],
+      NSPrivacyAccessedAPITypeReasons: ["C617.1"],
     },
     {
       NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategorySystemBootTime",
@@ -135,7 +139,7 @@ export const iosPrivacyManifests = (withAccount: boolean) => ({
     },
     {
       NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryDiskSpace",
-      NSPrivacyAccessedAPITypeReasons: ["E174.1", "85F4.1"],
+      NSPrivacyAccessedAPITypeReasons: ["E174.1"],
     },
   ],
 })
