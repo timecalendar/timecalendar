@@ -17,13 +17,30 @@ declare const subjectKey: unique symbol
  */
 export type SubjectKey = string & { readonly [subjectKey]: true }
 
+const SUBJECT_KEY_CACHE_MAX = 2048
+const SUBJECT_KEY_CACHE_MAX_LENGTH = 512
+const subjectKeyCache = new Map<string, SubjectKey>()
+
 /** The key of a course title; "" when the title is missing or blank. */
 export function normalizeSubjectKey(rawTitle: string | undefined): SubjectKey {
-  if (rawTitle === undefined) return "" as SubjectKey
-  return rawTitle
+  if (rawTitle === undefined || rawTitle.length === 0) return "" as SubjectKey
+  const cacheable = rawTitle.length <= SUBJECT_KEY_CACHE_MAX_LENGTH
+  if (cacheable) {
+    const cached = subjectKeyCache.get(rawTitle)
+    if (cached !== undefined) return cached
+  }
+  const key = rawTitle
     .normalize("NFC")
     .replace(ZERO_WIDTH, "")
     .replace(/\s+/gu, " ")
     .trim()
     .toLowerCase() as SubjectKey
+  if (cacheable) {
+    if (subjectKeyCache.size >= SUBJECT_KEY_CACHE_MAX) {
+      const oldest = subjectKeyCache.keys().next()
+      if (!oldest.done) subjectKeyCache.delete(oldest.value)
+    }
+    subjectKeyCache.set(rawTitle, key)
+  }
+  return key
 }

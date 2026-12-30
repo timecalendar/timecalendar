@@ -23,12 +23,34 @@ const isSession = (value: unknown): value is SessionToEnd => {
   )
 }
 
+// After the cold-start read proves no sessions are waiting in SecureStore,
+// skip Keychain/Keystore IPC on foreground resumes and reconnects until a
+// session is remembered again. `writeGeneration` prevents an in-flight read
+// from caching empty after a concurrent write began.
+let knownEmpty = false
+let writeGeneration = 0
+
+/** Resets the in-memory empty-store cache between unit tests. */
+export function resetSessionEndingsCacheForTests(): void {
+  knownEmpty = false
+  writeGeneration++
+}
+
 async function read(): Promise<SessionToEnd[]> {
+  if (knownEmpty) return []
+  const generation = writeGeneration
   const raw = await getSecret(SECURE_KEYS.sessionsToEnd)
-  if (raw === null) return []
+  if (raw === null) {
+    if (writeGeneration === generation) knownEmpty = true
+    return []
+  }
   try {
     const value: unknown = JSON.parse(raw)
-    return Array.isArray(value) ? value.filter(isSession) : []
+    const sessions = Array.isArray(value) ? value.filter(isSession) : []
+    if (sessions.length === 0 && writeGeneration === generation) {
+      knownEmpty = true
+    }
+    return sessions
   } catch {
     return []
   }
@@ -42,20 +64,29 @@ function change(
 ): Promise<void> {
   const next = writing.then(async () => {
     const sessions = edit(await read())
-    if (sessions.length === 0) await removeSecret(SECURE_KEYS.sessionsToEnd)
-    else await setSecret(SECURE_KEYS.sessionsToEnd, JSON.stringify(sessions))
+    writeGeneration++
+    if (sessions.length === 0) {
+      await removeSecret(SECURE_KEYS.sessionsToEnd)
+      knownEmpty = true
+    } else {
+      knownEmpty = false
+      await setSecret(SECURE_KEYS.sessionsToEnd, JSON.stringify(sessions))
+    }
   })
   writing = next.catch(() => undefined)
   return next
 }
 
-export const rememberSessionToEnd = (session: SessionToEnd): Promise<void> =>
-  change((sessions) => [
+export const rememberSessionToEnd = (session: SessionToEnd): Promise<void> => {
+  writeGeneration++
+  knownEmpty = false
+  return change((sessions) => [
     ...sessions.filter(
       ({ refreshToken }) => refreshToken !== session.refreshToken,
     ),
     session,
   ])
+}
 
 async function end(session: SessionToEnd): Promise<"ended" | "later"> {
   const status = await revokeSession(session)

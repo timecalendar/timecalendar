@@ -9,9 +9,11 @@ import {
   type CalendarEvent,
   type CalendarVisibilityFilter,
   dayKey,
+  dayKeyToDate,
   decodePersonalEventRows,
   epochDayOfKey,
   isShownByUser,
+  shiftDayKey,
   startOfDayInZone,
   utcDayKey,
 } from "@/features/calendar/data"
@@ -134,6 +136,56 @@ function byOwnerThenOrder(a: HubTask, b: HubTask): number {
   return byOwner !== 0 ? byOwner : a.item.order - b.item.order
 }
 
+interface BucketBounds {
+  todayStart: Date
+  todayKey: string
+  weekEndKey: string
+  tomorrowStartMs: number
+  weekEndStartMs: number
+}
+
+function bucketBoundsFor(now: Date, zone: string): BucketBounds {
+  const todayKey = dayKey(now, zone)
+  const todayStart = dayKeyToDate(todayKey, zone)
+  const weekEndKey = shiftDayKey(todayKey, 7)
+  const tomorrowStartMs = dayKeyToDate(shiftDayKey(todayKey, 1), zone).getTime()
+  const weekEndStartMs = dayKeyToDate(weekEndKey, zone).getTime()
+  return {
+    todayStart,
+    todayKey,
+    weekEndKey,
+    tomorrowStartMs,
+    weekEndStartMs,
+  }
+}
+
+function bucketOfWithBounds(
+  event: CalendarEvent,
+  {
+    todayStart,
+    todayKey,
+    weekEndKey,
+    tomorrowStartMs,
+    weekEndStartMs,
+  }: BucketBounds,
+): TaskBucketKey {
+  // Overdue once the owning event finished before today began; an event still
+  // running today (a multi-day one included) stays in Today.
+  const ended =
+    event.kind === "date-only"
+      ? event.endDay <= todayKey
+      : event.endsAt <= todayStart
+  if (ended) return "overdue"
+  if (event.allDay) {
+    const key = utcDayKey(event.startsAt)
+    if (key <= todayKey) return "today"
+    return key < weekEndKey ? "thisWeek" : "later"
+  }
+  const startMs = event.startsAt.getTime()
+  if (startMs < tomorrowStartMs) return "today"
+  return startMs < weekEndStartMs ? "thisWeek" : "later"
+}
+
 export function bucketOf(
   event: CalendarEvent,
   now: Date,
@@ -164,9 +216,13 @@ export function groupTasks(
     TASK_BUCKET_ORDER.map((key) => [key, []]),
   )
   const completed: HubTask[] = []
+  let bounds: BucketBounds | undefined
   for (const task of tasks) {
     if (task.item.isChecked) completed.push(task)
-    else buckets.get(bucketOf(task.owner, now, zone))?.push(task)
+    else {
+      bounds ??= bucketBoundsFor(now, zone)
+      buckets.get(bucketOfWithBounds(task.owner, bounds))?.push(task)
+    }
   }
   const open = TASK_BUCKET_ORDER.flatMap((key) => {
     const bucketTasks = (buckets.get(key) ?? []).sort(byOwnerThenOrder)

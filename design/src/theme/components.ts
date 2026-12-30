@@ -109,6 +109,10 @@ export const components: Components<Theme> = {
           },
           // The wheel takes the place of the icon.
           [`${BUSY} .${buttonClasses.startIcon}`]: { display: "none" },
+          "& .app-button-arrow": {
+            transition: "transform 160ms cubic-bezier(0.2, 0, 0, 1)",
+          },
+          "&:hover .app-button-arrow": { transform: "translateX(3px)" },
           variants: [
             {
               props: { variant: "contained" },

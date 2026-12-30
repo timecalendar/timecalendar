@@ -3,7 +3,7 @@ import Box from "@mui/material/Box"
 import Button from "@mui/material/Button"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { useId, useRef, useState } from "react"
+import { memo, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
 import { countTasksLeftBy } from "../../business/tasks"
@@ -40,7 +40,7 @@ type OpenMenu = {
 }
 
 /** "Mes calendriers": visibility toggles and a menu per calendar. */
-export function CalendarList({
+export const CalendarList = memo(function CalendarList({
   calendars,
   onAdd,
   onAddAgain,
@@ -203,4 +203,4 @@ export function CalendarList({
       />
     </Box>
   )
-}
+})

@@ -1,5 +1,5 @@
 import type { Day } from "@timecalendar/client-core/events"
-import { format } from "date-fns"
+import { format } from "date-fns/format"
 
 // The pickers of both systems speak in dates of the clock of the phone. An end is a day
 // without a zone: it goes there and back at noon, which every clock has.

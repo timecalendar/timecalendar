@@ -236,11 +236,20 @@ function isExamOfAPatient(list: readonly string[], index: number): boolean {
   return at > start && PATIENT.test(list.slice(at, at + 2).join(" "))
 }
 
+const KEYWORD_CACHE_MAX = 2048
+const KEYWORD_CACHE_MAX_LENGTH = 512
+const keywordCache = new Map<string, string | null>()
+
 /** Returns the matched exam keyword token when free text reads as an exam. */
 export function findExamKeyword(
   text: string | null | undefined,
 ): string | undefined {
   if (text === null || text === undefined || text.length === 0) return undefined
+  const cacheable = text.length <= KEYWORD_CACHE_MAX_LENGTH
+  if (cacheable) {
+    const cached = keywordCache.get(text)
+    if (cached !== undefined) return cached ?? undefined
+  }
   const list = words(text)
   const index = list.findIndex(
     (_, at) =>
@@ -248,7 +257,15 @@ export function findExamKeyword(
       !isAboutTheExam(list, at) &&
       !isExamOfAPatient(list, at),
   )
-  return index === -1 ? undefined : list[index]
+  const result = index === -1 ? undefined : list[index]
+  if (cacheable) {
+    if (keywordCache.size >= KEYWORD_CACHE_MAX) {
+      const oldest = keywordCache.keys().next()
+      if (!oldest.done) keywordCache.delete(oldest.value)
+    }
+    keywordCache.set(text, result ?? null)
+  }
+  return result
 }
 
 /** Whether free text (a title or a tag name) reads as an exam. */
@@ -309,6 +326,24 @@ function asLookup(
   return isLookup(overrides) ? overrides : toExamOverridesLookup(overrides)
 }
 
+function findKeywordInSignals(
+  title: string | null | undefined,
+  originalTitle: string | null | undefined,
+  tags: readonly string[],
+): string | undefined {
+  const inTitle = findExamKeyword(title)
+  if (inTitle !== undefined) return inTitle
+  if (originalTitle !== title) {
+    const inOriginal = findExamKeyword(originalTitle)
+    if (inOriginal !== undefined) return inOriginal
+  }
+  for (let i = 0; i < tags.length; i += 1) {
+    const inTag = findExamKeyword(tags[i])
+    if (inTag !== undefined) return inTag
+  }
+  return undefined
+}
+
 /**
  * Resolves an event's effective exam status in priority order:
  *   1. Occurrence override (`uid`): forced → exam, dismissed → not exam.
@@ -320,13 +355,9 @@ export function resolveExamStatus(
   overrides?: ExamOverridesInput,
 ): ExamResolution {
   const byServerType = isExamType(type)
-  let matchedKeyword: string | undefined
-  if (!byServerType) {
-    matchedKeyword =
-      findExamKeyword(title) ??
-      findExamKeyword(originalTitle) ??
-      tags.map((tag) => findExamKeyword(tag)).find((word) => word !== undefined)
-  }
+  const matchedKeyword = byServerType
+    ? undefined
+    : findKeywordInSignals(title, originalTitle, tags)
   const autoDetected = byServerType || matchedKeyword !== undefined
 
   const lookup = asLookup(overrides)

@@ -185,9 +185,13 @@ async function startClient(account: OpenAccount) {
 
   const listeners = new Set<() => void>()
   let refused: ReturnType<SyncClient["listRefused"]> | null = null
+  let offers: ReturnType<SyncClient["listOffers"]> | null = null
   /** Another page can write what the lists show, and leave the state as it is. */
-  const tell = () => {
+  const tell = (
+    knownOffers: ReturnType<SyncClient["listOffers"]> | null = null,
+  ) => {
     refused = null
+    offers = knownOffers
     for (const listener of listeners) listener()
   }
   const client: SyncClient = {
@@ -202,6 +206,11 @@ async function startClient(account: OpenAccount) {
     listRefused: () =>
       (refused ??= engine.listRefused().catch((error: unknown) => {
         refused = null
+        throw error
+      })),
+    listOffers: () =>
+      (offers ??= engine.listOffers().catch((error: unknown) => {
+        offers = null
         throw error
       })),
     syncNow: () => run(engine.syncNow),
@@ -240,8 +249,9 @@ async function startClient(account: OpenAccount) {
       const isEdit = isEdited
       isEdited = false
       // The engine shows its state after each read, and only then.
-      await engine.listOffers()
-      tell()
+      const freshOffers = engine.listOffers()
+      await freshOffers
+      tell(freshOffers)
       if (isEdit) runner.edited()
     }
     void Promise.resolve().then(read).catch(report)

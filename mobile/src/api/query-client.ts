@@ -43,7 +43,7 @@ const queryDefaults = {
 } as const
 
 // Module-scoped client (one per app), built once. Mounted by the root layout's
-// PersistQueryClientProvider.
+// QueryClientProvider (onboarding lazily attaches the schools/groups persister).
 export const queryClient = new QueryClient({
   defaultOptions: { queries: queryDefaults },
 })

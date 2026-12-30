@@ -5,11 +5,9 @@ import {
   type CalendarClassRow,
   and,
   classColumns,
-  classEventId,
+  matchClassEventIds,
   preferredClass,
   db,
-  inArray,
-  sql,
   useLiveQuery,
 } from "@/db"
 import {
@@ -28,12 +26,7 @@ function selectRows(uids: readonly string[]) {
   return db
     .select(classColumns)
     .from(calendarEvents)
-    .where(
-      and(
-        preferredClass,
-        uids.length === 0 ? sql`0` : inArray(classEventId, [...uids]),
-      ),
-    )
+    .where(and(preferredClass, matchClassEventIds(uids)))
 }
 
 /** The uids of the rows the canonical detector reads as exams. */

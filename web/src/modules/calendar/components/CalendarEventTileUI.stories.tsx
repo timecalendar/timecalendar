@@ -3,6 +3,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { CalendarEventTileUI } from "./CalendarEventTileUI"
+import { eventTileHostSx } from "./eventTileSx"
 import { storyEvent, storyRepeat } from "./storyFixtures"
 
 const meta = {
@@ -15,10 +16,11 @@ const meta = {
   decorators: [
     (Story, { parameters }) => (
       <Box
-        sx={{
+        sx={(theme) => ({
+          ...eventTileHostSx(theme),
           width: (parameters.tileWidth as number | undefined) ?? 200,
           height: (parameters.tileHeight as number | undefined) ?? 84,
-        }}
+        })}
       >
         <Story />
       </Box>

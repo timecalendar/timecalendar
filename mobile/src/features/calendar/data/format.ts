@@ -11,7 +11,8 @@
 // never the zone.
 
 import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
+import { enUS } from "date-fns/locale/en-US"
+import { fr } from "date-fns/locale/fr"
 
 import { createLruCache } from "./lru-cache"
 

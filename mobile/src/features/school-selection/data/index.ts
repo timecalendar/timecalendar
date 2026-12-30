@@ -1,4 +1,10 @@
-export { persistOptions, shouldDehydrateQuery } from "./persist"
+export {
+  hasRestoredSchoolSelectionCache,
+  persistOptions,
+  restoreSchoolSelectionCache,
+  shouldDehydrateQuery,
+  subscribeSchoolSelectionCache,
+} from "./persist"
 export {
   type SchoolGroupsQuery,
   type SchoolsQuery,

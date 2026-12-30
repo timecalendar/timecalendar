@@ -7,6 +7,10 @@ import type { DesignTokens, SchemeColors } from "../tokens/types"
 type ThemeDesign = Omit<DesignTokens, "color">
 
 declare module "@mui/material/styles" {
+  interface CssThemeVariables {
+    enabled: true
+  }
+
   interface Palette {
     bg: SchemeColors["bg"]
     fg: SchemeColors["fg"]
