@@ -479,6 +479,78 @@ describe("CalendarSyncV1Controller", () => {
         .expect(status)
       expect(afterWorker.headers["x-sync-revalidating"]).toBeUndefined()
     })
+
+    it("returns X-Sync-Revalidating on a cache-only poll while the SWR job is still queued in BullMQ", async () => {
+      jest.spyOn(app.get(QueueService), "addBulk").mockResolvedValue([])
+      const calendar = await createCalendar(isDue)
+
+      // 1. SWR enqueues the job; worker has NOT started executing yet.
+      const swrRes = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
+      expect(swrRes.headers["x-sync-revalidating"]).toBe("1")
+
+      // 2. A cache-only poll while the job is still waiting in BullMQ observes X-Sync-Revalidating: 1.
+      const whileQueued = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+      expect(whileQueued.headers["x-sync-revalidating"]).toBe("1")
+      expect(fetchEvents).not.toHaveBeenCalled()
+
+      // 3. Once the worker finishes, the queued marker is cleared.
+      fetchEvents.mockResolvedValueOnce([
+        fetcherCalendarEventFactory.build({ uid: "class-after-queue" }),
+      ])
+      await app.get(SyncCalendarJob).process({
+        data: { calendarId: calendar.id },
+      } as Job<SyncCalendarJobData>)
+
+      const afterRun = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+      expect(afterRun.headers["x-sync-revalidating"]).toBeUndefined()
+    })
+
+    it("bounds stalled addBulk enqueue latency and handles late rejections without blocking cached data", async () => {
+      let rejectLater!: (error: Error) => void
+      jest.spyOn(app.get(QueueService), "addBulk").mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            rejectLater = reject
+          }),
+      )
+      const warnLog = jest.spyOn(Logger.prototype, "warn").mockReturnValue()
+      const errorLog = jest.spyOn(Logger.prototype, "error").mockReturnValue()
+      const calendar = await createCalendar(isDue)
+
+      const startedAt = Date.now()
+      const { body, headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
+      const elapsedMs = Date.now() - startedAt
+
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
+      expect(elapsedMs).toBeLessThan(2_000)
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(warnLog).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "Background calendar refresh enqueue timed out",
+        ),
+      )
+
+      // Late rejection after the timeout must be caught cleanly (no unhandledRejection)
+      // and clear the queued marker.
+      rejectLater(new Error("Redis connection reset"))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(errorLog).toHaveBeenCalledWith(
+        "Background calendar refresh enqueue failed: Error",
+      )
+      const afterLateFailure = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+      expect(afterLateFailure.headers["x-sync-revalidating"]).toBeUndefined()
+    })
   })
 
   it("compresses the answer like the first route and negotiates br vs gzip per RFC 9110", async () => {

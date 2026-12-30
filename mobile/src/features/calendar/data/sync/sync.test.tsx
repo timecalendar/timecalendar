@@ -1093,13 +1093,19 @@ describe("syncCalendars, without React", () => {
       expect(await isPassiveRefreshDue()).toBe(true)
     })
 
-    it("terminates after MAX_REVALIDATION_FOLLOWUP_ATTEMPTS even when server keeps returning X-Sync-Revalidating: 1", async () => {
+    it("terminates after MAX_REVALIDATION_FOLLOWUP_ATTEMPTS without locking out foreground refresh when still revalidating", async () => {
       jest.useFakeTimers()
       mockFetch
         .mockResolvedValueOnce(syncResponse)
-        .mockRejectedValue(new ApiError(304, undefined, null, '"v1"', true))
-      mockReadResponseEtag.mockReturnValueOnce('"v1"')
-      mockReadResponseRevalidating.mockReturnValueOnce(true)
+        .mockRejectedValueOnce(new ApiError(304, undefined, null, '"v1"', true))
+        .mockRejectedValueOnce(new ApiError(304, undefined, null, '"v1"', true))
+        .mockResolvedValueOnce(updatedResponse)
+      mockReadResponseEtag
+        .mockReturnValueOnce('"v1"')
+        .mockReturnValueOnce('"v2"')
+      mockReadResponseRevalidating
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(false)
 
       await syncCalendars({ staleWhileRevalidate: true })
       await jest.advanceTimersByTimeAsync(REVALIDATION_FOLLOWUP_DELAY_MS * 10)
@@ -1108,6 +1114,13 @@ describe("syncCalendars, without React", () => {
         1 + MAX_REVALIDATION_FOLLOWUP_ATTEMPTS,
       )
       expect(syncModes()).toEqual(["swr", "cache-only", "cache-only"])
+      // Stopping bounded polling while still revalidating must NOT lock out a
+      // subsequent foreground return for 15 minutes.
+      expect(await isPassiveRefreshDue()).toBe(true)
+
+      // Next foreground refresh runs and locks in 15-minute freshness once done.
+      await syncCalendars({ staleWhileRevalidate: true })
+      expect(mockFetch).toHaveBeenCalledTimes(4)
       expect(await isPassiveRefreshDue()).toBe(false)
     })
   })

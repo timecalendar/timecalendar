@@ -84,4 +84,41 @@ describe("CalendarRevalidationTracker", () => {
       await redis.quit()
     }
   })
+
+  it("tracks queued (pending) jobs across instances without blocking waitForRevalidating and clears on completion or failure", async () => {
+    const redis = new Redis(constants.REDIS_URL)
+    const prefix = `test-queued-${randomUUID()}:`
+    const apiA = new CalendarRevalidationTracker()
+    const apiB = new CalendarRevalidationTracker()
+    apiA.setRedisClientForTesting(redis, prefix, 15)
+    apiB.setRedisClientForTesting(redis, prefix, 15)
+
+    try {
+      const token = apiA.markQueued(["cal-queued"])
+      expect(token).toBeDefined()
+      // Allow best-effort Redis pipeline to flush.
+      await new Promise((resolve) => setTimeout(resolve, 25))
+
+      // Both the enqueuing instance and another replica see it as revalidating.
+      expect(await apiA.hasAnyRevalidating(["cal-queued"])).toBe(true)
+      expect(await apiB.hasAnyRevalidating(["cal-queued"])).toBe(true)
+      // Queued-only jobs do NOT block manual waitForRevalidating (syncPlannedAt is still due).
+      expect(await apiB.waitForRevalidating(["cal-queued"])).toBe(false)
+
+      // Completing a worker run clears both active and queued markers.
+      await apiB.track("cal-queued", async () => undefined)
+      expect(await apiB.hasAnyRevalidating(["cal-queued"])).toBe(false)
+
+      // Clearing on enqueue failure removes the queued marker.
+      const failedToken = apiA.markQueued(["cal-failed"])
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      expect(await apiB.hasAnyRevalidating(["cal-failed"])).toBe(true)
+      apiA.clearQueued(["cal-failed"], failedToken)
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      expect(await apiA.hasAnyRevalidating(["cal-failed"])).toBe(false)
+      expect(await apiB.hasAnyRevalidating(["cal-failed"])).toBe(false)
+    } finally {
+      await redis.quit()
+    }
+  })
 })

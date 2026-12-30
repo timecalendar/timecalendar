@@ -422,8 +422,12 @@ function passThatAsks(
             : 1
         if (nextAttempt <= MAX_REVALIDATION_FOLLOWUP_ATTEMPTS) {
           scheduleRevalidationFollowup(passGeneration, nextAttempt)
-          return true
+        } else {
+          // Stop bounded polling after max attempts, but do NOT mark fresh for
+          // 15 minutes while the server still reports an in-progress refresh.
+          revalidationFollowupAttempt = 0
         }
+        return true
       }
       revalidationFollowupAttempt = 0
       recordRefreshSuccess(calendarIds)

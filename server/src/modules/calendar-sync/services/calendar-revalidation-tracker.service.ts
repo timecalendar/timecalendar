@@ -82,6 +82,10 @@ export class CalendarRevalidationTracker
   private keyPrefix = ""
   private pollIntervalMs = DEFAULT_REDIS_POLL_INTERVAL_MS
   private readonly inFlightLocal = new Map<string, Set<Promise<void>>>()
+  private readonly pendingLocal = new Map<
+    string,
+    { token: string; expiresAt: number }
+  >()
 
   constructor(@Optional() private readonly redisConfig?: RedisConfig) {}
 
@@ -146,6 +150,96 @@ export class CalendarRevalidationTracker
     return `${this.keyPrefix}calendar:revalidating:${calendarId}`
   }
 
+  private queuedRedisKey(calendarId: string): string {
+    return `${this.keyPrefix}calendar:revalidating:queued:${calendarId}`
+  }
+
+  private isPendingLocal(calendarId: string, nowMs: number): boolean {
+    const entry = this.pendingLocal.get(calendarId)
+    if (!entry) return false
+    if (entry.expiresAt <= nowMs) {
+      this.pendingLocal.delete(calendarId)
+      return false
+    }
+    return true
+  }
+
+  /**
+   * Marks calendars as queued for background revalidation so `cache-only`
+   * follow-up polls arriving while the BullMQ job is still waiting still
+   * observe `X-Sync-Revalidating: 1`. Local state updates synchronously and
+   * Redis writes run best-effort so a stalled Redis never blocks cached reads.
+   */
+  markQueued(calendarIds: readonly string[]): string | undefined {
+    if (calendarIds.length === 0) return undefined
+    const token = randomUUID()
+    const expiresAt = Date.now() + REVALIDATION_KEY_TTL_SECONDS * 1000
+    for (let i = 0; i < calendarIds.length; i++) {
+      this.pendingLocal.set(calendarIds[i], { token, expiresAt })
+    }
+    const client = this.redis
+    if (client) {
+      const pipeline = client.pipeline()
+      for (let i = 0; i < calendarIds.length; i++) {
+        pipeline.set(
+          this.queuedRedisKey(calendarIds[i]),
+          token,
+          "EX",
+          REVALIDATION_KEY_TTL_SECONDS,
+        )
+      }
+      void pipeline.exec().catch((error: unknown) => {
+        this.logger.warn(
+          `Calendar queued revalidation mark failed: ${String(error)}`,
+        )
+      })
+    }
+    return token
+  }
+
+  /**
+   * Clears queued revalidation markers (e.g. on enqueue failure or after a
+   * synchronous refresh finished). When `token` is provided, only entries
+   * written by that enqueue are removed so a late failure never clears a newer
+   * enqueue.
+   */
+  clearQueued(calendarIds: readonly string[], token?: string): void {
+    if (calendarIds.length === 0) return
+    for (let i = 0; i < calendarIds.length; i++) {
+      const id = calendarIds[i]
+      const entry = this.pendingLocal.get(id)
+      if (entry && (token === undefined || entry.token === token)) {
+        this.pendingLocal.delete(id)
+      }
+    }
+    const client = this.redis
+    if (!client) return
+    if (token !== undefined) {
+      const pipeline = client.pipeline()
+      for (let i = 0; i < calendarIds.length; i++) {
+        pipeline.eval(
+          RELEASE_REVALIDATING_LUA,
+          1,
+          this.queuedRedisKey(calendarIds[i]),
+          token,
+        )
+      }
+      void pipeline.exec().catch((error: unknown) => {
+        this.logger.warn(
+          `Calendar queued revalidation clear failed: ${String(error)}`,
+        )
+      })
+      return
+    }
+    void client
+      .del(...calendarIds.map((id) => this.queuedRedisKey(id)))
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `Calendar queued revalidation clear failed: ${String(error)}`,
+        )
+      })
+  }
+
   async track<T>(calendarId: string, work: () => Promise<T>): Promise<T> {
     let release!: () => void
     const done = new Promise<void>((resolve) => {
@@ -177,12 +271,22 @@ export class CalendarRevalidationTracker
     try {
       return await work()
     } finally {
-      if (redisMarked && client) {
+      this.pendingLocal.delete(calendarId)
+      if (client) {
+        if (redisMarked) {
+          try {
+            await client.eval(RELEASE_REVALIDATING_LUA, 1, key, token)
+          } catch (error) {
+            this.logger.warn(
+              `Calendar revalidation unmark failed for ${calendarId}: ${String(error)}`,
+            )
+          }
+        }
         try {
-          await client.eval(RELEASE_REVALIDATING_LUA, 1, key, token)
+          await client.del(this.queuedRedisKey(calendarId))
         } catch (error) {
           this.logger.warn(
-            `Calendar revalidation unmark failed for ${calendarId}: ${String(error)}`,
+            `Calendar queued revalidation unmark failed for ${calendarId}: ${String(error)}`,
           )
         }
       }
@@ -196,16 +300,23 @@ export class CalendarRevalidationTracker
 
   async hasAnyRevalidating(calendarIds: readonly string[]): Promise<boolean> {
     if (calendarIds.length === 0) return false
+    const nowMs = Date.now()
     for (let i = 0; i < calendarIds.length; i++) {
-      const set = this.inFlightLocal.get(calendarIds[i])
-      if (set && set.size > 0) return true
+      const id = calendarIds[i]
+      const set = this.inFlightLocal.get(id)
+      if ((set && set.size > 0) || this.isPendingLocal(id, nowMs)) return true
     }
     const client = this.redis
     if (!client) return false
     try {
-      const values = await client.mget(
-        ...calendarIds.map((id) => this.redisKey(id)),
-      )
+      const keys: string[] = []
+      for (let i = 0; i < calendarIds.length; i++) {
+        keys.push(
+          this.redisKey(calendarIds[i]),
+          this.queuedRedisKey(calendarIds[i]),
+        )
+      }
+      const values = await client.mget(...keys)
       return values.some((value) => value !== null)
     } catch (error) {
       this.logger.warn(

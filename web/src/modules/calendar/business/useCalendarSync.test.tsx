@@ -259,10 +259,23 @@ describe("stale-while-revalidate bounded follow-up", () => {
     ).toBe("Salle B")
   })
 
-  it("terminates after MAX_REVALIDATION_FOLLOWUP_ATTEMPTS even if server keeps flagging revalidating", async () => {
+  it("terminates after MAX_REVALIDATION_FOLLOWUP_ATTEMPTS without locking out foreground refresh when still revalidating", async () => {
+    let visibility: DocumentVisibilityState = "visible"
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(
+      () => visibility,
+    )
+    const setVisibility = (state: DocumentVisibilityState) => {
+      visibility = state
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))
+    }
+
+    let revalidating = true
     sync.mockImplementation(() =>
       Promise.resolve(
-        rawSyncResponse("Salle A", { etag: '"v1"', revalidating: true }),
+        rawSyncResponse(revalidating ? "Salle A" : "Salle B", {
+          etag: revalidating ? '"v1"' : '"v2"',
+          revalidating,
+        }),
       ),
     )
 
@@ -279,5 +292,16 @@ describe("stale-while-revalidate bounded follow-up", () => {
         ([arg]) => (arg as { data: { mode?: string } }).data.mode,
       ),
     ).toEqual(["swr", "cache-only", "cache-only"])
+
+    // Leaving and returning 1 minute later (well under 15m) is NOT locked out.
+    revalidating = false
+    setVisibility("hidden")
+    await act(() => vi.advanceTimersByTimeAsync(MINUTE))
+    setVisibility("visible")
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    expect(sync).toHaveBeenCalledTimes(2 + MAX_REVALIDATION_FOLLOWUP_ATTEMPTS)
+    expect(
+      useWorkspaceStore.getState().eventCache[TOKEN]?.events[0]?.location,
+    ).toBe("Salle B")
   })
 })

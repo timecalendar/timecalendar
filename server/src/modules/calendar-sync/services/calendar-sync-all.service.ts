@@ -36,6 +36,11 @@ import { ActiveUsersMetricsService } from "./active-users-metrics.service"
 
 const logger = new Logger("CalendarSyncAllService")
 
+/** Upper bound on waiting for BullMQ `addBulk` before returning cached SWR data. */
+export const REVALIDATION_ENQUEUE_TIMEOUT_MS = 250
+
+type EnqueueRevalidationResult = "skipped" | "enqueued" | "failed" | "timeout"
+
 const metadataRowToSyncCalendar = (row: CalendarSyncMetadataRow): Calendar =>
   ({
     id: row.id,
@@ -72,22 +77,70 @@ export class CalendarSyncAllService {
     private readonly revalidationTracker?: CalendarRevalidationTracker,
   ) {}
 
-  private async enqueueRevalidation(calendarIds: string[]): Promise<boolean> {
-    if (calendarIds.length === 0 || !this.queueService) return false
+  private async enqueueRevalidation(
+    calendarIds: string[],
+    signal?: AbortSignal,
+  ): Promise<EnqueueRevalidationResult> {
+    if (calendarIds.length === 0 || !this.queueService) return "skipped"
+    const queuedToken = this.revalidationTracker?.markQueued(calendarIds)
+    let addBulkPromise: Promise<unknown>
     try {
-      await this.queueService.addBulk(
+      addBulkPromise = this.queueService.addBulk(
         calendarIds.map((calendarId) => ({
           name: SYNC_CALENDAR_JOB,
           data: { calendarId },
           opts: { jobId: calendarId, ...syncCalendarJobOptions },
         })),
       )
-      return true
     } catch (error: unknown) {
       logger.error(
         `Background calendar refresh enqueue failed: ${toErrorType(error)}`,
       )
-      return false
+      this.revalidationTracker?.clearQueued(calendarIds, queuedToken)
+      return "failed"
+    }
+
+    // Always attach a rejection handler to the background promise so a late
+    // failure after the timeout never surfaces as an unhandled rejection and
+    // clears the pending marker.
+    const settled: Promise<EnqueueRevalidationResult> = addBulkPromise.then(
+      (): EnqueueRevalidationResult => "enqueued",
+      (error: unknown): EnqueueRevalidationResult => {
+        logger.error(
+          `Background calendar refresh enqueue failed: ${toErrorType(error)}`,
+        )
+        this.revalidationTracker?.clearQueued(calendarIds, queuedToken)
+        return "failed"
+      },
+    )
+
+    if (signal?.aborted) return "timeout"
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let onAbort: (() => void) | undefined
+    const bounded = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(
+        () => resolve("timeout"),
+        REVALIDATION_ENQUEUE_TIMEOUT_MS,
+      )
+      timer.unref?.()
+      if (signal) {
+        onAbort = () => resolve("timeout")
+        signal.addEventListener("abort", onAbort, { once: true })
+      }
+    })
+
+    try {
+      const result = await Promise.race([settled, bounded])
+      if (result === "timeout") {
+        logger.warn(
+          `Background calendar refresh enqueue timed out after ${REVALIDATION_ENQUEUE_TIMEOUT_MS}ms`,
+        )
+      }
+      return result
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      if (signal && onAbort) signal.removeEventListener("abort", onAbort)
     }
   }
 
@@ -160,7 +213,10 @@ export class CalendarSyncAllService {
             )
           }
         }
-        const enqueuePromise = this.enqueueRevalidation(revalidateCalendarIds)
+        const enqueuePromise = this.enqueueRevalidation(
+          revalidateCalendarIds,
+          context.signal,
+        )
         counts.selected = calendars.length
         counts = {
           ...counts,
@@ -177,6 +233,11 @@ export class CalendarSyncAllService {
               ),
             context.signal,
           )),
+        }
+        if (calendars.length > 0) {
+          this.revalidationTracker?.clearQueued(
+            calendars.map((calendar) => calendar.id),
+          )
         }
         if (
           !isReadOnly &&
@@ -303,7 +364,10 @@ export class CalendarSyncAllService {
           }
         }
 
-        const enqueuePromise = this.enqueueRevalidation(revalidateCalendarIds)
+        const enqueuePromise = this.enqueueRevalidation(
+          revalidateCalendarIds,
+          context.signal,
+        )
 
         counts.selected = dueCalendars.length
         if (dueCalendars.length > 0) {
@@ -323,6 +387,9 @@ export class CalendarSyncAllService {
               context.signal,
             )),
           }
+          this.revalidationTracker?.clearQueued(
+            dueCalendars.map((calendar) => calendar.id),
+          )
         }
 
         // If a synchronous (manual) refresh encounters a calendar whose
@@ -375,7 +442,7 @@ export class CalendarSyncAllService {
         // If any calendar was due/synced or awaited a background worker, reload
         // metadata so `contentCtid` & `lastUpdatedAt` reflect newly committed
         // rows. On the warm path, reuse the metadata we already fetched!
-        const [enqueuedRevalidation, , response] = await Promise.all([
+        const [enqueueResult, , response] = await Promise.all([
           enqueuePromise,
           !isReadOnly && tokensNeedingAccessUpdate.length > 0
             ? this.calendarRepository.setCalendarsLastAccessedAt(
@@ -398,11 +465,14 @@ export class CalendarSyncAllService {
 
         let revalidating = false
         if (!background && (syncMode === "swr" || syncMode === "cache-only")) {
-          revalidating =
-            enqueuedRevalidation ||
-            (await this.revalidationTracker?.hasAnyRevalidating(
-              allCalendarIds,
-            )) === true
+          if (enqueueResult === "enqueued") {
+            revalidating = true
+          } else if (enqueueResult === "skipped") {
+            revalidating =
+              (await this.revalidationTracker?.hasAnyRevalidating(
+                allCalendarIds,
+              )) === true
+          }
         }
 
         if (!isReadOnly && metadata.length > 0) {

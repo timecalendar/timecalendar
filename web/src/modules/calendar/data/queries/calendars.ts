@@ -278,11 +278,10 @@ export function useCalendarSyncQuery(
         const responseEtag = answer.headers.get("etag") ?? undefined
         const responseRevalidating =
           answer.headers.get("x-sync-revalidating") === "1"
-        const stillRevalidating =
-          !isManual &&
-          responseRevalidating &&
-          (cacheOnlyAttempt === 0 ||
-            cacheOnlyAttempt < MAX_REVALIDATION_FOLLOWUP_ATTEMPTS)
+        // Keep `revalidating: true` whenever the server still reports an active
+        // background refresh so stopping bounded follow-ups never locks out a
+        // subsequent foreground return for 15 minutes.
+        const stillRevalidating = !isManual && responseRevalidating
         const isNotModified = answer.status === 304
         const payload: unknown = isNotModified ? null : await answer.json()
         if (
