@@ -8,6 +8,13 @@
       "when": 1798566513571,
       "tag": "0000_first_release",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798591049270,
+      "tag": "0001_calm_captain_universe",
+      "breakpoints": true
     }
   ]
 }
