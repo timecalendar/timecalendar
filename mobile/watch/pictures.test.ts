@@ -37,7 +37,7 @@ function drawPng(blocks: Block[], clock = SYSTEM_CLOCK): Buffer {
   ])
 }
 
-const SCREENS = {
+const SCREENS: Record<string, Block[]> = {
   black: [],
   app: [
     [5, 25, 40, 4],
@@ -53,7 +53,7 @@ const SCREENS = {
     [10, 20, 2, 55],
     [30, 40, 2, 20],
   ],
-} satisfies Record<string, Block[]>
+}
 
 const scene = (index: number): Block[] => [[5, 25, index, 9]]
 
@@ -216,16 +216,6 @@ describe("the pictures of the watch app", () => {
       { encoding: "utf8" },
     )
   }
-
-  it("reject a card behind the clock when tomorrow is pinned", () => {
-    const name = "en-usual-33-pinned-tomorrow"
-    expect(check({ [name]: SCREENS.app }).status).toBe(0)
-    const { status, stdout } = check({
-      [name]: [...SCREENS.app, [4, 5, 50, 7]],
-    })
-    expect(status).toBe(1)
-    expect(stdout).toContain(`${name} shows a card behind the clock`)
-  })
 
   it("fail when one of them is missing", () => {
     const { status, stdout } = check({

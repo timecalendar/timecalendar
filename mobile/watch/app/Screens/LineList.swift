@@ -21,9 +21,6 @@ struct LineList: View {
         reader.scrollTo(top, anchor: UnitPoint(x: 0.5, y: 0.2))
       }
     }
-    // Keep a scrolling card from reappearing above the pinned day, behind the clock.
-    .toolbarBackground(.black, for: .navigationBar)
-    .toolbarBackground(.visible, for: .navigationBar)
     .toolbar {
       // On the line of the clock, it takes no place from the next class.
       if let notice, textSize.isAccessibilitySize {
@@ -69,6 +66,8 @@ struct LineList: View {
 
 private struct DayName: View {
   let name: String
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.cardsAreBlack) private var isDimmed
 
   var body: some View {
     Text(verbatim: name)
@@ -76,13 +75,21 @@ private struct DayName: View {
       .padding(.leading, 2)
       .padding(.vertical, 2)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(.black)
-      // Only a card scrolling through the gap below the header meets the fade.
-      .overlay(alignment: .bottom) {
-        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-          .frame(height: agendaSpacing)
-          .offset(y: agendaSpacing)
-          .allowsHitTesting(false)
+      .background {
+        if reduceTransparency || isDimmed {
+          Color.black
+        } else {
+          // Soften the card under the label, leaving the clock's own blur above it.
+          Rectangle()
+            .fill(.ultraThinMaterial)
+            .overlay(Color.black.opacity(0.55))
+            .mask {
+              LinearGradient(
+                colors: [.clear, .black, .black, .clear], startPoint: .top, endPoint: .bottom)
+            }
+            .padding(.vertical, -agendaSpacing)
+            .allowsHitTesting(false)
+        }
       }
       .accessibilityAddTraits(.isHeader)
   }

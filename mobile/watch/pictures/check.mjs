@@ -55,20 +55,9 @@ function readPng(file) {
   return { width, height, channels, pixels }
 }
 
-/** The left side of the clock row is empty in the pinned-day scene. A blurred card
- * there can be much darker than the text we count in the rest of the picture. */
-function cardBehindClock({ width, height, channels, pixels }) {
-  const y = Math.floor(height * 0.11)
-  let lit = 0
-  for (let x = Math.floor(width * 0.1); x < width * 0.4; x++) {
-    const at = (y * width + x) * channels
-    if (Math.max(pixels[at], pixels[at + 1], pixels[at + 2]) > 12) lit++
-  }
-  return lit > width * 0.1
-}
-
 /** Without the top: the system writes the hour there, on a black screen too. */
-function readScreen({ width, height, channels, pixels }) {
+function readScreen(file) {
+  const { width, height, channels, pixels } = readPng(file)
   const screen = pixels.subarray(Math.floor(height * 0.2) * width * channels)
   const bright = new Uint8Array(screen.length / channels)
   for (let index = 0; index < bright.length; index++) {
@@ -89,7 +78,7 @@ function likeness(one, other) {
 
 const [folder, list, faceFile] = process.argv.slice(2)
 const names = fs.readFileSync(list, "utf8").split("\n").filter(Boolean)
-const face = readScreen(readPng(faceFile)).bright
+const face = readScreen(faceFile).bright
 const problems = []
 /** The scenes that were seen, by the start of their name (language and style) and screen. */
 const seen = new Map()
@@ -102,10 +91,7 @@ for (const name of names) {
     problems.push(`${name} is missing`)
     continue
   }
-  const png = readPng(file)
-  if (name.endsWith("-33-pinned-tomorrow") && cardBehindClock(png))
-    problems.push(`${name} shows a card behind the clock`)
-  const { bright: picture, hash } = readScreen(png)
+  const { bright: picture, hash } = readScreen(file)
   if (count(picture) < picture.length * 0.002) problems.push(`${name} is black`)
   // The hour moves between the two pictures, so they are never equal. Two faces with other digits
   // have more than 0.26. Of the pictures of the app, the nearest to a face has 0.19.
