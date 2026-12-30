@@ -45,7 +45,7 @@ import {
   useNotificationTapRouting,
 } from "@/features/notifications"
 import { persistOptions } from "@/features/school-selection"
-import { SplashScreen } from "@/features/splash/ui"
+import { keepNativeSplash, SplashScreen } from "@/features/splash/ui"
 import { SyncRuntime } from "@/features/sync"
 import { useWatchSync } from "@/features/watch"
 import { useWidgetSnapshotSync } from "@/features/widgets"
@@ -76,6 +76,10 @@ export const unstable_settings = {
 // anywhere below the root layout: Crashlytics gets the error and the user gets
 // a localized recovery screen whose button re-renders the route.
 export const ErrorBoundary = RootErrorBoundary
+
+// Keep the native splash up in global scope before any render (must stay
+// top-level under Metro inlineRequires so preventAutoHideAsync is never deferred).
+keepNativeSplash()
 
 // TanStack Query listens for browser online/focus events React Native never
 // fires; bind its managers to expo-network and AppState before any query runs.

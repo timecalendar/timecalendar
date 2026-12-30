@@ -67,3 +67,30 @@ it("follows the changed dates of the database", async () => {
     ),
   )
 })
+
+it("shares one date_marks SQLite read across mounted consumers and resets after unmount", async () => {
+  saveEvents({
+    rows: [BASKET],
+    marks: [{ date: { event: BASKET.uid, day: "2026-10-22" }, hidden: true }],
+  })
+  const reads: string[] = []
+  database.onExecute = (sql) => {
+    if (sql.includes('from "date_marks"')) reads.push(sql)
+  }
+
+  const first = await renderHook(() => ({
+    a: useMarkedDays(),
+    b: useMarkedDays(),
+    c: useMarkedDays(),
+  }))
+  expect(reads).toHaveLength(1)
+  expect(first.result.current.a.size).toBe(1)
+  expect(first.result.current.b.size).toBe(1)
+  expect(first.result.current.c.size).toBe(1)
+  await first.unmount()
+
+  clearAppDatabase(database)
+  const second = await renderHook(() => useMarkedDays())
+  expect(second.result.current.size).toBe(0)
+  await second.unmount()
+})

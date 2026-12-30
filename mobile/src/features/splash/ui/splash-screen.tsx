@@ -1,14 +1,11 @@
-import { hideAsync, preventAutoHideAsync, setOptions } from "expo-splash-screen"
+import { hideAsync, setOptions } from "expo-splash-screen"
 import { useEffect } from "react"
 import { AccessibilityInfo } from "react-native"
 
+import { keepNativeSplash } from "./keep-native-splash"
 import { useAppReady } from "./use-app-ready"
 
-// Keep the native splash (the logo on white or black, app.config.ts) up until
-// the startup gates settle. Called in the global scope without awaiting per the
-// SDK guidance — inside a component/effect it can run after the native splash
-// hid.
-void preventAutoHideAsync()
+keepNativeSplash()
 
 // Native fade-out when motion is allowed (iOS honors `fade`; Android ignores it
 // and uses the system exit). Reduced motion drops the animation entirely.
