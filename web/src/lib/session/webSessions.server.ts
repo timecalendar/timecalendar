@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import type { SignInIdentity } from "@timecalendar/client-core/sync"
 import { z } from "zod"
 import type { LoginServer, SignedIn } from "./loginServer.server"

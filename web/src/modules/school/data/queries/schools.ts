@@ -1,11 +1,11 @@
 import { SchoolsApi } from "@timecalendar/api-client"
 import { createServerFn } from "@tanstack/react-start"
-import { z } from "zod"
 import { createApiInstance } from "@/lib/api"
 import {
   toSchool,
   toSchoolSummary,
 } from "@/modules/school/data/mappers/schools"
+import { schoolSeoUrlSchema } from "./schoolSchemas"
 
 // Server functions: the backend is called from the web server, during SSR and
 // (through Start's RPC) on client-side navigation. The browser never needs CORS
@@ -27,11 +27,6 @@ export const getSchoolDirectory = createServerFn({ method: "GET" }).handler(
     return data.schools.map(toSchoolSummary)
   },
 )
-
-/** A school landing page path: `/ecoles/<slug>` or `/universites/<slug>`. */
-export const schoolSeoUrlSchema = z
-  .string()
-  .regex(/^\/(?:ecoles|universites)\/[^/\s]{1,180}$/, "Invalid school SEO URL")
 
 /** The school behind a landing page path, or `null` when there is none. */
 export const getSchool = createServerFn({ method: "GET" })
