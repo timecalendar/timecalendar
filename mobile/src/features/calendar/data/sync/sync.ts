@@ -504,6 +504,23 @@ export const syncCalendars = ({
  */
 const screenSyncRequestOptions: RequestInit = {}
 
+type ScreenMutateAsync = ReturnType<
+  typeof useCalendarSyncV1ControllerSyncCalendarsWithStatuses
+>["mutateAsync"]
+
+const makeScreenAsker =
+  (mutateAsync: ScreenMutateAsync): AskServer =>
+  async ({ data, ifNoneMatch }) => {
+    screenSyncRequestOptions.headers = ifNoneMatch
+      ? { "If-None-Match": ifNoneMatch }
+      : undefined
+    try {
+      return await mutateAsync({ data })
+    } finally {
+      screenSyncRequestOptions.headers = undefined
+    }
+  }
+
 export function useSyncCalendars(): UseSyncCalendars {
   const { mutateAsync, reset: resetMutation } =
     useCalendarSyncV1ControllerSyncCalendarsWithStatuses({
@@ -516,23 +533,15 @@ export function useSyncCalendars(): UseSyncCalendars {
     () => failedAt === downloadCount,
   )
 
-  const askFromScreen: AskServer = async ({ data, ifNoneMatch }) => {
-    screenSyncRequestOptions.headers = ifNoneMatch
-      ? { "If-None-Match": ifNoneMatch }
-      : undefined
-    try {
-      return await mutateAsync({ data })
-    } finally {
-      screenSyncRequestOptions.headers = undefined
-    }
-  }
-
   const sync = async (
     options: CalendarSyncOptions = {},
   ): Promise<CalendarSyncOutcome> => {
     setIsSyncing(true)
     setFailedAt(null)
-    return coordinateSync(passThatAsks(askFromScreen), options).then(
+    return coordinateSync(
+      passThatAsks(makeScreenAsker(mutateAsync)),
+      options,
+    ).then(
       (outcome) => {
         const failed =
           outcome.status === "failed" ||
