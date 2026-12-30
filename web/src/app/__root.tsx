@@ -80,15 +80,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   },
 )
 
-// Keep a stable array reference so Emotion's server stylis cache hits across
-// requests, while disabling its legacy IE10/2012-WebKit vendor prefixer.
-const NO_STYLIS_PLUGINS: [] = []
-
 // One Emotion cache per render on the server (a shared one would skip styles
 // it already emitted for an earlier request); in the browser it adopts the
 // server's <style data-emotion="tc …"> tags before hydration.
-const createEmotionCache = () =>
-  createCache({ key: "tc", stylisPlugins: NO_STYLIS_PLUGINS })
+export const createEmotionCache = () => createCache({ key: "tc" })
 
 function RootShell({ children }: { children: ReactNode }) {
   const { queryClient } = Route.useRouteContext()
