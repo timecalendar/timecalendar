@@ -12,8 +12,12 @@ import {
   CalendarRepository,
   CalendarSyncMetadataRow,
 } from "modules/calendar/repositories/calendar.repository"
-import { CalendarService } from "modules/calendar/services/calendar.service"
-import { DeflatePart } from "modules/shared/http/gzip-concat"
+import {
+  CalendarService,
+  mapWithBoundedConcurrency,
+} from "modules/calendar/services/calendar.service"
+import * as gzipConcat from "modules/shared/http/gzip-concat"
+import type { DeflatePart } from "modules/shared/http/gzip-concat"
 import createTestApp from "test-utils/create-test-app"
 
 describe("CalendarService", () => {
@@ -395,6 +399,105 @@ describe("CalendarService", () => {
       expect(result.body.byteLength).toBeGreaterThan(12 * 1024 * 1024)
       expect(batchCache().size).toBe(0)
       expect(batchCache().bytes).toBe(0)
+    })
+
+    it("bounds cold-cache deflation concurrency to at most 8 while preserving chunk order", async () => {
+      // Direct helper check with out-of-order completion timing.
+      const inputs = Array.from({ length: 40 }, (_, i) => i)
+      let helperInFlight = 0
+      let helperPeak = 0
+      const mapped = await mapWithBoundedConcurrency(inputs, 8, async (n) => {
+        helperInFlight++
+        helperPeak = Math.max(helperPeak, helperInFlight)
+        await new Promise((resolve) => setTimeout(resolve, (8 - (n % 8)) * 2))
+        helperInFlight--
+        return `item-${n}`
+      })
+      expect(helperPeak).toBeGreaterThan(1)
+      expect(helperPeak).toBeLessThanOrEqual(8)
+      expect(mapped).toEqual(inputs.map((n) => `item-${n}`))
+
+      // End-to-end CalendarService cold-miss batch check.
+      const repository = app.get(CalendarRepository)
+      const count = 48
+      const now = new Date("2026-09-01T08:00:00.000Z")
+      const metadata: CalendarSyncMetadataRow[] = Array.from(
+        { length: count },
+        (_, i) => ({
+          id: `00000000-0000-4000-9000-${String(i).padStart(12, "0")}`,
+          token: `burst-tok-${i}`,
+          name: `Burst Cal ${i}`,
+          url: `https://example.edu/burst-${i}.ics`,
+          schoolName: "Test School",
+          schoolId: null,
+          schoolCode: null,
+          schoolEntityName: null,
+          lastUpdatedAt: now,
+          lastAccessedAt: now,
+          syncPlannedAt: now,
+          createdAt: now,
+          updatedAt: now,
+          calCtid: `(0,${i + 1})`,
+          contentCtid: `(0,${i + 1})`,
+          contentXmin: "200",
+          subjectCtid: null,
+          subjectXmin: null,
+        }),
+      )
+
+      const rawSpy = jest
+        .spyOn(repository, "findRawContentAndSubjectsByIds")
+        .mockImplementation(async (ids) =>
+          ids.map((calendarId) => ({
+            calendarId,
+            events: [
+              {
+                uid: `ev-${calendarId}`,
+                title: `Course ${calendarId}`,
+                startsAt: "2026-09-01T08:00:00.000Z",
+                endsAt: "2026-09-01T10:00:00.000Z",
+              },
+            ],
+            subjects: [],
+          })),
+        )
+
+      const realDeflate = gzipConcat.deflateRawSyncFlushAsync
+      let inFlight = 0
+      let peakInFlight = 0
+      const deflateSpy = jest
+        .spyOn(gzipConcat, "deflateRawSyncFlushAsync")
+        .mockImplementation(async (input) => {
+          inFlight++
+          peakInFlight = Math.max(peakInFlight, inFlight)
+          try {
+            return await realDeflate(input)
+          } finally {
+            inFlight--
+          }
+        })
+
+      try {
+        const result = await service.findCalendarsForPublicSerialized(
+          metadata.map((r) => r.token),
+          {
+            preloadedMetadata: metadata,
+            encoding: "gzip",
+            withStatuses: false,
+          },
+        )
+        const decoded = JSON.parse(
+          gunzipSync(result.body).toString("utf8"),
+        ) as Array<{ calendar: { token: string } }>
+        expect(decoded.map((c) => c.calendar.token)).toEqual(
+          metadata.map((r) => r.token),
+        )
+        expect(peakInFlight).toBeGreaterThan(1)
+        expect(peakInFlight).toBeLessThanOrEqual(8)
+      } finally {
+        deflateSpy.mockRestore()
+        rawSpy.mockRestore()
+      }
     })
   })
 })

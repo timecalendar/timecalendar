@@ -48,6 +48,32 @@ const MAX_CALENDAR_CACHE_BYTES = 24 * 1024 * 1024 // 24 MB hard ceiling
 const MAX_BATCH_CACHE_ENTRIES = 512
 const MAX_BATCH_CACHE_BYTES = 12 * 1024 * 1024 // 12 MB hard ceiling
 const ASYNC_STATUSES_DEFLATE_THRESHOLD = 8_192
+const MAX_DEFLATE_CONCURRENCY = 8
+
+/**
+ * Maps `items` through `fn` with at most `concurrency` in-flight promises,
+ * preserving input index order in the returned array so cold-cache bursts
+ * cannot spawn thousands of simultaneous native zlib compressors.
+ */
+export const mapWithBoundedConcurrency = async <T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> => {
+  const results = new Array<R>(items.length)
+  if (items.length === 0) return results
+  let nextIndex = 0
+  const workerCount = Math.min(Math.max(1, concurrency), items.length)
+  const worker = async () => {
+    while (true) {
+      const index = nextIndex++
+      if (index >= items.length) return
+      results[index] = await fn(items[index], index)
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, worker))
+  return results
+}
 
 const RAW_OPEN_ARRAY = Buffer.from("[", "utf8")
 const RAW_CLOSE_ARRAY = Buffer.from("]", "utf8")
@@ -395,8 +421,10 @@ export class CalendarService {
           "utf8",
         )
       })
-      const deflatedParts = await Promise.all(
-        missedBuffers.map((buf) => deflateRawSyncFlushAsync(buf)),
+      const deflatedParts = await mapWithBoundedConcurrency(
+        missedBuffers,
+        MAX_DEFLATE_CONCURRENCY,
+        (buf) => deflateRawSyncFlushAsync(buf),
       )
 
       for (let m = 0; m < missedIndices.length; m++) {
