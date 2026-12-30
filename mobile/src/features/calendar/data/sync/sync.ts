@@ -511,13 +511,15 @@ type ScreenMutateAsync = ReturnType<
 const makeScreenAsker =
   (mutateAsync: ScreenMutateAsync): AskServer =>
   async ({ data, ifNoneMatch }) => {
-    screenSyncRequestOptions.headers = ifNoneMatch
-      ? { "If-None-Match": ifNoneMatch }
-      : undefined
+    if (ifNoneMatch) {
+      screenSyncRequestOptions.headers = { "If-None-Match": ifNoneMatch }
+    } else {
+      delete screenSyncRequestOptions.headers
+    }
     try {
       return await mutateAsync({ data })
     } finally {
-      screenSyncRequestOptions.headers = undefined
+      delete screenSyncRequestOptions.headers
     }
   }
 
