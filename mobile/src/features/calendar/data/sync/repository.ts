@@ -59,6 +59,15 @@ export async function replaceAll(rows: CalendarEventInsert[]): Promise<void> {
   showMarksOfNewTimetable()
 }
 
+/** Whether SQLite currently holds at least one synced event row. */
+export function hasStoredCalendarEvents(): boolean {
+  if (typeof db.select !== "function") return true
+  return (
+    db.select({ uid: calendarEvents.uid }).from(calendarEvents).limit(1).all()
+      .length > 0
+  )
+}
+
 export interface SyncCommit {
   /** Rows actually written, after the calendar filter and the uid dedup. */
   written: number

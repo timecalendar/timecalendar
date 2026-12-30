@@ -10,11 +10,26 @@ export class ApiError<TBody = unknown> extends Error {
     readonly body: TBody,
     /** The header `Retry-After`, in seconds. */
     readonly retryAfter: number | null = null,
+    /** The header `ETag`, when present (e.g. on 304 Not Modified). */
+    readonly etag: string | null = null,
   ) {
     super(`API request failed with status ${status}`)
     this.name = "ApiError"
   }
 }
+
+const responseEtags = new WeakMap<object, string>()
+
+const readEtag = (headers: Headers | undefined): string | null => {
+  const value = headers?.get?.("etag")?.trim()
+  return value || null
+}
+
+/** Returns the `ETag` header carried by the HTTP response that produced `data`. */
+export const readResponseEtag = (data: unknown): string | undefined =>
+  typeof data === "object" && data !== null
+    ? responseEtags.get(data)
+    : undefined
 
 // Orval uses this to type the `error` of every generated hook.
 export type ErrorType<TBody> = ApiError<TBody>
@@ -192,6 +207,15 @@ const request = async (
     responseStatus = response.status
 
     const body = await parseBody(response, sensitiveExportGuide)
+    const etag = readEtag(response.headers)
+    if (
+      etag &&
+      isSuccess(response.status) &&
+      typeof body === "object" &&
+      body !== null
+    ) {
+      responseEtags.set(body, etag)
+    }
 
     if (__DEV__) {
       if (sensitiveExportGuide) {
@@ -254,6 +278,7 @@ export const customFetch = async <T>(
       response.status,
       response.data,
       readRetryAfter(response.headers),
+      readEtag(response.headers),
     )
   }
   return response.data as T

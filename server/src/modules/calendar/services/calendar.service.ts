@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { Injectable } from "@nestjs/common"
 import { DEFAULT_COLOR } from "modules/calendar/helpers/calendar-event.helper"
 import { CalendarHelper } from "modules/calendar/helpers/calendar.helper"
@@ -31,10 +32,50 @@ type CachedBatchEntry = {
   gzipBuffer?: Buffer
 }
 
-export type SerializedCalendarsPayload = {
-  body: Buffer
-  gzipped: boolean
+export type SerializedCalendarsPayload =
+  | {
+      notModified: true
+      etag: string
+    }
+  | {
+      notModified?: false
+      etag: string
+      body: Buffer
+      gzipped: boolean
+    }
+
+const computeSyncEtag = (batchKey: string): string =>
+  `"${createHash("sha256").update(batchKey).digest("hex")}"`
+
+const normalizeEtagToken = (raw: string): string => {
+  const trimmed = raw.trim()
+  return trimmed.startsWith("W/") || trimmed.startsWith("w/")
+    ? trimmed.slice(2).trim()
+    : trimmed
 }
+
+export const matchesIfNoneMatch = (
+  header: string | string[] | undefined,
+  etag: string,
+): boolean => {
+  if (!header) return false
+  const raw = Array.isArray(header) ? header.join(",") : header
+  if (!raw.trim()) return false
+  const target = normalizeEtagToken(etag)
+  const candidates = raw.split(",")
+  for (let i = 0; i < candidates.length; i++) {
+    if (normalizeEtagToken(candidates[i]) === target) return true
+  }
+  return false
+}
+
+const buildBatchKey = (
+  calendarsKey: string,
+  statuses: string | undefined,
+): string =>
+  statuses === undefined
+    ? `v0:${calendarsKey}`
+    : `v1:${calendarsKey}|${statuses}`
 
 const MAX_CALENDAR_CACHE_ENTRIES = 256
 const MAX_CALENDAR_CACHE_BYTES = 24 * 1024 * 1024 // 24 MB hard ceiling
@@ -189,6 +230,7 @@ export class CalendarService {
       preloadedMetadata?: CalendarSyncMetadataRow[]
       wantsGzip?: boolean
       withStatuses?: boolean
+      ifNoneMatch?: string | string[]
     } = {},
   ): Promise<SerializedCalendarsPayload> {
     const wantsGzip = options.wantsGzip ?? false
@@ -216,13 +258,32 @@ export class CalendarService {
       : found
 
     if (metadata.length === 0) {
-      return this.getOrBuildBatch("EMPTY", [], statuses, wantsGzip)
+      const batchKey = buildBatchKey("EMPTY", statuses)
+      const etag = computeSyncEtag(batchKey)
+      if (matchesIfNoneMatch(options.ifNoneMatch, etag)) {
+        return { notModified: true, etag }
+      }
+      return this.getOrBuildBatch(batchKey, etag, [], statuses, wantsGzip)
+    }
+
+    const rowFingerprints = new Array<string>(metadata.length)
+    const fingerprints = new Array<string>(metadata.length)
+    for (let i = 0; i < metadata.length; i++) {
+      const row = metadata[i]
+      const fp = buildCalendarFingerprint(row)
+      rowFingerprints[i] = fp
+      fingerprints[i] = `${row.id}:${fp}`
+    }
+
+    const batchKey = buildBatchKey(fingerprints.join(","), statuses)
+    const etag = computeSyncEtag(batchKey)
+    if (matchesIfNoneMatch(options.ifNoneMatch, etag)) {
+      return { notModified: true, etag }
     }
 
     const hasStatusInTitle = !options.withStatuses
     const cacheKeyOf = (id: string) => (hasStatusInTitle ? `${id}:v3` : id)
 
-    const fingerprints = new Array<string>(metadata.length)
     // Capture cache-hit strings eagerly BEFORE any await so concurrent LRU
     // evictions during DB I/O can never cause a missing entry.
     const chunks = new Array<string>(metadata.length)
@@ -231,8 +292,7 @@ export class CalendarService {
 
     for (let i = 0; i < metadata.length; i++) {
       const row = metadata[i]
-      const fp = buildCalendarFingerprint(row)
-      fingerprints[i] = `${row.id}:${fp}`
+      const fp = rowFingerprints[i]
       const cached = this.calendarJsonCache.get(cacheKeyOf(row.id))
       if (cached && cached.fingerprint === fp) {
         chunks[i] = cached.json
@@ -281,28 +341,22 @@ export class CalendarService {
         chunks[idx] = json
         this.calendarJsonCache.set(
           cacheKeyOf(row.id),
-          { fingerprint: buildCalendarFingerprint(row), json },
+          { fingerprint: rowFingerprints[idx], json },
           Buffer.byteLength(json, "utf8"),
         )
       }
     }
 
-    return this.getOrBuildBatch(
-      fingerprints.join(","),
-      chunks,
-      statuses,
-      wantsGzip,
-    )
+    return this.getOrBuildBatch(batchKey, etag, chunks, statuses, wantsGzip)
   }
 
   private async getOrBuildBatch(
-    calendarsKey: string,
+    batchKey: string,
+    etag: string,
     chunks: string[],
     statuses: string | undefined,
     wantsGzip: boolean,
   ): Promise<SerializedCalendarsPayload> {
-    const batchKey =
-      statuses === undefined ? calendarsKey : `${calendarsKey}|${statuses}`
     let entry = this.batchResponseCache.get(batchKey)
     if (!entry) {
       const calendars = `[${chunks.join(",")}]`
@@ -315,16 +369,22 @@ export class CalendarService {
       entry = { jsonBuffer }
       this.batchResponseCache.set(batchKey, entry, jsonBuffer.byteLength)
     }
-    return this.resolveBatchEncoding(batchKey, entry, wantsGzip)
+    return this.resolveBatchEncoding(batchKey, etag, entry, wantsGzip)
   }
 
   private async resolveBatchEncoding(
     batchKey: string,
+    etag: string,
     entry: CachedBatchEntry,
     wantsGzip: boolean,
   ): Promise<SerializedCalendarsPayload> {
     if (!wantsGzip) {
-      return { body: entry.jsonBuffer, gzipped: false }
+      return {
+        notModified: false,
+        etag,
+        body: entry.jsonBuffer,
+        gzipped: false,
+      }
     }
     if (!entry.gzipBuffer) {
       const gzipBuffer = await gzipFastAsync(entry.jsonBuffer)
@@ -336,9 +396,9 @@ export class CalendarService {
           entry.jsonBuffer.byteLength + entry.gzipBuffer.byteLength,
         )
       } else {
-        return { body: gzipBuffer, gzipped: true }
+        return { notModified: false, etag, body: gzipBuffer, gzipped: true }
       }
     }
-    return { body: entry.gzipBuffer, gzipped: true }
+    return { notModified: false, etag, body: entry.gzipBuffer, gzipped: true }
   }
 }

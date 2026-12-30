@@ -319,3 +319,96 @@ describe("WorkspaceToolbar: its menu", () => {
     expect(menu.queryAllByRole("listitem")).toEqual([])
   })
 })
+
+describe("WorkspaceToolbar: conditional ETag 304 sync", () => {
+  it("skips IndexedDB rewrite on 304 and fetches full payload when ETag changes or local cache is missing", async () => {
+    let currentEtag = '"etag-v1"'
+    let currentTitle = "Algo v1"
+    const seenHeaders: (string | null)[] = []
+
+    server.use(
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, async ({ request }) => {
+        const { tokens } = (await request.json()) as { tokens: string[] }
+        requests.push(tokens)
+        const inm = request.headers.get("if-none-match")
+        seenHeaders.push(inm)
+        if (inm === currentEtag) {
+          return new HttpResponse(null, {
+            status: 304,
+            headers: { ETag: currentEtag, "Cache-Control": "no-store" },
+          })
+        }
+        return HttpResponse.json(
+          {
+            calendars: tokens.map((token) => ({
+              calendar: {
+                id: `cal-${token}`,
+                token,
+                name: currentTitle,
+                schoolId: null,
+                schoolName: null,
+                lastUpdatedAt: "2026-12-14T07:00:00.000Z",
+              },
+              events: [
+                {
+                  uid: `ev-${currentEtag}`,
+                  title: currentTitle,
+                  startsAt: "2026-12-14T08:00:00.000Z",
+                  endsAt: "2026-12-14T09:30:00.000Z",
+                  allDay: false,
+                  type: "class",
+                  color: "#42A5F5",
+                  groupColor: "#9C27B0",
+                  location: null,
+                  description: null,
+                  teachers: [],
+                  tags: [],
+                  fields: {},
+                },
+              ],
+            })),
+            statuses: tokens.map((token) => ({ token, status: "found" })),
+          },
+          { headers: { ETag: currentEtag, "Cache-Control": "no-store" } },
+        )
+      }),
+    )
+
+    const applySpy = vi.spyOn(workspaceActions, "applySyncResults")
+    await openPage()
+    expect(applySpy).toHaveBeenCalledTimes(1)
+    expect(store().eventCache[TOKEN]?.events[0]?.title).toBe("Algo v1")
+
+    // 1. Unchanged reload -> sends If-None-Match, gets 304, skips applySyncResults (0 IDB writes)!
+    setMinute(15)
+    await userEvent.click(screen.getByRole("button", { name: /^Actualisé à / }))
+    await waitFor(() => expect(requests).toHaveLength(2))
+    await settled()
+    expect(seenHeaders).toEqual([null, '"etag-v1"'])
+    expect(applySpy).toHaveBeenCalledTimes(1)
+
+    // 2. Server event edited -> ETag changes -> full 200 arrives and writes to store!
+    currentEtag = '"etag-v2"'
+    currentTitle = "Algo v2 (Edited)"
+    setMinute(30)
+    await userEvent.click(screen.getByRole("button", { name: /^Actualisé à / }))
+    await waitFor(() => expect(requests).toHaveLength(3))
+    await settled()
+    expect(seenHeaders[2]).toBe('"etag-v1"')
+    expect(applySpy).toHaveBeenCalledTimes(2)
+    await waitFor(() =>
+      expect(store().eventCache[TOKEN]?.events[0]?.title).toBe(
+        "Algo v2 (Edited)",
+      ),
+    )
+
+    // 3. Stale/missing local eventCache -> omits If-None-Match so full 200 always runs!
+    useWorkspaceStore.setState({ eventCache: {} })
+    setMinute(45)
+    await userEvent.click(screen.getByRole("button", { name: /^Actualisé à / }))
+    await waitFor(() => expect(requests).toHaveLength(4))
+    await settled()
+    expect(seenHeaders[3]).toBeNull()
+    expect(applySpy).toHaveBeenCalledTimes(3)
+  })
+})

@@ -497,4 +497,95 @@ describe("CalendarSyncV1Controller", () => {
       expect(body).toEqual([withItsClass(kept)])
     })
   })
+
+  describe("conditional sync with ETag and If-None-Match", () => {
+    it("returns an ETag on 200 and 304 Not Modified with empty body when unchanged", async () => {
+      const calendar = await createCalendar()
+      const first = await sync([calendar.token]).expect(200)
+      const etag = first.headers.etag
+      expect(etag).toMatch(/^"[0-9a-f]{64}"$/)
+      expect(first.headers["cache-control"]).toBe("no-store")
+
+      const contentSpy = jest.spyOn(
+        app.get(CalendarRepository),
+        "findRawContentAndSubjectsByIds",
+      )
+
+      const second = await sync([calendar.token])
+        .set("If-None-Match", etag)
+        .expect(304)
+      expect(second.headers.etag).toBe(etag)
+      expect(second.headers["cache-control"]).toBe("no-store")
+      expect(second.text).toBe("")
+      expect(contentSpy).not.toHaveBeenCalled()
+
+      // Weak ETag and comma-separated If-None-Match also match per RFC 9110.
+      const weak = await sync([calendar.token])
+        .set("If-None-Match", `"stale-tag", W/${etag}`)
+        .expect(304)
+      expect(weak.headers.etag).toBe(etag)
+      expect(weak.text).toBe("")
+    })
+
+    it("invalidates the ETag immediately when an event, name, or token set changes", async () => {
+      const first = await createCalendar()
+      const second = await createCalendar()
+
+      const initial = await sync([first.token]).expect(200)
+      const etag1 = initial.headers.etag
+
+      // 1. Adding a token to the request changes the ETag and returns 200.
+      const withSecond = await sync([first.token, second.token])
+        .set("If-None-Match", etag1)
+        .expect(200)
+      expect(withSecond.headers.etag).not.toBe(etag1)
+      expect(withSecond.body.calendars).toHaveLength(2)
+
+      // 2. Editing one event changes content ctid/xmin and invalidates ETag immediately.
+      await dataSource
+        .getRepository(CalendarContent)
+        .update(
+          { calendar: { id: first.id } },
+          { events: [calendarEventFactory.build({ uid: "class-edited" })] },
+        )
+      const afterEdit = await sync([first.token])
+        .set("If-None-Match", etag1)
+        .expect(200)
+      const etag2 = afterEdit.headers.etag
+      expect(etag2).not.toBe(etag1)
+      expect(afterEdit.body.calendars[0].events[0].uid).toBe("class-edited")
+
+      // 3. Renaming the calendar invalidates ETag immediately.
+      await dataSource
+        .getRepository(Calendar)
+        .update({ id: first.id }, { name: "Renamed Calendar" })
+      const afterRename = await sync([first.token])
+        .set("If-None-Match", etag2)
+        .expect(200)
+      expect(afterRename.headers.etag).not.toBe(etag2)
+      expect(afterRename.body.calendars[0].calendar.name).toBe(
+        "Renamed Calendar",
+      )
+    })
+
+    it("also supports ETag and 304 on legacy POST /calendars/sync without breaking 201 clients", async () => {
+      const calendar = await createCalendar()
+      const first = await request(app)
+        .post("/calendars/sync")
+        .send({ tokens: [calendar.token] })
+        .expect(201)
+      const etag = first.headers.etag
+      expect(etag).toMatch(/^"[0-9a-f]{64}"$/)
+      expect(first.headers["cache-control"]).toBe("no-store")
+
+      const second = await request(app)
+        .post("/calendars/sync")
+        .send({ tokens: [calendar.token] })
+        .set("If-None-Match", etag)
+        .expect(304)
+      expect(second.headers.etag).toBe(etag)
+      expect(second.headers["cache-control"]).toBe("no-store")
+      expect(second.text).toBe("")
+    })
+  })
 })

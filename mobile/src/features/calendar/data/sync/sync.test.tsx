@@ -1,7 +1,7 @@
 import { onlineManager } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react-native"
 
-import { customFetch } from "@/api/mutator"
+import { ApiError, customFetch, readResponseEtag } from "@/api/mutator"
 import { refreshNewestPage } from "@/features/activity"
 import {
   findAll as findAllUserCalendars,
@@ -28,7 +28,15 @@ import {
 // throw → recordError + isError. The flattened payload handed to commitSync is
 // verbatim insert ROWS (dtoToRow's output), not domain events. `mockReplaceAll`
 // names the spy on the transactional commit (the drop+replace).
-jest.mock("@/api/mutator")
+jest.mock("@/api/mutator", () => {
+  const actual =
+    jest.requireActual<typeof import("@/api/mutator")>("@/api/mutator")
+  return {
+    ...actual,
+    customFetch: jest.fn(),
+    readResponseEtag: jest.fn(),
+  }
+})
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 // `upsert` is mocked purely so the tests can PROVE it is never reached on this
 // path: a full-row write would carry fromCalendarForPublic's hard-coded
@@ -55,6 +63,7 @@ const takeAll: typeof repository.commitSync = async (rows, answer) => ({
 jest.spyOn(repository, "commitSync").mockImplementation(takeAll)
 
 const mockFetch = customFetch as jest.Mock
+const mockReadResponseEtag = readResponseEtag as jest.Mock
 const mockFindAll = findAllUserCalendars as jest.Mock
 const mockUpdateNames = updateUserCalendarNames as jest.Mock
 const mockUpsert = upsertUserCalendar as jest.Mock
@@ -121,6 +130,7 @@ beforeEach(() => {
 afterEach(() => {
   queryHarness.clear()
   mockFetch.mockReset()
+  mockReadResponseEtag.mockReset()
   mockReplaceAll.mockReset()
 })
 
@@ -889,5 +899,100 @@ describe("syncCalendars, without React", () => {
       { tokens: ["tok_123"], background: true },
       { tokens: ["tok_123"] },
     ])
+  })
+
+  describe("conditional sync with ETag and 304 Not Modified", () => {
+    it("sends If-None-Match and skips tryDtoToRow, commitSync, and updateNames on 304", async () => {
+      mockFetch.mockResolvedValueOnce(syncResponse)
+      mockReadResponseEtag.mockReturnValueOnce('"etag-1"')
+
+      const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+      await act(async () => {
+        await result.current.sync()
+      })
+      expect(mockReplaceAll).toHaveBeenCalledTimes(1)
+      expect(mockUpdateNames).toHaveBeenCalledTimes(1)
+
+      mockFetch.mockRejectedValueOnce(
+        new ApiError(304, undefined, null, '"etag-1"'),
+      )
+      let secondOutcome
+      await act(async () => {
+        secondOutcome = await result.current.sync()
+      })
+
+      expect(mockFetch.mock.calls[1]?.[1].headers).toMatchObject({
+        "If-None-Match": '"etag-1"',
+      })
+      expect(secondOutcome).toEqual({
+        status: "events-ready",
+        metadata: "current",
+        received: new Set(["cal-1"]),
+      })
+      expect(result.current.isError).toBe(false)
+      expect(mockReplaceAll).toHaveBeenCalledTimes(1)
+      expect(mockUpdateNames).toHaveBeenCalledTimes(1)
+    })
+
+    it("omits If-None-Match when token list changes or local events table is empty", async () => {
+      mockFetch.mockResolvedValueOnce(syncResponse)
+      mockReadResponseEtag.mockReturnValueOnce('"etag-1"')
+      await syncCalendars()
+
+      // 1. Local SQLite emptied -> must not send If-None-Match.
+      const hasEventsSpy = jest
+        .spyOn(repository, "hasStoredCalendarEvents")
+        .mockReturnValueOnce(false)
+      mockFetch.mockResolvedValueOnce(syncResponse)
+      mockReadResponseEtag.mockReturnValueOnce('"etag-1"')
+      await syncCalendars()
+      expect(mockFetch.mock.calls[1]?.[1].headers).not.toHaveProperty(
+        "If-None-Match",
+      )
+      expect(mockReplaceAll).toHaveBeenCalledTimes(2)
+      hasEventsSpy.mockRestore()
+
+      // 2. Token added -> must not send If-None-Match.
+      const added = { ...calendarToken, id: "cal-2", token: "tok_456" }
+      mockFindAll.mockResolvedValueOnce([calendarToken, added])
+      mockFetch.mockResolvedValueOnce(
+        refreshAnswer([
+          {
+            calendar: { id: "cal-1", token: "tok_123", name: "ENSEEIHT" },
+            events: [dtoEvent],
+          },
+          {
+            calendar: { id: "cal-2", token: "tok_456", name: "TD" },
+            events: [dtoEvent],
+          },
+        ]),
+      )
+      await syncCalendars()
+      expect(mockFetch.mock.calls[2]?.[1].headers).not.toHaveProperty(
+        "If-None-Match",
+      )
+      expect(mockReplaceAll).toHaveBeenCalledTimes(3)
+    })
+
+    it("returns empty received set on background 304 so iOS skips widget reload", async () => {
+      mockFetch.mockResolvedValueOnce(syncResponse)
+      mockReadResponseEtag.mockReturnValueOnce('"etag-bg"')
+      await syncCalendars()
+
+      mockFetch.mockRejectedValueOnce(
+        new ApiError(304, undefined, null, '"etag-bg"'),
+      )
+      const outcome = await syncCalendars({
+        background: { until: Date.now() + 20_000, isAllowed: () => true },
+      })
+
+      expect(outcome).toMatchObject({
+        status: "events-ready",
+        metadata: "current",
+        received: new Set(),
+        hasNameError: false,
+      })
+      expect(mockReplaceAll).toHaveBeenCalledTimes(1)
+    })
   })
 })

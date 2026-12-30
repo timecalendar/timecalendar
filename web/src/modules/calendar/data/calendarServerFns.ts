@@ -1,6 +1,7 @@
 import { CalendarsApi, SchoolsApi } from "@timecalendar/api-client"
 import { readImportFailure } from "@timecalendar/client-core/import-recovery"
-import { createServerFn } from "@tanstack/react-start"
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start"
+import { getRequestHeader } from "@tanstack/react-start/server"
 import { createApiInstance, IMPORT_TIMEOUT_MS } from "@/lib/api"
 import type { CalendarImport } from "../types"
 import { isValidCalendarToken } from "../business/calendarToken"
@@ -14,7 +15,6 @@ import {
   validateWith,
 } from "./calendarSchemas"
 import { parseCalendarRefresh } from "./mappers/calendarRefresh"
-import { mapSchoolGroups } from "./mappers/schools"
 
 // The workspace talks to the backend through these server functions: the
 // browser never needs CORS access to the API, and calendar tokens and iCal URLs
@@ -52,6 +52,67 @@ function toUserError(
   return new Error(fallback)
 }
 
+const clientAcceptsGzip = createServerOnlyFn(() => {
+  try {
+    return /\bgzip\b/i.test(getRequestHeader("accept-encoding") ?? "")
+  } catch {
+    return false
+  }
+})
+
+const readHeader = (headers: unknown, name: string): string | undefined => {
+  if (!headers || typeof headers !== "object") return undefined
+  const getter = (headers as { get?: (key: string) => unknown }).get
+  const value =
+    typeof getter === "function"
+      ? getter.call(headers, name)
+      : (headers as Record<string, unknown>)[name]
+  return typeof value === "string" && value.length > 0 ? value : undefined
+}
+
+const toRawResponseBody = (data: unknown): BodyInit => {
+  if (data instanceof Uint8Array) {
+    return data.buffer instanceof ArrayBuffer
+      ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      : new Uint8Array(data)
+  }
+  if (data instanceof ArrayBuffer || typeof data === "string") return data
+  return JSON.stringify(data)
+}
+
+/**
+ * Forwards NestJS's raw JSON (or pre-gzipped JSON) bytes straight to the browser
+ * as a raw `Response`, bypassing TanStack Start's `seroval` serialization and
+ * avoiding SSR decompress + JSON.parse + re-serialize overhead.
+ */
+const passthroughJsonResponse = (
+  response: { status: number; data: unknown; headers: unknown },
+  wantsGzip: boolean,
+): Response => {
+  const headers = new Headers({
+    "Cache-Control": "no-store",
+    Vary: "Accept-Encoding",
+  })
+  const etag = readHeader(response.headers, "etag")
+  if (etag) headers.set("ETag", etag)
+  headers.set("Content-Type", "application/json; charset=utf-8")
+  if (response.status === 304) {
+    // Nitro/h3 rewrites 304 on POST to 200 with an empty body; return a tiny
+    // JSON sentinel with 200 OK while keeping NestJS -> Web SSR at 304 (0 B).
+    return new Response('{"unchanged":true}', { status: 200, headers })
+  }
+  if (
+    wantsGzip &&
+    readHeader(response.headers, "content-encoding")?.toLowerCase() === "gzip"
+  ) {
+    headers.set("Content-Encoding", "gzip")
+  }
+  return new Response(toRawResponseBody(response.data), {
+    status: 200,
+    headers,
+  })
+}
+
 const syncTokens = async (tokens: string[]) => {
   const { data } = await createApiInstance(
     CalendarsApi,
@@ -63,14 +124,32 @@ const syncTokens = async (tokens: string[]) => {
 // list from that one, and must get an error rather than another shape.
 export const refreshCalendarsFn = createServerFn({ method: "POST" })
   .validator(validateWith(syncCalendarsInput, INVALID_TOKENS_MESSAGE))
-  .handler(({ data }) =>
-    syncTokens(data.tokens).catch((error: unknown) => {
+  .handler(async ({ data }): Promise<Response> => {
+    const wantsGzip = clientAcceptsGzip()
+    try {
+      const response = await createApiInstance(
+        CalendarsApi,
+      ).syncCalendarsWithStatuses(
+        { tokens: data.tokens },
+        {
+          responseType: "arraybuffer",
+          decompress: false,
+          headers: {
+            "Accept-Encoding": wantsGzip ? "gzip" : "identity",
+            ...(data.etag ? { "If-None-Match": data.etag } : {}),
+          },
+          validateStatus: (status) =>
+            (status >= 200 && status < 300) || status === 304,
+        },
+      )
+      return passthroughJsonResponse(response, wantsGzip)
+    } catch (error: unknown) {
       throw toUserError(
         error,
         "L’actualisation a échoué. Vos cours déjà enregistrés restent affichés.",
       )
-    }),
-  )
+    }
+  })
 
 const IMPORT_FAILED_MESSAGE =
   "Impossible d'importer ce calendrier pour le moment. Réessayez plus tard."
@@ -149,16 +228,32 @@ export const renameCalendarFn = createServerFn({ method: "POST" })
 
 export const findSchoolGroupsFn = createServerFn({ method: "POST" })
   .validator(validateWith(findSchoolGroupsInput, "Invalid school id"))
-  .handler(({ data }) =>
-    createApiInstance(SchoolsApi)
-      .findSchoolGroups(data.schoolId)
-      .then(({ data: response }) =>
-        mapSchoolGroups(isRecord(response) ? response.groups : undefined),
+  .handler(async ({ data }): Promise<Response> => {
+    const wantsGzip = clientAcceptsGzip()
+    try {
+      const response = await createApiInstance(SchoolsApi).findSchoolGroups(
+        data.schoolId,
+        {
+          responseType: "arraybuffer",
+          decompress: false,
+          headers: {
+            "Accept-Encoding": wantsGzip ? "gzip" : "identity",
+          },
+        },
       )
+      return passthroughJsonResponse(response, wantsGzip)
+    } catch {
       // Schools without an API listing answer with an error: the dialog then
       // offers the export assistant and an iCal link instead.
-      .catch(() => []),
-  )
+      return new Response('{"groups":[]}', {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      })
+    }
+  })
 
 export const getSchoolGroupsIcalUrlFn = createServerFn({ method: "POST" })
   .validator(validateWith(schoolGroupsIcalUrlInput, "Invalid groups"))

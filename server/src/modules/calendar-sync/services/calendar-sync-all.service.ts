@@ -159,7 +159,15 @@ export class CalendarSyncAllService {
   async syncAllForUserSerialized(
     { tokens, background = false }: SyncCalendarsDto,
     context: CalendarSyncContext = {},
-    { wantsGzip = false, withStatuses = false } = {},
+    {
+      wantsGzip = false,
+      withStatuses = false,
+      ifNoneMatch,
+    }: {
+      wantsGzip?: boolean
+      withStatuses?: boolean
+      ifNoneMatch?: string | string[]
+    } = {},
   ): Promise<SerializedCalendarsPayload> {
     return withCalendarSyncSpan("calendar_sync.batch", async () => {
       const startedAt = performance.now()
@@ -247,6 +255,7 @@ export class CalendarSyncAllService {
                   dueCalendars.length === 0 ? metadata : undefined,
                 wantsGzip,
                 withStatuses,
+                ifNoneMatch,
               }),
             ),
           ),

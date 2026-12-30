@@ -44,7 +44,7 @@ export function useCalendarSync() {
   const query = useCalendarSyncQuery(tokens, refreshesOnReturn)
 
   useEffect(() => {
-    if (query.data)
+    if (query.data && !query.data.unchanged)
       void workspaceActions.applySyncResults(
         query.data.calendars,
         query.data.syncedAt,
@@ -52,13 +52,15 @@ export function useCalendarSync() {
       )
   }, [query.data])
 
+  const unchangedSyncedAt = query.data?.unchanged ? query.data.syncedAt : null
   const lastSyncedAt = useMemo(() => {
     const times = shownTimetables({ calendars, eventCache })
       .map(({ lastSyncedAt: time }) => time)
       .filter((time): time is string => Boolean(time))
-      .sort()
+    if (unchangedSyncedAt) times.push(unchangedSyncedAt)
+    times.sort()
     return times.at(-1) ?? null
-  }, [calendars, eventCache])
+  }, [calendars, eventCache, unchangedSyncedAt])
 
   return {
     hasRemoteCalendars: tokens.length > 0,

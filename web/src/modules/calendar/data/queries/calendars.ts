@@ -7,8 +7,8 @@ import {
 import { useEffect } from "react"
 import type { ImportFailureReason } from "@timecalendar/client-core/import-recovery"
 import { getSchools } from "@/modules/school/data/queries/schools"
-import { openWorkspace } from "../../store/calendarStore"
-import type { CalendarRefresh } from "../../types"
+import { openWorkspace, useWorkspaceStore } from "../../store/calendarStore"
+import type { CalendarRefresh, SchoolGroup } from "../../types"
 import {
   findSchoolGroupsFn,
   getSchoolGroupsIcalUrlFn,
@@ -16,7 +16,8 @@ import {
   renameCalendarFn,
   refreshCalendarsFn,
 } from "../calendarServerFns"
-import { mapSchoolOptions } from "../mappers/schools"
+import { parseCalendarRefresh } from "../mappers/calendarRefresh"
+import { mapSchoolGroups, mapSchoolOptions } from "../mappers/schools"
 
 const FIVE_MINUTES = 5 * 60_000
 
@@ -29,6 +30,24 @@ export const calendarKeys = {
 
 type SyncQueryData = CalendarRefresh & {
   syncedAt: string
+  etag?: string
+  unchanged?: boolean
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+const canSendEtag = (
+  previous: SyncQueryData | undefined,
+  tokens: readonly string[],
+): previous is SyncQueryData & { etag: string } => {
+  if (!previous?.etag) return false
+  const missing = new Set(previous.missing)
+  const { eventCache } = useWorkspaceStore.getState()
+  return (
+    previous.calendars.every(({ calendar }) => calendar.token in eventCache) &&
+    tokens.every((token) => missing.has(token) || token in eventCache)
+  )
 }
 
 /** What this tab's requests for the current calendars gave so far. */
@@ -76,12 +95,43 @@ export function useCalendarSyncQuery(
 
   return useQuery({
     queryKey: activeKey,
-    queryFn: async (): Promise<SyncQueryData> => {
+    queryFn: async ({ queryKey }): Promise<SyncQueryData> => {
       const syncedAt = new Date().toISOString()
-      const refresh = await refreshCalendarsFn({
-        data: { tokens: [...tokens] },
+      const previous = queryClient.getQueryData<SyncQueryData>(queryKey)
+      const etag = canSendEtag(previous, tokens) ? previous.etag : undefined
+      const answer = await refreshCalendarsFn({
+        data: { tokens: [...tokens], ...(etag ? { etag } : {}) },
       })
-      return { ...refresh, syncedAt }
+      if (answer instanceof Response) {
+        const responseEtag = answer.headers.get("etag") ?? undefined
+        const isNotModified = answer.status === 304
+        const payload: unknown = isNotModified ? null : await answer.json()
+        if (
+          isNotModified ||
+          (isRecord(payload) && payload.unchanged === true)
+        ) {
+          if (!previous || !etag)
+            throw new Error("Unexpected 304 without cached timetable")
+          return {
+            ...previous,
+            syncedAt,
+            unchanged: true,
+            etag: responseEtag ?? etag,
+          }
+        }
+        const refresh = parseCalendarRefresh(payload, tokens)
+        return {
+          ...refresh,
+          syncedAt,
+          unchanged: false,
+          ...(responseEtag ? { etag: responseEtag } : {}),
+        }
+      }
+      return {
+        ...(answer as CalendarRefresh),
+        syncedAt,
+        unchanged: false,
+      }
     },
     enabled: tokens.length > 0,
     staleTime: FIVE_MINUTES,
@@ -124,7 +174,12 @@ export function useSchoolOptionsQuery() {
 export function useSchoolGroupsQuery(schoolId: string) {
   return useSuspenseQuery({
     queryKey: calendarKeys.schoolGroups(schoolId),
-    queryFn: () => findSchoolGroupsFn({ data: { schoolId } }),
+    queryFn: async (): Promise<SchoolGroup[]> => {
+      const answer = await findSchoolGroupsFn({ data: { schoolId } })
+      if (!(answer instanceof Response)) return answer
+      const payload: unknown = await answer.json()
+      return mapSchoolGroups(isRecord(payload) ? payload.groups : undefined)
+    },
     staleTime: 10 * 60_000,
   })
 }
@@ -192,6 +247,8 @@ export function useRenameCalendarMutation() {
           cached
             ? {
                 ...cached,
+                etag: undefined,
+                unchanged: false,
                 calendars: cached.calendars.map((entry) =>
                   entry.calendar.token === token
                     ? { ...entry, calendar: { ...entry.calendar, name } }

@@ -1,3 +1,4 @@
+import { HttpStatus } from "@nestjs/common"
 import { Request, Response } from "express"
 import { USER_SYNC_WORK_DEADLINE_MS } from "modules/calendar-sync/calendar-sync.constants"
 import { CalendarSyncAbortError } from "modules/calendar-sync/models/calendar-sync-context"
@@ -36,17 +37,22 @@ export const withSyncAbortSignal = async <T>(
 export const sendSerializedCalendars = (
   response: Response,
   status: number,
-  { body, gzipped }: SerializedCalendarsPayload,
+  payload: SerializedCalendarsPayload,
 ): void => {
-  response.setHeader("Content-Type", "application/json; charset=utf-8")
+  response.setHeader("ETag", payload.etag)
   if (typeof response.vary === "function") {
     response.vary("Accept-Encoding")
   } else {
     response.setHeader("Vary", "Accept-Encoding")
   }
-  if (gzipped) {
+  if (payload.notModified) {
+    response.status(HttpStatus.NOT_MODIFIED).end()
+    return
+  }
+  response.setHeader("Content-Type", "application/json; charset=utf-8")
+  if (payload.gzipped) {
     response.setHeader("Content-Encoding", "gzip")
   }
-  response.setHeader("Content-Length", body.byteLength)
-  response.status(status).end(body)
+  response.setHeader("Content-Length", payload.body.byteLength)
+  response.status(status).end(payload.body)
 }
