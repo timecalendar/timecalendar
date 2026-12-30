@@ -14,7 +14,7 @@ import { formatInTimeZone } from "date-fns-tz"
 import { enUS } from "date-fns/locale/en-US"
 import { fr } from "date-fns/locale/fr"
 
-import { createLruCache } from "./lru-cache"
+import { createDateTimeFormatCache } from "./intl-cache"
 
 export type AppLocale = "fr" | "en"
 
@@ -23,31 +23,35 @@ const LOCALES = {
   en: enUS,
 } as const
 
-const HOUR_12_LOCALES: Record<AppLocale, string> = { fr: "fr-FR", en: "en-US" }
+const INTL_LOCALES: Record<AppLocale, string> = { fr: "fr-FR", en: "en-US" }
 // Bounded: the zone is a user preference, so a session that browses many zones
 // must not grow the formatter set without limit.
-const HOUR_12_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
-const HOUR_24_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
+const HOUR_12_FORMATTERS = createDateTimeFormatCache(16)
+const HOUR_24_FORMATTERS = createDateTimeFormatCache(16)
+const SHORT_WEEKDAY_FORMATTERS = createDateTimeFormatCache(16)
+const DAY_NUMBER_FORMATTERS = createDateTimeFormatCache(16)
+const NARROW_WEEKDAY_FORMATTERS = createDateTimeFormatCache(16)
+const MONTH_YEAR_FORMATTERS = createDateTimeFormatCache(16)
 
 function hour12Formatter(
   locale: AppLocale,
   zone: string,
   includesMinutes: boolean,
 ): Intl.DateTimeFormat {
-  return HOUR_12_FORMATTERS.getOrCreate(
+  return HOUR_12_FORMATTERS.get(
     `${locale}:${zone}:${includesMinutes}`,
-    () =>
-      new Intl.DateTimeFormat(HOUR_12_LOCALES[locale], {
-        hour: "numeric",
-        ...(includesMinutes ? { minute: "2-digit" as const } : {}),
-        hourCycle: "h12",
-        timeZone: zone,
-      }),
+    INTL_LOCALES[locale],
+    {
+      hour: "numeric",
+      ...(includesMinutes ? { minute: "2-digit" as const } : {}),
+      hourCycle: "h12",
+      timeZone: zone,
+    },
   )
 }
 
-function createHour24Formatter(zone: string): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat("en-GB", {
+function hour24Formatter(zone: string): Intl.DateTimeFormat {
+  return HOUR_24_FORMATTERS.get(zone, "en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
@@ -55,8 +59,50 @@ function createHour24Formatter(zone: string): Intl.DateTimeFormat {
   })
 }
 
-function hour24Formatter(zone: string): Intl.DateTimeFormat {
-  return HOUR_24_FORMATTERS.getOrCreate(zone, () => createHour24Formatter(zone))
+function shortWeekdayFormatter(
+  locale: AppLocale,
+  zone: string,
+): Intl.DateTimeFormat {
+  return SHORT_WEEKDAY_FORMATTERS.get(
+    `${locale}:${zone}`,
+    INTL_LOCALES[locale],
+    {
+      weekday: "short",
+      timeZone: zone,
+    },
+  )
+}
+
+function dayNumberFormatter(zone: string): Intl.DateTimeFormat {
+  return DAY_NUMBER_FORMATTERS.get(zone, "en-US", {
+    day: "numeric",
+    timeZone: zone,
+  })
+}
+
+function narrowWeekdayFormatter(
+  locale: AppLocale,
+  zone: string,
+): Intl.DateTimeFormat {
+  return NARROW_WEEKDAY_FORMATTERS.get(
+    `${locale}:${zone}`,
+    INTL_LOCALES[locale],
+    {
+      weekday: "narrow",
+      timeZone: zone,
+    },
+  )
+}
+
+function monthYearFormatter(
+  locale: AppLocale,
+  zone: string,
+): Intl.DateTimeFormat {
+  return MONTH_YEAR_FORMATTERS.get(`${locale}:${zone}`, INTL_LOCALES[locale], {
+    month: "long",
+    year: "numeric",
+    timeZone: zone,
+  })
 }
 
 // Map the i18next language tag (e.g. "fr", "fr-FR", "en-US") to the app locale —
@@ -108,16 +154,18 @@ export function formatHourStartLabel(
 }
 
 // The day header's two parts (Flutter `fullDayToShortDay` + `day.day`): the short
-// weekday abbreviation UPPERCASED ("LUN" / "MON") + the day-of-month number.
+// weekday abbreviation UPPERCASED ("LUN." / "MON") + the day-of-month number.
+// Uses two separate `.format()` calls instead of a combined `formatToParts()`
+// because Hermes on Apple platforms (`PlatformIntlApple.mm`) splits `"lun. 15"`
+// at the period and drops the `"day"` part.
 export function formatDayHeaderParts(
   day: Date,
   locale: AppLocale,
   zone: string,
 ): { weekday: string; dayOfMonth: string } {
-  const opts = { locale: LOCALES[locale] }
   return {
-    weekday: formatInTimeZone(day, zone, "EEE", opts).toUpperCase(),
-    dayOfMonth: formatInTimeZone(day, zone, "d", opts),
+    weekday: shortWeekdayFormatter(locale, zone).format(day).toUpperCase(),
+    dayOfMonth: dayNumberFormatter(zone).format(day),
   }
 }
 
@@ -126,9 +174,12 @@ export function formatNarrowWeekday(
   locale: AppLocale,
   zone: string,
 ): string {
-  return formatInTimeZone(day, zone, "EEEEE", {
-    locale: LOCALES[locale],
-  }).toUpperCase()
+  return narrowWeekdayFormatter(locale, zone).format(day).toUpperCase()
+}
+
+/** 24-hour wall-clock time ("HH:mm") via cached Intl.DateTimeFormat. */
+export function format24HourTime(date: Date, zone: string): string {
+  return hour24Formatter(zone).format(date)
 }
 
 // An event's time range "HH:mm – HH:mm" (24-hour, zero-padded). 24-hour is the
@@ -143,7 +194,11 @@ export function formatTimeRange(
   zone: string,
   uses24HourClock: boolean | null = null,
 ): string {
-  return `${formatClockTime(start, locale, zone, uses24HourClock)} – ${formatClockTime(end, locale, zone, uses24HourClock)}`
+  const formatter =
+    uses24HourClock === false
+      ? hour12Formatter(locale, zone, true)
+      : hour24Formatter(zone)
+  return `${formatter.format(start)} – ${formatter.format(end)}`
 }
 
 export function formatTime(
@@ -331,7 +386,7 @@ export function formatMonthYear(
   locale: AppLocale,
   zone: string,
 ): string {
-  return formatInTimeZone(day, zone, "LLLL yyyy", { locale: LOCALES[locale] })
+  return monthYearFormatter(locale, zone).format(day)
 }
 
 export function formatCompactMonthYear(

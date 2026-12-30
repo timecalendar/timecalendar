@@ -10,7 +10,9 @@ import { pageIndexOfDay, type PageSpace } from "./page-index"
 import { useCalendarWindow } from "./use-calendar-window"
 
 const mockRead = jest.fn()
-const mockUnsubscribe = jest.fn()
+const mockReadChecklists = jest.fn()
+const mockUnsubscribeCalendar = jest.fn()
+const mockUnsubscribeChecklist = jest.fn()
 
 jest.mock("@/db", () => ({
   calendarEvents: { table: "calendar_events" },
@@ -18,10 +20,12 @@ jest.mock("@/db", () => ({
   dateMarks: { table: "date_marks" },
   checklistItems: { table: "checklist_items" },
   userCalendars: { table: "user_calendars" },
-  subscribeToTableChanges: jest.fn(() => mockUnsubscribe),
+  subscribeToTableChanges: jest.fn(),
 }))
 jest.mock("./calendar-window-reader", () => ({
   readCalendarWindow: (request: unknown) => mockRead(request),
+  readCalendarWindowChecklists: (keys: readonly string[]) =>
+    mockReadChecklists(keys),
 }))
 jest.mock("@/firebase", () => ({ recordError: jest.fn() }))
 
@@ -47,21 +51,29 @@ function emptyRead(): CalendarWindowRead {
 beforeEach(() => {
   mockRead.mockReset()
   mockRead.mockResolvedValue(emptyRead())
-  mockSubscribe.mockClear()
-  mockUnsubscribe.mockClear()
+  mockReadChecklists.mockReset()
+  mockReadChecklists.mockReturnValue(new Map())
+  mockSubscribe.mockReset()
+  mockSubscribe
+    .mockReturnValueOnce(mockUnsubscribeCalendar)
+    .mockReturnValueOnce(mockUnsubscribeChecklist)
+    .mockReturnValue(mockUnsubscribeCalendar)
+  mockUnsubscribeCalendar.mockClear()
+  mockUnsubscribeChecklist.mockClear()
   mockRecordError.mockClear()
 })
 
 describe("useCalendarWindow", () => {
-  it("keeps one store per screen, connected to the five calendar tables", async () => {
+  it("keeps one store per screen, isolating checklist changes from full calendar reads", async () => {
     const { result, rerender, unmount } = await renderHook(
       (props: { displayZone: string }) =>
         useCalendarWindow({ displayZone: props.displayZone, firstWeekday: 1 }),
       { initialProps: { displayZone: "UTC" } },
     )
     const store = result.current.store
-    expect(mockSubscribe).toHaveBeenCalledTimes(1)
-    expect(mockSubscribe.mock.calls[0]?.[0]).toHaveLength(5)
+    expect(mockSubscribe).toHaveBeenCalledTimes(2)
+    expect(mockSubscribe.mock.calls[0]?.[0]).toHaveLength(4)
+    expect(mockSubscribe.mock.calls[1]?.[0]).toHaveLength(1)
 
     await act(async () => {
       store.ensure(WEEKS, CENTER)
@@ -85,8 +97,16 @@ describe("useCalendarWindow", () => {
     expect(mockRead).toHaveBeenCalledTimes(3)
     expect(mockRecordError).toHaveBeenCalledTimes(1)
 
+    // Checklist table change refreshes checklists only, never re-reading calendar chunks.
+    await act(async () => {
+      mockSubscribe.mock.calls[1]?.[1]()
+    })
+    expect(mockRead).toHaveBeenCalledTimes(3)
+    expect(mockReadChecklists).toHaveBeenCalledTimes(1)
+
     await unmount()
-    expect(mockUnsubscribe).toHaveBeenCalledTimes(1)
+    expect(mockUnsubscribeCalendar).toHaveBeenCalledTimes(1)
+    expect(mockUnsubscribeChecklist).toHaveBeenCalledTimes(1)
   })
 
   it("reads through a provided reader instead of the database reader", async () => {

@@ -221,6 +221,26 @@ describe("formatDayHeaderParts", () => {
       })
     },
   )
+
+  it("returns both French weekday and day-of-month without relying on formatToParts", () => {
+    // Hermes on Apple platforms (PlatformIntlApple.mm) splits `"lun. 15"` at
+    // the period inside `formatToParts`, losing the day number (`dayOfMonth: ""`).
+    const partsSpy = jest
+      .spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
+      .mockReturnValue([
+        { type: "weekday", value: "lun" },
+        { type: "literal", value: ". 15" },
+      ])
+    try {
+      expect(formatDayHeaderParts(monday, "fr", "Europe/Paris")).toEqual({
+        weekday: "LUN.",
+        dayOfMonth: "15",
+      })
+      expect(partsSpy).not.toHaveBeenCalled()
+    } finally {
+      partsSpy.mockRestore()
+    }
+  })
 })
 
 describe("formatNarrowWeekday", () => {

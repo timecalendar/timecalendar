@@ -26,7 +26,7 @@ import {
   writeDeviceData,
   writeStudentEdits,
 } from "./index"
-import { createRecordWriter } from "./write-records"
+import { createRecordWriter, sameJsonValue } from "./write-records"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -1524,4 +1524,34 @@ it("empties everything, then fills it, in one call", () => {
       .filter(([, rows]) => rows.length > 0)
       .map(([table, rows]) => [table, rows.length]),
   ).toEqual([["personal_events", 1]])
+})
+
+describe("sameJsonValue", () => {
+  it("matches primitives and treats key order independently", () => {
+    expect(sameJsonValue("abc", "abc")).toBe(true)
+    expect(sameJsonValue(42, 42)).toBe(true)
+    expect(sameJsonValue(-0, 0)).toBe(true)
+    expect(sameJsonValue(true, false)).toBe(false)
+    expect(sameJsonValue(null, null)).toBe(true)
+    expect(sameJsonValue(undefined, undefined)).toBe(true)
+    expect(sameJsonValue(null, undefined)).toBe(false)
+    expect(sameJsonValue({ a: 1, b: "x" }, { b: "x", a: 1 })).toBe(true)
+    expect(
+      sameJsonValue(
+        { outer: { z: [1, { b: 2, a: 3 }], y: null }, k: true },
+        { k: true, outer: { y: null, z: [1, { a: 3, b: 2 }] } },
+      ),
+    ).toBe(true)
+  })
+
+  it("matches canonicalJson semantics for undefined properties and array slots", () => {
+    expect(sameJsonValue({ a: 1, b: undefined }, { a: 1 })).toBe(true)
+    expect(sameJsonValue({ a: 1 }, { a: 1, b: undefined })).toBe(true)
+    expect(sameJsonValue({ a: 1 }, { a: 1, b: null })).toBe(false)
+    expect(sameJsonValue([1, undefined], [1, null])).toBe(true)
+    expect(sameJsonValue([1, 2], { 0: 1, 1: 2 })).toBe(false)
+    expect(sameJsonValue([1, 2], [1, 2, 3])).toBe(false)
+    expect(sameJsonValue({ a: 1 }, { a: 1, b: 2 })).toBe(false)
+    expect(sameJsonValue({ a: 1, b: 2 }, { a: 1, c: 2 })).toBe(false)
+  })
 })

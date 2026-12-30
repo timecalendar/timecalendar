@@ -1,9 +1,16 @@
-import type { ChecklistProgressMap } from "@/features/event-checklists"
+import type { Repeat } from "@timecalendar/client-core/events"
+
+import type {
+  ChecklistProgress,
+  ChecklistProgressMap,
+} from "@/features/event-checklists"
+import type { EventSeries } from "@/features/personal-events/data"
 import {
   type SubjectOverrideMap,
   withSubjectOverrides,
 } from "@/features/subject-customization/data"
 
+import { eventKey } from "./event-date"
 import type { CalendarEventRejectionCounts } from "./event-decoder"
 import { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"
 import { type PageIndex, type PageSpace } from "./page-index"
@@ -86,47 +93,156 @@ interface MutableEntry extends ChunkEntry {
 const EMPTY_EVENTS: readonly CalendarEvent[] = Object.freeze([])
 const EMPTY_CHECKLIST: ChecklistProgressMap = new Map()
 
-// Structural equality over decoded rows (plain objects, arrays, Dates). A re-read
-// after an unrelated table write (a checklist tick, another chunk's rows) decodes
-// FRESH objects for the same content; comparing structurally keeps the chunk's
-// revision, so every cached page presentation over it stays valid.
-export function sameValue(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true
-  if (left instanceof Date || right instanceof Date) {
-    return (
-      left instanceof Date &&
-      right instanceof Date &&
-      left.getTime() === right.getTime()
-    )
+function sameStringArray(
+  left: readonly string[],
+  right: readonly string[],
+): boolean {
+  if (left === right) return true
+  if (left.length !== right.length) return false
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) return false
   }
+  return true
+}
+
+function sameNumberArray(
+  left: readonly number[] | null,
+  right: readonly number[] | null,
+): boolean {
+  if (left === right) return true
+  if (left === null || right === null || left.length !== right.length) {
+    return false
+  }
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) return false
+  }
+  return true
+}
+
+function sameRepeat(left: Repeat | null, right: Repeat | null): boolean {
+  if (left === right) return true
+  if (left === null || right === null) return false
+  return (
+    left.from === right.from &&
+    left.shift === right.shift &&
+    left.every === right.every &&
+    left.unit === right.unit &&
+    left.until === right.until &&
+    left.zone === right.zone &&
+    sameNumberArray(left.weekdays, right.weekdays)
+  )
+}
+
+function sameEventSeries(
+  left: EventSeries | undefined,
+  right: EventSeries | undefined,
+): boolean {
+  if (left === right) return true
+  if (left === undefined || right === undefined) return false
+  return (
+    left.isOwn === right.isOwn &&
+    left.isChanged === right.isChanged &&
+    left.family === right.family &&
+    sameRepeat(left.rule, right.rule)
+  )
+}
+
+function sameDate(left: Date, right: Date): boolean {
+  return left === right || Object.is(left.getTime(), right.getTime())
+}
+
+// Fast typed structural equality over decoded CalendarEvents. A re-read after an
+// unrelated table write decodes fresh objects for the same content; comparing
+// field-by-field keeps the chunk's revision without allocating Object.keys() arrays.
+export function sameCalendarEvent(
+  left: CalendarEvent,
+  right: CalendarEvent,
+): boolean {
+  if (left === right) return true
   if (
-    typeof left !== "object" ||
-    typeof right !== "object" ||
-    left === null ||
-    right === null ||
-    Array.isArray(left) !== Array.isArray(right)
+    left.kind !== right.kind ||
+    left.allDay !== right.allDay ||
+    left.version !== right.version ||
+    left.id !== right.id ||
+    left.identity.source !== right.identity.source ||
+    left.identity.uid !== right.identity.uid ||
+    left.identity.day !== right.identity.day ||
+    left.title !== right.title ||
+    left.originalTitle !== right.originalTitle ||
+    left.color !== right.color ||
+    left.location !== right.location ||
+    left.description !== right.description ||
+    left.canceled !== right.canceled ||
+    left.userCalendarId !== right.userCalendarId ||
+    !sameDate(left.startsAt, right.startsAt) ||
+    !sameDate(left.endsAt, right.endsAt)
   ) {
     return false
   }
-  const leftKeys = Object.keys(left)
-  if (leftKeys.length !== Object.keys(right).length) return false
-  return leftKeys.every(
-    (key) =>
-      Object.prototype.hasOwnProperty.call(right, key) &&
-      sameValue(
-        (left as Record<string, unknown>)[key],
-        (right as Record<string, unknown>)[key],
-      ),
+  if (
+    left.kind === "date-only" &&
+    right.kind === "date-only" &&
+    (left.startDay !== right.startDay || left.endDay !== right.endDay)
+  ) {
+    return false
+  }
+  return (
+    sameStringArray(left.teachers, right.teachers) &&
+    sameStringArray(left.tags, right.tags) &&
+    sameEventSeries(left.series, right.series)
   )
+}
+
+export function sameCalendarEvents(
+  left: readonly CalendarEvent[],
+  right: readonly CalendarEvent[],
+): boolean {
+  if (left === right) return true
+  if (left.length !== right.length) return false
+  for (let i = 0; i < left.length; i += 1) {
+    if (!sameCalendarEvent(left[i]!, right[i]!)) return false
+  }
+  return true
+}
+
+export function sameChecklistProgress(
+  left: ChecklistProgress | undefined,
+  right: ChecklistProgress | undefined,
+): boolean {
+  if (left === right) return true
+  if (left === undefined || right === undefined) return false
+  return (
+    left.completed === right.completed &&
+    left.total === right.total &&
+    left.isComplete === right.isComplete
+  )
+}
+
+function pickChunkChecklist(
+  events: readonly CalendarEvent[],
+  byEventKey: ChecklistProgressMap,
+): ChecklistProgressMap {
+  if (byEventKey.size === 0 || events.length === 0) return EMPTY_CHECKLIST
+  let built: Map<string, ChecklistProgress> | undefined
+  for (const event of events) {
+    const uid = eventKey(event.identity)
+    const entry = byEventKey.get(uid)
+    if (entry !== undefined) {
+      built ??= new Map()
+      built.set(uid, entry)
+    }
+  }
+  return built ?? EMPTY_CHECKLIST
 }
 
 function sameChecklist(
   left: ChecklistProgressMap,
   right: ChecklistProgressMap,
 ): boolean {
+  if (left === right) return true
   if (left.size !== right.size) return false
   for (const [uid, progress] of left) {
-    if (!sameValue(progress, right.get(uid))) return false
+    if (!sameChecklistProgress(progress, right.get(uid))) return false
   }
   return true
 }
@@ -155,6 +271,17 @@ function publicEntry(entry: MutableEntry): ChunkEntry {
 export function createCalendarWindowStore(options: {
   reader: CalendarWindowReader
   subscribeToChanges: (listener: () => void) => () => void
+  /**
+   * Optional separate subscription for checklist-only writes. When paired with
+   * `readChecklist`, ticking a task updates only `entry.checklist` on resident
+   * chunks without re-scanning or re-decoding calendar events.
+   */
+  subscribeToChecklistChanges?:
+    | ((listener: () => void) => () => void)
+    | undefined
+  readChecklist?:
+    | ((eventKeys: readonly string[]) => ChecklistProgressMap)
+    | undefined
   /** Runs the last work it was given, later. Without it, nothing is put off. */
   later?: { wait: (work: () => void) => void; cancel: () => void } | undefined
   displayZone: string
@@ -177,6 +304,7 @@ export function createCalendarWindowStore(options: {
   let seq = 0
   let isShown = true
   let isBehind = false
+  let isChecklistBehind = false
   let isDrawing = false
   let snapshot = buildSnapshot()
 
@@ -262,7 +390,7 @@ export function createCalendarWindowStore(options: {
       const checklist = chunk?.checklist ?? EMPTY_CHECKLIST
       const unchanged =
         entry.status === "ready" &&
-        sameValue(entry.events, events) &&
+        sameCalendarEvents(entry.events, events) &&
         sameChecklist(entry.checklist, checklist)
       entry.stale = false
       entry.settledSeq = batch
@@ -321,9 +449,66 @@ export function createCalendarWindowStore(options: {
   // flips, silently); a chunk still loading or in error is unchanged until the
   // read settles, so there is nothing to publish yet.
   function reReadResident(): void {
+    isChecklistBehind = false
     const resident = [...entries.keys()]
     read(resident)
     if (resident.length > 0) refreshSilently()
+  }
+
+  // Re-reads only checklist progress for ready resident chunks, keeping every
+  // chunk's events array and revision untouched unless its checklist changed.
+  function reReadChecklists(): void {
+    const readChecklist = options.readChecklist
+    if (readChecklist === undefined) {
+      reReadResident()
+      return
+    }
+    const ready: MutableEntry[] = []
+    const keys: string[] = []
+    for (const entry of entries.values()) {
+      if (entry.status !== "ready") continue
+      ready.push(entry)
+      for (const event of entry.events) {
+        keys.push(eventKey(event.identity))
+      }
+    }
+    if (ready.length === 0) return
+    let progress: ChecklistProgressMap
+    try {
+      progress = readChecklist(keys)
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error(String(error))
+      for (const entry of ready) entry.error = failure
+      publish()
+      return
+    }
+    let changed = false
+    let batch = 0
+    for (const entry of ready) {
+      const nextChecklist = pickChunkChecklist(entry.events, progress)
+      if (entry.error !== undefined) {
+        entry.error = undefined
+        changed = true
+      }
+      if (sameChecklist(entry.checklist, nextChecklist)) continue
+      if (batch === 0) {
+        seq += 1
+        batch = seq
+      }
+      entry.checklist = nextChecklist
+      entry.revision = batch
+      changed = true
+    }
+    if (changed) publish()
+  }
+
+  function flushBehind(): void {
+    const needFull = isBehind
+    const needChecklist = isChecklistBehind
+    isBehind = false
+    isChecklistBehind = false
+    if (needFull) reReadResident()
+    else if (needChecklist) reReadChecklists()
   }
 
   function onChange(): void {
@@ -333,9 +518,20 @@ export function createCalendarWindowStore(options: {
     }
     isBehind = true
     options.later.wait(() => {
-      isBehind = false
-      reReadResident()
+      flushBehind()
       // A draw that React gave up may have read the change without showing it.
+      publish()
+    })
+  }
+
+  function onChecklistChange(): void {
+    if (isShown || options.later === undefined) {
+      reReadChecklists()
+      return
+    }
+    isChecklistBehind = true
+    options.later.wait(() => {
+      flushBehind()
       publish()
     })
   }
@@ -351,10 +547,9 @@ export function createCalendarWindowStore(options: {
     },
     getSnapshot: () => snapshot,
     getShownSnapshot() {
-      if (isBehind) {
-        isBehind = false
+      if (isBehind || isChecklistBehind) {
         isDrawing = true
-        reReadResident()
+        flushBehind()
         isDrawing = false
       }
       return snapshot
@@ -403,9 +598,12 @@ export function createCalendarWindowStore(options: {
     },
     connect() {
       const disconnect = options.subscribeToChanges(onChange)
+      const disconnectChecklist =
+        options.subscribeToChecklistChanges?.(onChecklistChange)
       reReadResident()
       return () => {
         disconnect()
+        disconnectChecklist?.()
         options.later?.cancel()
       }
     },
