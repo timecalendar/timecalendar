@@ -280,10 +280,6 @@ function passThatAsks(
       if (mustStop()) return ready("stale")
       saveRefreshProblems(answer.problems)
 
-      // Event readiness is established by the committed replace. Activity is an
-      // isolated fire-and-forget consequence and cannot change this outcome.
-      if (isSeen) void refreshNewestPage({ force: true })
-
       try {
         const held = new Map(
           calendars.map((calendar) => [calendar.id, calendar]),
@@ -298,16 +294,25 @@ function passThatAsks(
           }),
         )
         if (mustStop()) return ready("stale")
-        // Every name and date in ONE transaction, after (and separate from) the event
-        // commit: a failed rename never rolls the user's events back. Only the
-        // changed ones are written.
+        // Every name and date in ONE transaction, immediately after the event
+        // commit so table-changes coalesces both writes into a single reactive
+        // wave, while a failed rename still never rolls the user's events back.
+        // Only the changed ones are written.
         await updateUserCalendarNames(names)
       } catch (error) {
         report(error, "calendar/sync-names")
         // The events are stored but a new name is not: retried like a failure.
         if (isSeen) recordRefreshFailure()
+        // Event readiness is established by the committed replace. Activity is an
+        // isolated fire-and-forget consequence and still runs even when name
+        // convergence fails.
+        if (isSeen) void refreshNewestPage({ force: true })
         return ready("stale", true)
       }
+
+      // Event readiness is established by the committed replace. Activity is an
+      // isolated fire-and-forget consequence and cannot change this outcome.
+      if (isSeen) void refreshNewestPage({ force: true })
 
       if (isSeen) recordRefreshSuccess(calendars.map((calendar) => calendar.id))
       return ready("current")

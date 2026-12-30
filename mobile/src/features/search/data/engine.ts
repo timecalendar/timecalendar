@@ -3,6 +3,7 @@ import { dayKey } from "@/features/calendar/data"
 import type { SearchDocument, SearchField } from "./documents"
 import {
   type FoldedText,
+  foldText,
   mergeRanges,
   queryTokens,
   sourceRange,
@@ -149,31 +150,33 @@ const FIELDS: readonly SearchField[] = [
   "note",
 ]
 
-const WORD_CHAR = /[a-z0-9]/
+function isWordChar(code: number): boolean {
+  return (code >= 97 && code <= 122) || (code >= 48 && code <= 57)
+}
 
 interface Occurrence {
   index: number
   weight: number
 }
 
-/** The best-weighted occurrence of `token` in `folded`, if any. */
+/** The best-weighted occurrence of `token` in a folded string, if any. */
 function bestOccurrence(
-  folded: FoldedText,
+  foldedText: string,
   token: string,
   weights: FieldWeights,
 ): Occurrence | undefined {
   let best: Occurrence | undefined
-  let index = folded.text.indexOf(token)
+  let index = foldedText.indexOf(token)
   while (index !== -1) {
     const weight =
       index === 0
         ? weights.start
-        : WORD_CHAR.test(folded.text[index - 1] ?? "")
+        : isWordChar(foldedText.charCodeAt(index - 1))
           ? weights.inside
           : weights.word
     if (best === undefined || weight > best.weight) best = { index, weight }
     if (weight === weights.start) break
-    index = folded.text.indexOf(token, index + 1)
+    index = foldedText.indexOf(token, index + 1)
   }
   return best
 }
@@ -236,8 +239,9 @@ export function snippetAround(
   }
 }
 
-interface DocumentMatch {
-  hit: Omit<SearchHit, "group">
+interface ScoredDocument {
+  document: SearchDocument
+  score: number
   /**
    * It was found through a task: some token was only in a checklist item, or the date
    * stands for its tasks and one of them matched.
@@ -255,14 +259,17 @@ function addRange(
   else ranges.push(range)
 }
 
-function matchDocument(
+/**
+ * Phase 1: score a document against pre-folded plain strings without building
+ * highlight offset maps. Only the capped winners pay for `foldText` in Phase 2.
+ */
+function scoreDocument(
   document: SearchDocument,
   tokens: readonly string[],
-): DocumentMatch | undefined {
-  const highlights: Partial<Record<SearchField, TextRange[]>> = {}
-  const checklistRanges = document.checklist.map((): TextRange[] => [])
+): ScoredDocument | undefined {
   let score = 0
   let isByTask = false
+  let hasChecklistMatch = false
 
   for (const token of tokens) {
     let best = 0
@@ -270,20 +277,77 @@ function matchDocument(
       const folded = document.folded[field]
       if (folded === undefined) continue
       const occurrence = bestOccurrence(folded, token, WEIGHTS[field])
-      if (occurrence === undefined) continue
-      best = Math.max(best, occurrence.weight)
-      addRange(highlights, field, rangeOf(folded, occurrence, token))
+      if (occurrence !== undefined && occurrence.weight > best) {
+        best = occurrence.weight
+      }
     }
     let checklistBest = 0
-    document.checklist.forEach((item, index) => {
+    for (const item of document.checklist) {
       const occurrence = bestOccurrence(item.folded, token, WEIGHTS.checklist)
-      if (occurrence === undefined) return
-      checklistBest = Math.max(checklistBest, occurrence.weight)
-      checklistRanges[index]?.push(rangeOf(item.folded, occurrence, token))
-    })
+      if (occurrence !== undefined) {
+        hasChecklistMatch = true
+        if (occurrence.weight > checklistBest) checklistBest = occurrence.weight
+      }
+    }
     if (best === 0 && checklistBest === 0) return undefined
     if (best === 0) isByTask = true
     score += best > 0 ? best : checklistBest
+  }
+
+  return {
+    document,
+    score,
+    isByTask: isByTask || (document.isForTasks && hasChecklistMatch),
+  }
+}
+
+/**
+ * Phase 2: materialize source-offset highlight ranges, description snippet and
+ * checklist matches for a single winning hit (at most MAX_HITS_PER_GROUP).
+ */
+function buildSearchHit(
+  candidate: ScoredDocument,
+  group: SearchGroup,
+  tokens: readonly string[],
+): SearchHit {
+  const { document, score } = candidate
+  if (tokens.length === 0) {
+    return {
+      document,
+      score,
+      group,
+      highlights: {},
+      descriptionSnippet: undefined,
+      checklistMatches: [],
+    }
+  }
+
+  const highlights: Partial<Record<SearchField, TextRange[]>> = {}
+  const foldedFieldCache: Partial<Record<SearchField, FoldedText>> = {}
+  const checklistRanges = document.checklist.map((): TextRange[] => [])
+  const foldedChecklistCache: (FoldedText | undefined)[] = []
+
+  for (const token of tokens) {
+    for (const field of FIELDS) {
+      const foldedStr = document.folded[field]
+      if (foldedStr === undefined) continue
+      const occurrence = bestOccurrence(foldedStr, token, WEIGHTS[field])
+      if (occurrence === undefined) continue
+      const raw = document.fields[field]
+      if (raw === undefined) continue
+      const foldedWithOffsets = (foldedFieldCache[field] ??= foldText(raw))
+      addRange(highlights, field, rangeOf(foldedWithOffsets, occurrence, token))
+    }
+    document.checklist.forEach((item, index) => {
+      const occurrence = bestOccurrence(item.folded, token, WEIGHTS.checklist)
+      if (occurrence === undefined) return
+      const foldedWithOffsets = (foldedChecklistCache[index] ??= foldText(
+        item.content,
+      ))
+      checklistRanges[index]?.push(
+        rangeOf(foldedWithOffsets, occurrence, token),
+      )
+    })
   }
 
   const merged: Partial<Record<SearchField, readonly TextRange[]>> = {}
@@ -306,17 +370,15 @@ function matchDocument(
   })
 
   return {
-    hit: {
-      document,
-      score,
-      highlights: merged,
-      descriptionSnippet:
-        description !== undefined && descriptionRanges !== undefined
-          ? snippetAround(description, descriptionRanges)
-          : undefined,
-      checklistMatches,
-    },
-    isByTask: isByTask || (document.isForTasks && checklistMatches.length > 0),
+    document,
+    score,
+    group,
+    highlights: merged,
+    descriptionSnippet:
+      description !== undefined && descriptionRanges !== undefined
+        ? snippetAround(description, descriptionRanges)
+        : undefined,
+    checklistMatches,
   }
 }
 
@@ -338,7 +400,7 @@ function passesFilters(
  */
 const standsFor = (
   document: SearchDocument,
-  match: DocumentMatch,
+  match: ScoredDocument,
   filters: SearchFilters,
 ): boolean => !document.isForTasks || match.isByTask || filters.withTasks
 
@@ -358,14 +420,20 @@ function isUpcoming(document: SearchDocument, clock: Clock): boolean {
   return document.endsAt.getTime() > clock.nowMs
 }
 
-function byScoreThenSoonest(left: SearchHit, right: SearchHit): number {
+function byScoreThenSoonest(
+  left: ScoredDocument,
+  right: ScoredDocument,
+): number {
   return (
     right.score - left.score ||
     left.document.startsAt.getTime() - right.document.startsAt.getTime()
   )
 }
 
-function byScoreThenLatest(left: SearchHit, right: SearchHit): number {
+function byScoreThenLatest(
+  left: ScoredDocument,
+  right: ScoredDocument,
+): number {
   return (
     right.score - left.score ||
     right.document.startsAt.getTime() - left.document.startsAt.getTime()
@@ -374,7 +442,7 @@ function byScoreThenLatest(left: SearchHit, right: SearchHit): number {
 
 /** Upcoming first (soonest first), then past (latest first). */
 function byTimeline(clock: Clock) {
-  return (left: SearchHit, right: SearchHit): number => {
+  return (left: ScoredDocument, right: ScoredDocument): number => {
     const leftUpcoming = isUpcoming(left.document, clock)
     const rightUpcoming = isUpcoming(right.document, clock)
     if (leftUpcoming !== rightUpcoming) return leftUpcoming ? -1 : 1
@@ -384,19 +452,14 @@ function byTimeline(clock: Clock) {
   }
 }
 
-function matchFor(
+function scoreFor(
   document: SearchDocument,
   tokens: readonly string[],
-): DocumentMatch | undefined {
-  if (tokens.length > 0) return matchDocument(document, tokens)
+): ScoredDocument | undefined {
+  if (tokens.length > 0) return scoreDocument(document, tokens)
   return {
-    hit: {
-      document,
-      score: 0,
-      highlights: {},
-      descriptionSnippet: undefined,
-      checklistMatches: [],
-    },
+    document,
+    score: 0,
     isByTask: false,
   }
 }
@@ -418,7 +481,7 @@ export function countHiddenPastMatches(
   for (const document of documents) {
     if (isUpcoming(document, clock)) continue
     if (!passesFilters(document, others, clock)) continue
-    const match = matchFor(document, tokens)
+    const match = scoreFor(document, tokens)
     if (match && standsFor(document, match, filters)) count += 1
   }
   return count
@@ -436,7 +499,7 @@ export function searchDocuments(
   const { query, filters } = request
   const tokens = queryTokens(query)
   const clock = clockOf(request)
-  const groups: Record<SearchGroup, SearchHit[]> = {
+  const groups: Record<SearchGroup, ScoredDocument[]> = {
     upcoming: [],
     past: [],
     tasks: [],
@@ -444,14 +507,14 @@ export function searchDocuments(
 
   for (const document of documents) {
     if (!passesFilters(document, filters, clock)) continue
-    const match = matchFor(document, tokens)
+    const match = scoreFor(document, tokens)
     if (!match || !standsFor(document, match, filters)) continue
     const group: SearchGroup = match.isByTask
       ? "tasks"
       : isUpcoming(document, clock)
         ? "upcoming"
         : "past"
-    groups[group].push({ ...match.hit, group })
+    groups[group].push(match)
   }
 
   groups.upcoming.sort(byScoreThenSoonest)
@@ -461,7 +524,14 @@ export function searchDocuments(
   const sections = (["upcoming", "past", "tasks"] as const).flatMap(
     (group): SearchSection[] =>
       groups[group].length > 0
-        ? [{ group, hits: groups[group].slice(0, MAX_HITS_PER_GROUP) }]
+        ? [
+            {
+              group,
+              hits: groups[group]
+                .slice(0, MAX_HITS_PER_GROUP)
+                .map((candidate) => buildSearchHit(candidate, group, tokens)),
+            },
+          ]
         : [],
   )
   return {

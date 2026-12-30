@@ -883,3 +883,33 @@ it("does not send a token acquired while away in system settings", async () => {
   expect(h.transport).not.toHaveBeenCalled()
   expect(h.disableMessaging).toHaveBeenCalled()
 })
+
+it("skips redundant PUTs when calendar revisions bump without changing calendar IDs", async () => {
+  const h = harness()
+  h.runtime.updateCalendars({
+    calendars: [{ id: "cal-1" }, { id: "cal-2" }],
+    ready: true,
+    revision: "100",
+  })
+  h.runtime.start()
+  await flush()
+  expect(h.transport).toHaveBeenCalledTimes(1)
+
+  for (let sync = 1; sync <= 5; sync += 1) {
+    h.runtime.updateCalendars({
+      calendars: [{ id: "cal-2" }, { id: "cal-1" }],
+      ready: true,
+      revision: String(100 + sync),
+    })
+    await flush()
+  }
+  expect(h.transport).toHaveBeenCalledTimes(1)
+
+  h.runtime.updateCalendars({
+    calendars: [{ id: "cal-1" }, { id: "cal-2" }, { id: "cal-3" }],
+    ready: true,
+    revision: "200",
+  })
+  await flush()
+  expect(h.transport).toHaveBeenCalledTimes(2)
+})

@@ -11,7 +11,12 @@ export {
   useSchoolGroups,
   useSchools,
 } from "./queries"
-export { schoolMatches } from "./search"
+export {
+  filterIndexedSchools,
+  type IndexedSchool,
+  indexSchools,
+  schoolMatches,
+} from "./search"
 export type {
   SchoolExportGuideReference,
   SchoolGroupNode,
