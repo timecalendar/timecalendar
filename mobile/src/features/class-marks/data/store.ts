@@ -18,6 +18,7 @@ import {
 import {
   loadTimetable,
   readTimetable,
+  refreshTimetable,
   type StudentTimetable,
 } from "@/features/event-checklists/data/timetable"
 import {
@@ -190,10 +191,10 @@ export function startClassMarks(): void {
   else connect()
 }
 
-/** Right after the timetable was replaced: the database tells it a moment later. */
+/** Right after the timetable was replaced: populates the shared timetable cache too. */
 export const showMarksOfNewTimetable = (): void => {
   savedTimetable = undefined
-  refresh(loadTimetable)
+  refresh(refreshTimetable)
 }
 
 /**

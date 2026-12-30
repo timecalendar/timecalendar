@@ -26,7 +26,10 @@ import { FetchService } from "modules/fetch/services/fetch.service"
 import { SchoolRepository } from "modules/school/repositories/school.repository"
 import { toErrorType } from "modules/shared/utils/to-error-type"
 import { idToEntity } from "modules/shared/utils/typeorm/id-to-entity"
-import { SubjectService } from "modules/subject/services/subject.service"
+import {
+  buildInitialSubjects,
+  SubjectService,
+} from "modules/subject/services/subject.service"
 import { nanoid } from "nanoid"
 import { CalendarSyncFailure } from "modules/calendar-sync/models/calendar-sync-failure"
 import {
@@ -52,7 +55,10 @@ type FullFetchedEvents =
       ok: true
       notModified?: false
       events: CalendarEvent[]
-      commitValidators?: (contentVersion?: string | null) => void
+      commitValidators?: (
+        contentVersion?: string | null,
+        verifiedPreviousVersion?: string | null,
+      ) => void
     }
   | {
       ok: false
@@ -65,7 +71,10 @@ type FetchedEvents =
   | {
       ok: true
       notModified: true
-      commitValidators?: (contentVersion?: string | null) => void
+      commitValidators?: (
+        contentVersion?: string | null,
+        verifiedPreviousVersion?: string | null,
+      ) => void
     }
 
 export type CalendarSyncOptions = CalendarSyncContext & {
@@ -344,7 +353,13 @@ export class CalendarSyncService {
 
           if (fetchedEvents.commitValidators) {
             if (fetchedEvents.notModified) {
-              fetchedEvents.commitValidators(persistedContentVersion)
+              const committedVersion = id
+                ? await this.findPersistedContentVersion(id).catch(() => null)
+                : persistedContentVersion
+              fetchedEvents.commitValidators(
+                committedVersion ?? persistedContentVersion,
+                persistedContentVersion,
+              )
             } else if (id) {
               const committedVersion = await this.findPersistedContentVersion(
                 id,
@@ -384,6 +399,40 @@ export class CalendarSyncService {
     let calendarId = calendar.id
     const isUpdate = !!calendarId
 
+    // Fast path for brand-new calendars: atomically insert calendar, content,
+    // and initial subjects in a single PostgreSQL CTE, then record refresh
+    // evidence best-effort after commit so a failing or locked
+    // `calendar_refresh` table can never roll back calendar creation.
+    if (
+      !isUpdate &&
+      fetched.ok &&
+      !fetched.notModified &&
+      typeof this.calendarRepository.createInitialCalendar === "function"
+    ) {
+      throwIfCalendarSyncAborted(signal)
+      const subjects = buildInitialSubjects(fetched.events)
+      calendarId = await this.calendarRepository.createInitialCalendar({
+        token: calendar.token ?? nanoid(),
+        name: calendar.name ?? "",
+        schoolName: calendar.schoolName ?? null,
+        url: calendar.url,
+        customData: calendar.customData ?? null,
+        schoolId: calendar.school?.id ?? calendar.schoolId ?? null,
+        syncPlannedAt: calendar.syncPlannedAt ?? null,
+        lastAccessedAt: calendar.lastAccessedAt ?? null,
+        events: fetched.events,
+        subjects,
+        minSyncIntervalMinutes,
+      })
+
+      await this.calendarRefreshService.recordSuccess(calendarId, calendar.url)
+
+      if (!returnFullEntity) {
+        return { ...calendar, id: calendarId } as Calendar
+      }
+      return this.calendarRepository.findOne(calendarId)
+    }
+
     if (!isUpdate) {
       const savedCalendar = await this.calendarRepository.save({
         ...calendar,
@@ -399,6 +448,12 @@ export class CalendarSyncService {
 
       if (fetched.notModified) {
         await Promise.all([
+          typeof this.calendarContentRepository.touchExportedAt === "function"
+            ? this.calendarContentRepository.touchExportedAt(
+                calendarId!,
+                new Date(),
+              )
+            : Promise.resolve(),
           this.calendarRepository.recordSyncAttempt(
             calendarId!,
             minSyncIntervalMinutes,

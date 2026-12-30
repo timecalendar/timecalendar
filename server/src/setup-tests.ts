@@ -4,6 +4,14 @@ import { SharedDatabaseModule } from "@lyrolab/nest-shared/database"
 import { WTF_DEBUG } from "config/constants"
 import { sleep } from "modules/shared/helpers/sleep"
 import { clearNestTestApps } from "test-utils/create-nest-app"
+
+const destroyLoadedPublicHttpPools = () => {
+  const pools = (
+    globalThis as unknown as Record<string, Set<() => void> | undefined>
+  ).__timecalendarDestroyPublicHttpPools
+  if (!pools) return
+  for (const destroy of pools) destroy()
+}
 // Importing this module evaluates `SharedDatabaseModule.forTest({ entities })`,
 // which registers the entity list on the module's static state so the
 // `beforeAll(setupTestDatabase)` below can build the worker schema before any
@@ -35,7 +43,12 @@ beforeAll(() => SharedDatabaseModule.setupTestDatabase())
 // Truncate every table between tests on the worker's DataSource.
 beforeEach(() => SharedDatabaseModule.clearTestDatabase())
 
+afterEach(() => {
+  destroyLoadedPublicHttpPools()
+})
+
 afterAll(async () => {
+  destroyLoadedPublicHttpPools()
   await clearNestTestApps()
   await SharedDatabaseModule.closeTestConnection()
 

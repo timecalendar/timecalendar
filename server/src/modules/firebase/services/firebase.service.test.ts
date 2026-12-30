@@ -324,4 +324,106 @@ describe("FirebaseService", () => {
       })
     })
   })
+
+  describe("sendMulticast", () => {
+    it("sends multicast batches with identical payload and classifies success, invalid, and failed tokens", async () => {
+      const notRegistered = Object.assign(new Error("not registered"), {
+        code: "messaging/registration-token-not-registered",
+      })
+      const mismatched = Object.assign(new Error("sender mismatch"), {
+        code: "messaging/mismatched-credential",
+      })
+      const sendEachForMulticast = jest.fn().mockResolvedValue({
+        successCount: 1,
+        failureCount: 3,
+        responses: [
+          { success: true, messageId: "msg-1" },
+          { success: false, error: notRegistered },
+          {
+            success: false,
+            error: new Error("Requested entity was not found."),
+          },
+          { success: false, error: mismatched },
+        ],
+      })
+
+      jest.doMock("config/firebase.ts", () => ({
+        messaging: () => ({ sendEachForMulticast }),
+      }))
+
+      const module = require("modules/firebase/services/firebase.service")
+      const { metrics, add } = buildMetrics()
+      const service: FirebaseService = new module.FirebaseService(metrics)
+
+      const result = await service.sendMulticast(
+        ["tok-ok", "tok-dead-1", "tok-dead-2", "tok-mismatch"],
+        {
+          data: { action: "calendar_refresh" },
+          wakesApp: true,
+        },
+      )
+
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(1)
+      expect(
+        JSON.parse(JSON.stringify(sendEachForMulticast.mock.calls[0][0])),
+      ).toEqual({
+        data: { action: "calendar_refresh" },
+        android: { priority: "normal" },
+        apns: {
+          headers: { "apns-priority": "5", "apns-push-type": "background" },
+          payload: { aps: { contentAvailable: true } },
+        },
+        tokens: ["tok-ok", "tok-dead-1", "tok-dead-2", "tok-mismatch"],
+      })
+      expect(result.successTokens).toEqual(["tok-ok"])
+      expect(result.invalidTokens).toEqual(["tok-dead-1", "tok-dead-2"])
+      expect(result.failedTokens).toEqual([
+        { token: "tok-mismatch", error: mismatched },
+      ])
+      expect(add).toHaveBeenCalledWith(1, {
+        result: "success",
+        type: "calendar_refresh",
+        background: true,
+      })
+      expect(add).toHaveBeenCalledWith(2, {
+        result: "invalid_token",
+        type: "calendar_refresh",
+        background: true,
+      })
+      expect(add).toHaveBeenCalledWith(1, {
+        result: "failure",
+        type: "calendar_refresh",
+        background: true,
+      })
+    })
+
+    it("chunks requests larger than 500 tokens into multiple sendEachForMulticast calls", async () => {
+      const sendEachForMulticast = jest.fn(async ({ tokens }) => ({
+        successCount: tokens.length,
+        failureCount: 0,
+        responses: tokens.map((_: string, i: number) => ({
+          success: true,
+          messageId: `msg-${i}`,
+        })),
+      }))
+      jest.doMock("config/firebase.ts", () => ({
+        messaging: () => ({ sendEachForMulticast }),
+      }))
+
+      const module = require("modules/firebase/services/firebase.service")
+      const { metrics } = buildMetrics()
+      const service: FirebaseService = new module.FirebaseService(metrics)
+
+      const tokens = Array.from({ length: 650 }, (_, i) => `tok-${i}`)
+      const result = await service.sendMulticast(tokens, {
+        data: { action: "calendar_refresh" },
+        wakesApp: true,
+      })
+
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(2)
+      expect(sendEachForMulticast.mock.calls[0][0].tokens).toHaveLength(500)
+      expect(sendEachForMulticast.mock.calls[1][0].tokens).toHaveLength(150)
+      expect(result.successTokens).toHaveLength(650)
+    })
+  })
 })

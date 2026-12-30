@@ -519,6 +519,7 @@ export function createSyncOperationWriter({
         return setState(tx, { memory: toText(operation.memory) })
       case "hold": {
         setState(tx, { download: toText(operation.download) })
+        if (operation.records.length === 0) return
         const holdRecord = statements.reuse("hold", () =>
           tx
             .insert(syncDownloadRecords)

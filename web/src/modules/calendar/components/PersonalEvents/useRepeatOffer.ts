@@ -5,6 +5,7 @@ import { isInSeries } from "../../business/repeats"
 import { useDownload } from "../../data/queries/download"
 import { useIsRepeatOffered } from "../../data/queries/repeat"
 import { useWorkspaceStore } from "../../store/calendarStore"
+import { REPEAT_SCREENS_MODULE } from "./repeatPreload"
 import type { EventRepeating } from "./useFormRepeat"
 
 export type RepeatOffer = Omit<EventRepeating, "read">
@@ -21,8 +22,7 @@ export function useRepeatOffer(events: TimetableEvents): RepeatOffer | null {
     state.personalEvents.some(isInSeries),
   )
   const screens = useDownload({
-    name: "repeat-screens",
-    load: () => import("./Repeat/screens"),
+    ...REPEAT_SCREENS_MODULE,
     isNeeded: isOffered || hasSeries,
   })
   const lastClass = useMemo(() => lastCourseDay(events), [events])

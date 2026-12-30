@@ -102,8 +102,11 @@ export class CalendarRefreshRepository {
                 CASE WHEN EXISTS
                   (SELECT 1 FROM "calendar_refresh" WHERE "calendarId" = $1)
                 THEN NULL ELSE
-                (SELECT CASE WHEN "events"->0->>'exportedAt' ~ '^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?Z$'
-                             THEN ("events"->0->>'exportedAt')::timestamptz END
+                (SELECT COALESCE(
+                          "exportedAt",
+                          CASE WHEN "events"->0->>'exportedAt' ~ '^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?Z$'
+                               THEN ("events"->0->>'exportedAt')::timestamptz END
+                        )
                  FROM "calendar_content" WHERE "calendarId" = $1)
                 END,
                 $4::timestamptz, 1, $5::date, $6

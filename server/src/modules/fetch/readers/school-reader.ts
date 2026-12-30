@@ -159,22 +159,9 @@ const lostExamDetails = (
     )
 }
 
-/** Keeps the first of the values that say the same thing. */
-const uniqueByWords = (values: string[]): string[] => {
-  const seen = new Set<string>()
-  return values.filter((value) => {
-    const key = wordsOf(value).join(" ") || value
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-}
-
 /** "Algèbre CM" says nothing more under the class "Algèbre" with its CM tag. */
-const withoutType = (text: string, type: EventType): string =>
-  wordsOf(text)
-    .filter((word) => word !== fold(type))
-    .join(" ")
+const withoutType = (words: string[], foldedType: string): string =>
+  words.filter((word) => word !== foldedType).join(" ")
 
 const describe = (
   groups: string[],
@@ -182,29 +169,48 @@ const describe = (
   shown: { title: string; location: string; teachers: string[] },
   type: EventType,
 ): string => {
-  const said = new Set(
-    [shown.title, shown.location, ...shown.teachers, ...groups].map((text) =>
-      withoutType(text, type),
-    ),
-  )
-  const titleWords = new Set([...wordsOf(shown.title), fold(type), "examen"])
-  const useful = uniqueByWords(notes).filter((note) => {
-    // A note in another alphabet has no word that we can compare.
-    if (wordsOf(note).length === 0) return /\p{L}/u.test(note)
-    const words = withoutType(note, type)
-    return (
+  const foldedType = fold(type)
+  const shownTitleWords = wordsOf(shown.title)
+  const said = new Set<string>([
+    withoutType(shownTitleWords, foldedType),
+    withoutType(wordsOf(shown.location), foldedType),
+  ])
+  for (let i = 0; i < shown.teachers.length; i++) {
+    said.add(withoutType(wordsOf(shown.teachers[i]), foldedType))
+  }
+  for (let i = 0; i < groups.length; i++) {
+    said.add(withoutType(wordsOf(groups[i]), foldedType))
+  }
+  const titleWords = new Set([...shownTitleWords, foldedType, "examen"])
+
+  const seen = new Set<string>()
+  const useful: string[] = []
+  for (let i = 0; i < notes.length; i++) {
+    const note = notes[i]
+    const noteWords = wordsOf(note)
+    const dedupKey = noteWords.join(" ") || note
+    if (seen.has(dedupKey)) continue
+    seen.add(dedupKey)
+
+    if (noteWords.length === 0) {
+      // A note in another alphabet has no word that we can compare.
+      if (/\p{L}/u.test(note)) useful.push(note)
+      continue
+    }
+    const words = withoutType(noteWords, foldedType)
+    if (
       words !== "" &&
       !/^\d{1,4}$/.test(note.trim()) &&
       !said.has(words) &&
-      !wordsOf(note).every((word) => titleWords.has(word))
-    )
-  })
-  return [
-    ...(groups.length > 0
-      ? [`${groups.length > 1 ? "Groupes" : "Groupe"} : ${groups.join(", ")}`]
-      : []),
-    ...useful,
-  ].join("\n")
+      !noteWords.every((word) => titleWords.has(word))
+    ) {
+      useful.push(note)
+    }
+  }
+
+  if (groups.length === 0) return useful.join("\n")
+  const groupLine = `${groups.length > 1 ? "Groupes" : "Groupe"} : ${groups.join(", ")}`
+  return useful.length === 0 ? groupLine : `${groupLine}\n${useful.join("\n")}`
 }
 
 const logger = new Logger("SchoolReader")
@@ -234,6 +240,13 @@ export const withoutPrivateLines = (description: string): string => {
 const isPrivateTitle = (title: string): boolean =>
   title.split(" - ").some(isPrivateNote)
 
+const isEmptyReading = (reading: Reading): boolean => {
+  for (const key in reading) {
+    if (Object.prototype.hasOwnProperty.call(reading, key)) return false
+  }
+  return true
+}
+
 export interface ReadTemplate {
   title: string
   location: string
@@ -244,6 +257,8 @@ export interface ReadTemplate {
   description: string
   canceled: boolean
   source: EventSource | undefined
+  /** True when the reader returned `{}` and no type tag needs to be added. */
+  untouched?: boolean
 }
 
 export interface ComputedReadTemplate {
@@ -256,38 +271,74 @@ export const computeReadTemplate = (
   event: FetcherCalendarEvent,
 ): ComputedReadTemplate => {
   const safeReading = readSafely(reader, event)
-  const reading = safeReading ?? {}
   // Not an event of the school: a personal calendar stays as it is.
-  const isPersonal =
-    safeReading !== undefined && Object.keys(reading).length === 0
+  if (safeReading !== undefined && isEmptyReading(safeReading)) {
+    const typeTag = TYPE_TAGS[event.type]
+    return {
+      cacheable: true,
+      template: {
+        title: event.title,
+        location: event.location,
+        type: event.type,
+        teachers: undefined,
+        addedTags: typeTag ? [typeTag] : [],
+        description: event.description,
+        canceled: false,
+        source: undefined,
+        untouched: !typeTag,
+      },
+    }
+  }
+  const reading = safeReading ?? {}
 
-  const readTitle = squeeze(reading.title ?? "")
+  const readTitle = reading.title ? squeeze(reading.title) : ""
   const saysPrivateNote =
-    isPrivateTitle(readTitle) && !isPrivateTitle(event.title)
+    readTitle !== "" &&
+    isPrivateTitle(readTitle) &&
+    !isPrivateTitle(event.title)
   const title =
-    namesSomething(readTitle) && !saysPrivateNote ? readTitle : event.title
+    readTitle !== "" && namesSomething(readTitle) && !saysPrivateNote
+      ? readTitle
+      : event.title
   const location =
     reading.location === undefined ? event.location : squeeze(reading.location)
   const isRenamed = title !== event.title || location !== event.location
 
-  const writtenTitle = fold(event.title)
-  const type =
-    reading.type === EventType.EXAM &&
-    NOT_A_TEST.some((about) => about.test(writtenTitle))
+  let type: EventType
+  if (reading.type === EventType.EXAM) {
+    const writtenTitle = fold(event.title)
+    type = NOT_A_TEST.some((about) => about.test(writtenTitle))
       ? typeWithoutTest(writtenTitle)
-      : (reading.type ?? event.type)
+      : EventType.EXAM
+  } else {
+    type = reading.type ?? event.type
+  }
   const typeTag = TYPE_TAGS[type]
-  const labels = unique(reading.labels ?? []).map(labelTag)
+  const labels =
+    reading.labels && reading.labels.length > 0
+      ? unique(reading.labels).map(labelTag)
+      : []
 
   const teachersFromReading = reading.teachers
     ? unique(reading.teachers.map(squeeze)).filter(canBeTeacher)
     : undefined
   const effectiveTeachers = teachersFromReading ?? event.teachers
 
-  const titleWords = wordsOf(title).join(" ")
-  const groups = uniqueByWords(
-    (reading.groups ?? []).map(squeeze).filter(Boolean),
-  ).filter((group) => wordsOf(group).join(" ") !== titleWords)
+  const groups: string[] = []
+  if (reading.groups && reading.groups.length > 0) {
+    const titleWords = wordsOf(title).join(" ")
+    const seenGroups = new Set<string>()
+    for (let i = 0; i < reading.groups.length; i++) {
+      const squeezed = squeeze(reading.groups[i])
+      if (!squeezed) continue
+      const groupWords = wordsOf(squeezed).join(" ")
+      const key = groupWords || squeezed
+      if (seenGroups.has(key)) continue
+      seenGroups.add(key)
+      if (groupWords !== titleWords) groups.push(squeezed)
+    }
+  }
+
   const notes = reading.notes?.filter((note) => !isPrivateNote(note))
   const examDetails =
     type === EventType.EXAM && notes
@@ -301,13 +352,11 @@ export const computeReadTemplate = (
   const description = notes
     ? describe(
         groups,
-        [...examDetails, ...notes],
+        examDetails.length > 0 ? [...examDetails, ...notes] : notes,
         { title, location, teachers: effectiveTeachers },
         type,
       )
-    : isPersonal
-      ? event.description
-      : withoutPrivateLines(event.description)
+    : withoutPrivateLines(event.description)
 
   const addedTags = [...(typeTag ? [typeTag] : []), ...labels]
 
@@ -331,25 +380,28 @@ export const computeReadTemplate = (
 export const applyReadTemplate = (
   event: FetcherCalendarEvent,
   template: ReadTemplate,
-): FetcherCalendarEvent => ({
-  ...event,
-  title: template.title,
-  location: template.location,
-  type: template.type,
-  teachers:
-    template.teachers !== undefined
-      ? template.teachers.slice()
-      : event.teachers,
-  tags:
-    event.tags.length === 0
-      ? template.addedTags.slice()
-      : [...event.tags, ...template.addedTags],
-  description: template.description,
-  fields: template.canceled
-    ? { ...event.fields, canceled: true }
-    : event.fields,
-  ...(template.source ? { source: { ...template.source } } : {}),
-})
+): FetcherCalendarEvent => {
+  if (template.untouched) return event
+  return {
+    ...event,
+    title: template.title,
+    location: template.location,
+    type: template.type,
+    teachers:
+      template.teachers !== undefined
+        ? template.teachers.slice()
+        : event.teachers,
+    tags:
+      event.tags.length === 0
+        ? template.addedTags.slice()
+        : [...event.tags, ...template.addedTags],
+    description: template.description,
+    fields: template.canceled
+      ? { ...event.fields, canceled: true }
+      : event.fields,
+    ...(template.source ? { source: { ...template.source } } : {}),
+  }
+}
 
 /** Puts what a reader found in the event, the same way for every school. */
 export const readWith =

@@ -61,12 +61,18 @@ type ConditionalInFlightPayload =
 export type ConditionalFetchResult =
   | {
       notModified: true
-      commitValidators: (contentVersion?: string | null) => void
+      commitValidators: (
+        contentVersion?: string | null,
+        verifiedPreviousVersion?: string | null,
+      ) => void
     }
   | {
       notModified: false
       events: FetcherCalendarEvent[]
-      commitValidators: (contentVersion?: string | null) => void
+      commitValidators: (
+        contentVersion?: string | null,
+        verifiedPreviousVersion?: string | null,
+      ) => void
     }
 
 const noop = () => {}
@@ -416,12 +422,21 @@ export class FetchService {
     return `${calendarId}\0${cacheKey}`
   }
 
-  private transformWithMeta(
+  private async transformWithMetaAsync(
     readingStrategy: SchoolStrategy,
     rawEvents: FetcherCalendarEvent[],
-  ): { events: FetcherCalendarEvent[]; degraded: boolean } {
+  ): Promise<{ events: FetcherCalendarEvent[]; degraded: boolean }> {
+    if (typeof readingStrategy.transformEventsWithMetaAsync === "function") {
+      return readingStrategy.transformEventsWithMetaAsync(rawEvents)
+    }
     if (typeof readingStrategy.transformEventsWithMeta === "function") {
       return readingStrategy.transformEventsWithMeta(rawEvents)
+    }
+    if (typeof readingStrategy.transformEventsAsync === "function") {
+      return {
+        events: await readingStrategy.transformEventsAsync(rawEvents),
+        degraded: false,
+      }
     }
     return {
       events: readingStrategy.transformEvents(rawEvents),
@@ -529,7 +544,11 @@ export class FetchService {
         transformedUrl,
         context,
       )
-      return readingStrategy.transformEvents(rawEvents)
+      const { events } = await this.transformWithMetaAsync(
+        readingStrategy,
+        rawEvents,
+      )
+      return events
     }
 
     const payload = await this.fetchCoalesced(
@@ -560,9 +579,13 @@ export class FetchService {
           transformedUrl,
           context,
         )
+        const { events } = await this.transformWithMetaAsync(
+          readingStrategy,
+          rawEvents,
+        )
         return {
           notModified: false,
-          events: readingStrategy.transformEvents(rawEvents),
+          events,
           commitValidators: noop,
         }
       }
@@ -604,10 +627,12 @@ export class FetchService {
           const boundEntry = savedEntry
           return {
             notModified: true,
-            commitValidators: (committedVersion) => {
+            commitValidators: (committedVersion, verifiedPreviousVersion) => {
+              const verified = verifiedPreviousVersion ?? committedVersion
               if (
                 committedVersion &&
-                committedVersion === boundEntry.contentVersion
+                verified &&
+                verified === boundEntry.contentVersion
               ) {
                 this.setValidator(
                   validatorKey,
@@ -665,7 +690,7 @@ export class FetchService {
           },
         },
       })
-      const { events, degraded } = this.transformWithMeta(
+      const { events, degraded } = await this.transformWithMetaAsync(
         readingStrategy,
         rawEvents,
       )
@@ -694,10 +719,12 @@ export class FetchService {
     if (conditionalPayload.notModified) {
       return {
         notModified: true,
-        commitValidators: (committedVersion) => {
+        commitValidators: (committedVersion, verifiedPreviousVersion) => {
+          const verified = verifiedPreviousVersion ?? committedVersion
           if (
             committedVersion &&
-            committedVersion === boundEntry.contentVersion
+            verified &&
+            verified === boundEntry.contentVersion
           ) {
             this.setValidator(
               validatorKey,
@@ -775,7 +802,7 @@ export class FetchService {
         transformedUrl,
         sharedContext,
       )
-      const { events, degraded } = this.transformWithMeta(
+      const { events, degraded } = await this.transformWithMetaAsync(
         readingStrategy,
         rawEvents,
       )
@@ -825,7 +852,7 @@ export class FetchService {
           transformedUrl,
           sharedContext,
         )
-        const { events, degraded } = this.transformWithMeta(
+        const { events, degraded } = await this.transformWithMetaAsync(
           readingStrategy,
           rawEvents,
         )

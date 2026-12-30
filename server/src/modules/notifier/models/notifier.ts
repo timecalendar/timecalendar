@@ -26,6 +26,16 @@ export interface OnCalendarChangedPayload {
   locale: NotificationLocale
   timezone: string
   precomputedPush?: NotifyOptions | null
+  /**
+   * Contributing `subscriber_calendar_log` row IDs for deterministic BullMQ
+   * deduplication across partial bulk-enqueue failures and tx rollbacks.
+   */
+  outboxRowIds?: string[]
+  /**
+   * Fixed-width lexicographically sortable ordering key (`outboxUs:logUs`)
+   * used to reject stale out-of-order concurrent push deliveries.
+   */
+  orderingKey?: string
 }
 
 export interface OnCalendarChangedData {

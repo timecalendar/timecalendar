@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { siteUrl } from "@/lib/env"
+import { loadNamespaces } from "@/lib/i18n"
 import { LOGO_PATH, SITE_NAME, canonicalLinks, seoMeta } from "@/lib/seo"
 import { getSchoolDirectory } from "@/modules/school/data/queries/schools"
 import { SchoolsListingPage } from "@/modules/school/pages/SchoolsListingPage"
@@ -9,6 +10,8 @@ const DESCRIPTION =
   "Découvrez toutes les universités et écoles françaises compatibles avec TimeCalendar. Accédez facilement à votre emploi du temps universitaire depuis l'application mobile."
 
 export const Route = createFileRoute("/ecoles/")({
+  staticData: { i18n: [["fr", ["school", "home"]]] },
+  beforeLoad: () => loadNamespaces("fr", ["school", "home"]),
   loader: async () => ({ schools: await getSchoolDirectory() }),
   head: ({ loaderData }) => {
     const schools = loaderData?.schools ?? []

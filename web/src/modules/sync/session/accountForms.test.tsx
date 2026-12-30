@@ -165,6 +165,7 @@ const FORMS: [string, () => Promise<void>, string, string][] = [
     "of a subject",
     async () => {
       await click(/Couleurs & matières/)
+      await screen.findByRole("dialog")
       await click(/^Réseaux/)
     },
     "Nom affiché",

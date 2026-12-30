@@ -1,5 +1,5 @@
 import Box from "@mui/material/Box"
-import type { SxProps, Theme } from "@mui/material/styles"
+import { useColorScheme, type SxProps, type Theme } from "@mui/material/styles"
 
 type SxItem = Exclude<SxProps<Theme>, ReadonlyArray<unknown>>
 const toSxArray = (sx?: SxProps<Theme>): ReadonlyArray<SxItem> =>
@@ -19,12 +19,14 @@ export type ScreenshotCropProps = {
   h: number
   radius?: number
   eager?: boolean
+  fetchPriority?: "high" | "low" | "auto"
   sx?: SxProps<Theme>
 }
 
 /**
  * Crops a focused region from a real TimeCalendar 4 mobile screenshot.
- * Swaps light/dark captures in CSS so SSR never flashes the wrong theme.
+ * Uses `<picture>` media matching so visitors only download their active theme
+ * capture without flashing during SSR, while honoring explicit theme overrides.
  */
 export function ScreenshotCrop({
   src,
@@ -36,8 +38,17 @@ export function ScreenshotCrop({
   h,
   radius = 20,
   eager = false,
+  fetchPriority,
   sx,
 }: ScreenshotCropProps) {
+  const { mode } = useColorScheme()
+  const darkMedia =
+    mode === "dark"
+      ? "all"
+      : mode === "light"
+        ? "not all"
+        : "(prefers-color-scheme: dark)"
+
   const imgStyle = {
     position: "absolute",
     maxWidth: "none",
@@ -63,39 +74,27 @@ export function ScreenshotCrop({
             boxShadow:
               "0 2px 4px rgba(28, 27, 25, 0.08), 0 18px 38px -16px rgba(28, 27, 25, 0.28)",
             "& img": { display: "block" },
-            "& .tc-crop-dark": { display: "none" },
             ...theme.applyStyles("dark", {
               boxShadow:
                 "0 2px 6px rgba(0, 0, 0, 0.5), 0 18px 38px -16px rgba(0, 0, 0, 0.78)",
-              ...(darkSrc
-                ? {
-                    "& .tc-crop-light": { display: "none" },
-                    "& .tc-crop-dark": { display: "block" },
-                  }
-                : { "& img": { filter: "brightness(0.92)" } }),
+              ...(darkSrc ? {} : { "& img": { filter: "brightness(0.92)" } }),
             }),
           }
         },
         ...toSxArray(sx),
       ]}
     >
-      <img
-        src={src}
-        alt={alt}
-        loading={eager ? "eager" : "lazy"}
-        className="tc-crop-light"
-        style={imgStyle}
-      />
-      {darkSrc && (
+      <picture style={{ display: "contents" }}>
+        {darkSrc && <source srcSet={darkSrc} media={darkMedia} />}
         <img
-          src={darkSrc}
-          alt=""
-          aria-hidden
-          loading="lazy"
-          className="tc-crop-dark"
+          src={src}
+          alt={alt}
+          loading={eager ? "eager" : "lazy"}
+          fetchPriority={fetchPriority}
+          decoding={eager ? "sync" : "async"}
           style={imgStyle}
         />
-      )}
+      </picture>
     </Box>
   )
 }

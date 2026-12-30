@@ -9,14 +9,15 @@ import { Icon } from "./icon"
 import { MATERIAL_GLYPHS } from "./icon-glyphs"
 
 let mockFontScale = 1
+const mockUseWindowDimensions = jest.fn(() => ({
+  width: 390,
+  height: 844,
+  scale: 3,
+  fontScale: mockFontScale,
+}))
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   __esModule: true,
-  default: () => ({
-    width: 390,
-    height: 844,
-    scale: 3,
-    fontScale: mockFontScale,
-  }),
+  default: () => mockUseWindowDimensions(),
 }))
 
 let mockFontLoaded = true
@@ -36,6 +37,7 @@ beforeEach(() => {
   mockFontScale = 1
   mockFontLoaded = true
   mockSymbolView.mockClear()
+  mockUseWindowDimensions.mockClear()
 })
 
 type Screen = Awaited<ReturnType<typeof render>>
@@ -189,6 +191,30 @@ describe("Icon on Android", () => {
     expect(
       view.queryByTestId("icon", { includeHiddenElements: true }),
     ).toBeNull()
+  })
+
+  it("skips useWindowDimensions for fixed icons and subscribes for text icons", async () => {
+    await render(
+      <Icon
+        testID="fixed"
+        android="add"
+        size={24}
+        color="#000"
+        scaling="fixed"
+      />,
+    )
+    expect(mockUseWindowDimensions).not.toHaveBeenCalled()
+
+    await render(
+      <Icon
+        testID="text"
+        android="add"
+        size={24}
+        color="#000"
+        scaling="text"
+      />,
+    )
+    expect(mockUseWindowDimensions).toHaveBeenCalledTimes(1)
   })
 })
 

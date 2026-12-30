@@ -32,6 +32,7 @@ export class CalendarHelper {
 
     const colorByTitle = new Map<string, string>()
     const rawEvents = calendar.content.events
+    const contentExportedAt = calendar.content.exportedAt
     const len = rawEvents.length
     const publicEvents = new Array<CalendarEventForPublic>(len)
 
@@ -54,7 +55,7 @@ export class CalendarHelper {
         tags: event.tags,
         type: event.type,
         fields: event.fields,
-        exportedAt: event.exportedAt,
+        exportedAt: contentExportedAt ?? event.exportedAt,
         color,
         groupColor: DEFAULT_COLOR,
       }

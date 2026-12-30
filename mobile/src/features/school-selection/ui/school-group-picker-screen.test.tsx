@@ -13,6 +13,7 @@ import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { PageRhythm, resolveResponsiveLayout, Spacing } from "@/theme"
 
 import SchoolGroupPickerScreen from "./school-group-picker-screen"
+import { visibleNodes } from "./visible-group-nodes"
 
 // Presentational (70% floor): renders the group tree from a mocked
 // useSchoolGroups; a leaf is a TOGGLE (tap selects, tap again de-selects) with an
@@ -383,5 +384,48 @@ describe("SchoolGroupPickerScreen", () => {
     expect(refetch).toHaveBeenCalledTimes(1)
     await confirm()
     expect(mockSelectGroup).toHaveBeenCalledWith(["a"])
+  })
+
+  it("virtualizes large group lists instead of mounting every row eagerly", async () => {
+    const many = Array.from({ length: 500 }, (_, i) => ({
+      text: `Group ${i}`,
+      value: `g-${i}`,
+      children: [],
+    }))
+    mockUseSchoolGroups.mockReturnValue(ready(many))
+    const view = await render(<SchoolGroupPickerScreen />)
+    const mountedRows = view.queryAllByTestId(/^onboarding-group-leaf-/)
+    expect(mountedRows.length).toBeGreaterThan(0)
+    expect(mountedRows.length).toBeLessThan(50)
+  })
+
+  it("flattens expanded branches in depth-first pre-order", () => {
+    const tree = [
+      {
+        text: "A",
+        value: "a",
+        children: [
+          {
+            text: "A1",
+            value: "a1",
+            children: [{ text: "A1a", value: "a1a", children: [] }],
+          },
+          { text: "A2", value: "a2", children: [] },
+        ],
+      },
+      { text: "B", value: "b", children: [] },
+    ]
+    expect(
+      visibleNodes(tree, new Set(["a", "a1"])).map(({ node, depth }) => [
+        node.value,
+        depth,
+      ]),
+    ).toEqual([
+      ["a", 0],
+      ["a1", 1],
+      ["a1a", 2],
+      ["a2", 1],
+      ["b", 0],
+    ])
   })
 })

@@ -574,6 +574,52 @@ const fieldsOf = (context: Queries, kind: RecordKind, row: Row): Fields =>
       !isClassId(context, uid),
   )
 
+/**
+ * Pure structural equality matching `canonicalJson(left) === canonicalJson(right)`
+ * for JSON-like record field values (primitives, plain objects ignoring key order
+ * and `undefined` properties, arrays treating `undefined` slots as `null`).
+ */
+export function sameJsonValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true
+  if (
+    left === null ||
+    right === null ||
+    typeof left !== "object" ||
+    typeof right !== "object"
+  ) {
+    return false
+  }
+  const leftIsArray = Array.isArray(left)
+  if (leftIsArray !== Array.isArray(right)) return false
+  if (leftIsArray) {
+    const a = left as readonly unknown[]
+    const b = right as readonly unknown[]
+    if (a.length !== b.length) return false
+    for (let i = 0; i < a.length; i += 1) {
+      const av = a[i] === undefined ? null : a[i]
+      const bv = b[i] === undefined ? null : b[i]
+      if (!sameJsonValue(av, bv)) return false
+    }
+    return true
+  }
+  const a = left as Record<string, unknown>
+  const b = right as Record<string, unknown>
+  let aCount = 0
+  for (const key in a) {
+    if (!Object.hasOwn(a, key)) continue
+    const av = a[key]
+    if (av === undefined) continue
+    aCount += 1
+    if (!Object.hasOwn(b, key) || !sameJsonValue(av, b[key])) return false
+  }
+  let bCount = 0
+  for (const key in b) {
+    if (!Object.hasOwn(b, key)) continue
+    if (b[key] !== undefined) bCount += 1
+  }
+  return aCount === bCount
+}
+
 /** The columns to write for the fields that really change, and their old values. */
 function diff(
   context: Context,
@@ -623,7 +669,7 @@ function diff(
       if (row !== undefined) {
         // As it will be read: one instant can be written in two ways.
         const next = column.read(stored, () => false)
-        if (canonicalJson(next) === canonicalJson(known[name])) {
+        if (sameJsonValue(next, known[name])) {
           // Until now it was a guess, that a new event with this id would change.
           // Kept here, and nothing to tell: the owner is the same.
           // But an account that names the id alone knows no more than this phone.

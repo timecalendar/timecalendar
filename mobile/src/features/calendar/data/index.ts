@@ -33,6 +33,7 @@ export {
   shiftDayKey,
   startOfDayInZone,
   utcDayKey,
+  zonedWallTimeToDate,
   zoneOffsetMinutes,
 } from "./day-key"
 export {
@@ -91,6 +92,7 @@ export {
 export {
   type AppLocale,
   capitalized,
+  format24HourTime,
   formatClockTime,
   formatCompactMonthYear,
   formatDayAs,

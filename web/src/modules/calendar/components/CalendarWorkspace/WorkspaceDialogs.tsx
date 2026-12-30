@@ -1,4 +1,6 @@
-import { useCallback, useMemo } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { Suspense, useCallback, useMemo } from "react"
+import { ErrorBoundary } from "react-error-boundary"
 import {
   isExamApart,
   nextDates,
@@ -13,7 +15,6 @@ import type { TaskEditing } from "../../business/useTaskEditing"
 import type { WorkspaceDialogsState } from "../../business/useWorkspaceDialogs"
 import type { WorkspaceSubjects } from "../../business/useWorkspaceSubjects"
 import type { SavedCalendar, SyncedCalendar, WorkspaceEvent } from "../../types"
-import { AddCalendarDialog } from "../AddCalendarDialog/AddCalendarDialog"
 import { CourseSearchDialog } from "../CourseSearchDialog/CourseSearchDialog"
 import { EventDetailSheet } from "../EventDetailSheet/EventDetailSheet"
 import { HiddenClassesSheet } from "../HiddenClasses/HiddenClassesSheet"
@@ -22,6 +23,11 @@ import { SubjectEditorSheet } from "../SubjectEditorSheet/SubjectEditorSheet"
 import { SubjectsManagerSheet } from "../SubjectsManagerSheet/SubjectsManagerSheet"
 import { EventTasks } from "../Tasks/EventTasks"
 import { TasksSheet } from "../Tasks/TasksSheet"
+import { DialogDownloadErrorSheet } from "./DialogDownloadErrorSheet"
+import {
+  ADD_CALENDAR_DIALOG_KEY,
+  DownloadedAddCalendarDialog,
+} from "./DownloadedAddCalendarDialog"
 
 export type WorkspaceDialogsProps = {
   dialogs: WorkspaceDialogsState
@@ -41,7 +47,13 @@ export type WorkspaceDialogsProps = {
   onHidden: () => void
 }
 
-/** The workspace's sheets and dialogs, open or closed. */
+const EMPTY_EVENTS: readonly WorkspaceEvent[] = []
+
+/**
+ * The workspace's sheets and dialogs. Offline-essential dialogs stay eager;
+ * `AddCalendarDialog` downloads on demand with retryable recovery so an
+ * offline chunk failure never crashes the workspace.
+ */
 export function WorkspaceDialogs({
   dialogs,
   selection,
@@ -58,13 +70,17 @@ export function WorkspaceDialogs({
   onNewEvent,
   onHidden,
 }: WorkspaceDialogsProps) {
+  const queryClient = useQueryClient()
   const { addDialog } = dialogs
   const selectedClass = selection.selectedEvent?.personalId
     ? null
     : selection.selectedEvent
   const searchable = useMemo(
-    () => nextDates(events, now, { hasOwnLine: hasOtherTexts }),
-    [events, now],
+    () =>
+      dialogs.searchOpen
+        ? nextDates(events, now, { hasOwnLine: hasOtherTexts })
+        : EMPTY_EVENTS,
+    [dialogs.searchOpen, events, now],
   )
   const readExams = useCallback(
     () =>
@@ -78,19 +94,21 @@ export function WorkspaceDialogs({
       <EventDetailSheet
         editable
         event={selectedClass}
-        open={selection.open}
+        open={selection.open && selectedClass !== null}
         onClose={selection.closeEvent}
-        occurrenceCount={subjects.occurrencesOf(selectedClass)}
+        occurrenceCount={
+          selectedClass ? subjects.occurrencesOf(selectedClass) : undefined
+        }
         onCustomizeSubject={subjects.editSubjectOf}
         onHidden={onHidden}
         tasks={
-          selectedClass && (
+          selectedClass ? (
             <EventTasks
               event={selectedClass}
               tasks={tasks.tasksOf(selectedClass)}
               editing={taskEditing}
             />
-          )
+          ) : undefined
         }
       />
       <TasksSheet
@@ -118,24 +136,50 @@ export function WorkspaceDialogs({
         onSelectSubject={subjects.editSubject}
         onClose={dialogs.closeSubjects}
       />
-      <SubjectEditorSheet
-        subject={subjects.editingSubject}
-        open={subjects.editingSubject !== null}
-        onClose={subjects.stopEditing}
-      />
+      {subjects.editingSubject !== null && (
+        <SubjectEditorSheet
+          subject={subjects.editingSubject}
+          open
+          onClose={subjects.stopEditing}
+        />
+      )}
       <ShortcutsDialogUI
         open={dialogs.shortcutsOpen}
         onClose={dialogs.closeShortcuts}
       />
-      <AddCalendarDialog
-        key={addDialog.session}
-        open={addDialog.open}
-        initialTab={addDialog.tab}
-        replaces={addDialog.replaces}
-        onClose={dialogs.closeAddDialog}
-        onAdded={onAdded}
-        onNewEvent={onNewEvent}
-      />
+      {addDialog.open && (
+        <ErrorBoundary
+          resetKeys={[addDialog.session]}
+          onReset={() => {
+            void queryClient.resetQueries({
+              queryKey: ADD_CALENDAR_DIALOG_KEY,
+            })
+          }}
+          fallbackRender={({ resetErrorBoundary }) => (
+            <DialogDownloadErrorSheet
+              onClose={() => {
+                void queryClient.resetQueries({
+                  queryKey: ADD_CALENDAR_DIALOG_KEY,
+                })
+                dialogs.closeAddDialog()
+              }}
+              onRetry={resetErrorBoundary}
+            />
+          )}
+        >
+          <Suspense fallback={null}>
+            <DownloadedAddCalendarDialog
+              key={addDialog.session}
+              open={addDialog.open}
+              initialTab={addDialog.tab}
+              replaces={addDialog.replaces}
+              onClose={dialogs.closeAddDialog}
+              onAdded={onAdded}
+              onNewEvent={onNewEvent}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
       <CourseSearchDialog
         open={dialogs.searchOpen}
         onClose={dialogs.closeSearch}

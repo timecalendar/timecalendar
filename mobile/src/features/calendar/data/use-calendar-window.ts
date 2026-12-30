@@ -15,7 +15,10 @@ import {
 } from "@/db"
 
 import { useIsCalendarShown } from "./calendar-shown"
-import { readCalendarWindow } from "./calendar-window-reader"
+import {
+  readCalendarWindow,
+  readCalendarWindowChecklists,
+} from "./calendar-window-reader"
 import {
   type CalendarWindowReader,
   type CalendarWindowSnapshot,
@@ -26,26 +29,46 @@ import { createHiddenWork } from "./hidden-calendar"
 import { createCalendarRejectionReporter } from "./rejection-diagnostics"
 import type { FirstWeekday } from "./week"
 
-const OBSERVED_TABLES = [
+const CALENDAR_TABLES = [
   calendarEvents,
   personalEvents,
   dateMarks,
-  checklistItems,
   userCalendars,
 ]
 
+const CHECKLIST_TABLES = [checklistItems]
+
+const ALL_OBSERVED_TABLES = [...CALENDAR_TABLES, ...CHECKLIST_TABLES]
+
 function subscribeToCalendarChanges(listener: () => void): () => void {
-  return subscribeToTableChanges(OBSERVED_TABLES, listener)
+  return subscribeToTableChanges(CALENDAR_TABLES, listener)
+}
+
+function subscribeToChecklistChanges(listener: () => void): () => void {
+  return subscribeToTableChanges(CHECKLIST_TABLES, listener)
+}
+
+function subscribeToAllChanges(listener: () => void): () => void {
+  return subscribeToTableChanges(ALL_OBSERVED_TABLES, listener)
 }
 
 function createStore(
   reader: CalendarWindowReader,
   environment: { displayZone: string; firstWeekday: FirstWeekday },
+  usesDefaultReader: boolean,
 ): CalendarWindowStore {
   const reporter = createCalendarRejectionReporter()
   return createCalendarWindowStore({
     reader,
-    subscribeToChanges: subscribeToCalendarChanges,
+    subscribeToChanges: usesDefaultReader
+      ? subscribeToCalendarChanges
+      : subscribeToAllChanges,
+    ...(usesDefaultReader
+      ? {
+          subscribeToChecklistChanges,
+          readChecklist: readCalendarWindowChecklists,
+        }
+      : {}),
     later: createHiddenWork(),
     displayZone: environment.displayZone,
     firstWeekday: environment.firstWeekday,
@@ -62,14 +85,15 @@ export function useCalendarWindow(environment: {
   firstWeekday: FirstWeekday
   reader?: CalendarWindowReader | undefined
 }): { store: CalendarWindowStore; snapshot: CalendarWindowSnapshot } {
+  const usesDefaultReader = environment.reader === undefined
   const reader = environment.reader ?? readCalendarWindow
   const [owned, setOwned] = useState(() => ({
     reader,
-    store: createStore(reader, environment),
+    store: createStore(reader, environment, usesDefaultReader),
   }))
   let store = owned.store
   if (owned.reader !== reader) {
-    store = createStore(reader, environment)
+    store = createStore(reader, environment, usesDefaultReader)
     setOwned({ reader, store })
   }
   useEffect(() => store.connect(), [store])

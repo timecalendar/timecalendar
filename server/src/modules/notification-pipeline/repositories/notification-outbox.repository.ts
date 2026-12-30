@@ -11,6 +11,8 @@ export interface DrainedOutboxRow {
   calendarLogId: string
   calendarId: string
   calendarChange: SerializedCalendarChange
+  outboxCreatedAtUs: string
+  logCreatedAtUs: string
   locale: NotificationLocale
   timezone: string
   nbDaysAhead: number
@@ -22,6 +24,7 @@ interface ClaimedOutboxRow {
   id: string
   subscriptionId: string
   calendarLogId: string
+  outboxCreatedAtUs: string
   locale: NotificationLocale
   timezone: string
   nbDaysAhead: number
@@ -33,6 +36,7 @@ interface CalendarLogPayloadRow {
   id: string
   calendarId: string
   calendarChange: SerializedCalendarChange
+  logCreatedAtUs: string
 }
 
 // Upper bound of each fan-out tick is `now() - lag`, not `now()`: a calendar
@@ -120,13 +124,14 @@ export class NotificationOutboxRepository {
     return this.dataSource.transaction(async (manager) => {
       const claimed: ClaimedOutboxRow[] = await manager.query(
         `SELECT scl."id", scl."subscriptionId", scl."calendarLogId",
+                FLOOR(EXTRACT(EPOCH FROM scl."createdAt") * 1000000)::bigint::text AS "outboxCreatedAtUs",
                 ns."locale", ns."timezone", ns."nbDaysAhead", ns."isActive",
                 fc."token"
          FROM "subscriber_calendar_log" scl
          JOIN "notification_subscription" ns ON ns."id" = scl."subscriptionId"
          LEFT JOIN "fcm_notification_channel" fc ON fc."notificationSubscriptionId" = ns."id"
          WHERE scl."frequency" = $1
-         ORDER BY scl."createdAt"
+         ORDER BY scl."createdAt", scl."id"
          LIMIT $2
          FOR UPDATE OF scl SKIP LOCKED`,
         [frequency, batchSize],
@@ -139,7 +144,8 @@ export class NotificationOutboxRepository {
         new Set(claimed.map((row) => row.calendarLogId)),
       )
       const logs: CalendarLogPayloadRow[] = await manager.query(
-        `SELECT "id", "calendarId", "calendarChange"
+        `SELECT "id", "calendarId", "calendarChange",
+                FLOOR(EXTRACT(EPOCH FROM "createdAt") * 1000000)::bigint::text AS "logCreatedAtUs"
          FROM "calendar_log"
          WHERE "id" = ANY($1::uuid[])`,
         [distinctLogIds],
@@ -156,6 +162,7 @@ export class NotificationOutboxRepository {
           ...row,
           calendarId: log.calendarId,
           calendarChange: log.calendarChange,
+          logCreatedAtUs: log.logCreatedAtUs,
         })
       }
 

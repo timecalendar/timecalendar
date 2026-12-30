@@ -1,5 +1,5 @@
 import Box from "@mui/material/Box"
-import type { SxProps, Theme } from "@mui/material/styles"
+import { useColorScheme, type SxProps, type Theme } from "@mui/material/styles"
 
 type SxItem = Exclude<SxProps<Theme>, ReadonlyArray<unknown>>
 const toSxArray = (sx?: SxProps<Theme>): ReadonlyArray<SxItem> =>
@@ -11,6 +11,7 @@ export type PhoneFrameProps = {
   alt: string
   width?: number | string
   eager?: boolean
+  fetchPriority?: "high" | "low" | "auto"
   onClick?: () => void
   interactiveLabel?: string
   sx?: SxProps<Theme>
@@ -18,8 +19,8 @@ export type PhoneFrameProps = {
 
 /**
  * Minimal flat phone bezel displaying a real TimeCalendar 4 screenshot.
- * Switches light/dark captures via CSS variables / [data-dark] so SSR and
- * client hydration never flash the wrong theme.
+ * Uses `<picture>` media matching so light/dark visitors only download their
+ * active theme asset, while honoring explicit theme overrides after hydration.
  */
 export function PhoneFrame({
   lightSrc,
@@ -27,11 +28,19 @@ export function PhoneFrame({
   alt,
   width = "100%",
   eager = false,
+  fetchPriority,
   onClick,
   interactiveLabel,
   sx,
 }: PhoneFrameProps) {
   const interactive = typeof onClick === "function"
+  const { mode } = useColorScheme()
+  const darkMedia =
+    mode === "dark"
+      ? "all"
+      : mode === "light"
+        ? "not all"
+        : "(prefers-color-scheme: dark)"
 
   return (
     <Box
@@ -74,18 +83,9 @@ export function PhoneFrame({
               height: "100%",
               objectFit: "cover",
             },
-            "& .tc-shot-dark": {
-              display: "none",
-            },
             ...theme.applyStyles("dark", {
               borderColor: "#3A3A40",
               backgroundColor: "#09090B",
-              ...(darkSrc
-                ? {
-                    "& .tc-shot-light": { display: "none" },
-                    "& .tc-shot-dark": { display: "block" },
-                  }
-                : {}),
             }),
           }
         },
@@ -93,24 +93,19 @@ export function PhoneFrame({
       ]}
     >
       <span className="tc-shot-screen">
-        <img
-          src={lightSrc}
-          alt={alt}
-          width={1206}
-          height={2622}
-          loading={eager ? "eager" : "lazy"}
-          className={darkSrc ? "tc-shot-img tc-shot-light" : "tc-shot-img"}
-        />
-        {darkSrc && (
+        <picture style={{ display: "contents" }}>
+          {darkSrc && <source srcSet={darkSrc} media={darkMedia} />}
           <img
-            src={darkSrc}
+            src={lightSrc}
             alt={alt}
-            width={1206}
-            height={2622}
-            loading="lazy"
-            className="tc-shot-img tc-shot-dark"
+            width={720}
+            height={1565}
+            loading={eager ? "eager" : "lazy"}
+            fetchPriority={fetchPriority}
+            decoding={eager ? "sync" : "async"}
+            className="tc-shot-img"
           />
-        )}
+        </picture>
       </span>
     </Box>
   )

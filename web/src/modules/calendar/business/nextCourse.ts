@@ -9,11 +9,19 @@ export function findNextCourse(
   now: Date,
 ): WorkspaceEvent | null {
   const nowIso = now.toISOString()
-  return (
-    nextDates(events, now, { toCome: true }).find(
-      (event) => !event.allDay && !event.canceled && event.start > nowIso,
-    ) ?? null
-  )
+  const list = nextDates(events, now, { toCome: true })
+  let lo = 0
+  let hi = list.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (list[mid]!.start <= nowIso) lo = mid + 1
+    else hi = mid
+  }
+  for (let i = lo; i < list.length; i++) {
+    const event = list[i]!
+    if (!event.allDay && !event.canceled && event.start > nowIso) return event
+  }
+  return null
 }
 
 /** The day of the last course of the timetable, without the events of the student's own. */

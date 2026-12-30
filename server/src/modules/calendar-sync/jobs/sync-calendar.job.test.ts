@@ -58,6 +58,7 @@ describe("SyncCalendarJob", () => {
     expect(syncSpy).toHaveBeenCalledTimes(1)
     expect(syncSpy).toHaveBeenCalledWith(
       expect.objectContaining({ id: calendar.id }),
+      { returnFullEntity: false },
     )
   })
 

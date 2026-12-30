@@ -62,10 +62,13 @@ export default defineConfig(({ mode }) => {
         },
       }),
       nitro({
+        compressPublicAssets: { gzip: true, brotli: true },
         // Baseline response headers for every route, set by the app so they
         // hold behind any ingress or none. A route rule *overrides* the
         // headers a route sets itself, so only headers no route sets belong
         // here; browsers already default to strict-origin-when-cross-origin.
+        // Every HTML response carries a per-request CSP nonce, so HTML routes
+        // must never set a public Cache-Control header.
         routeRules: {
           "/**": { headers: { "X-Content-Type-Options": "nosniff" } },
           // Legacy share URLs return 404; keep no-referrer and noindex so a

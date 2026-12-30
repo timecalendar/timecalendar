@@ -24,7 +24,6 @@ import {
   bumpRevision,
   findRecord,
   openOperations,
-  queueOf,
   stateOf,
 } from "./accountOperations"
 import {
@@ -108,6 +107,8 @@ export type EditContext = {
   newId: () => string
 }
 
+type Operations = ReturnType<typeof openOperations>
+
 /**
  * Saves what the engine adds to an edit, before the edit itself. `records` are
  * the items that it changes, as they are. `without` are the rows of the queue
@@ -116,17 +117,21 @@ export type EditContext = {
 async function queue(
   draft: AccountDraft,
   { queueEdit, now, newId }: EditContext,
+  operations: Operations,
   edit: Edit,
   records: readonly RecordRow[],
   without: readonly QueueRow[] = [],
 ) {
   if (isOfThisBrowser(edit)) return
-  await draft.load("queue")
-  await draft.load("offers")
+  await Promise.all([draft.load("queue"), draft.load("offers")])
   const keys = new Set([edit, ...records].map(recordKey))
   const isIts = (ref: RecordRef) => keys.has(recordKey(ref))
-  const rows = queueOf(draft)
-    .filter((row) => isIts(row) && !without.some(({ id }) => id === row.id))
+  const withoutIds =
+    without.length > 0 ? new Set(without.map(({ id }) => id)) : null
+  const rows = draft
+    .rowsOf("queue")
+    .filter((row) => isIts(row) && (!withoutIds || !withoutIds.has(row.id)))
+    .sort((a, b) => a.order - b.order)
     .map(({ order: _, ...row }) => row)
   const hasTasks = edit.do === "delete" && edit.kind === "personalEvent"
   const isItsTask = isTaskOf(edit.record)
@@ -137,8 +142,8 @@ async function queue(
       (offer) =>
         !offer.closed && (isIts(offer) || (hasTasks && isItsTask(offer))),
     )
-  const { run } = openOperations(draft)
-  const operations = queueEdit(edit, {
+  const { run } = operations
+  const ops = queueEdit(edit, {
     memory: stateOf(draft, "memory"),
     rows,
     records: records.map(toRecord),
@@ -146,7 +151,7 @@ async function queue(
     now: now(),
     newId,
   })
-  for (const operation of operations) await run(operation)
+  for (const operation of ops) await run(operation)
 }
 
 const MARK_CHOICES = ["exam", "hidden"]
@@ -158,18 +163,21 @@ const MARK_CHOICES = ["exam", "hidden"]
 export async function noteUnsendable(
   draft: AccountDraft,
   { now, newId }: EditContext,
+  operations: Operations = openOperations(draft),
 ) {
   const memory = stateOf(draft, "memory")
   if (!memory || memory.status === "deleted") return
-  await draft.load("classMark")
-  await draft.load("queue")
+  await Promise.all([draft.load("classMark"), draft.load("queue")])
+  const unsendableQueue = draft.rowsOf("queue").filter(isOfThisBrowser)
+  const unsendableMarks = draft.rowsOf("classMark").filter(isOfThisBrowser)
+  if (unsendableQueue.length === 0 && unsendableMarks.length === 0) return
   const noted = new Map(
-    queueOf(draft)
-      .filter(isOfThisBrowser)
+    unsendableQueue
+      .sort((a, b) => a.order - b.order)
       .map((row) => [row.record, row]),
   )
-  const { run } = openOperations(draft)
-  for (const mark of draft.rowsOf("classMark").filter(isOfThisBrowser)) {
+  const { run } = operations
+  for (const mark of unsendableMarks) {
     const { kind, record } = mark
     const fields = MARK_CHOICES.filter(
       (name) => (mark.fields[name] ?? null) !== null,
@@ -199,6 +207,7 @@ export async function noteUnsendable(
 async function removeItem(
   draft: AccountDraft,
   context: EditContext,
+  operations: Operations,
   table: ItemTable,
   key: string,
 ) {
@@ -212,8 +221,8 @@ async function removeItem(
       ? draft.rowsOf("task").filter(isTaskOf(ref.record))
       : []
   const items = [present, ...tasks]
-  await queue(draft, context, { do: "delete", ...ref }, items)
-  items.forEach(openOperations(draft).removeRow)
+  await queue(draft, context, operations, { do: "delete", ...ref }, items)
+  items.forEach(operations.removeRow)
 }
 
 /**
@@ -240,15 +249,19 @@ function changesOf(shown: Record<string, unknown>, row: object): JsonFields {
 async function queueNewLink(
   draft: AccountDraft,
   context: EditContext,
+  operations: Operations,
   item: RecordRow,
   present: RecordRow,
   changed: readonly string[],
 ) {
   await draft.load("queue")
-  const waiting = queueOf(draft).filter(
-    ({ kind, record, accepted }) =>
-      kind === item.kind && record === item.record && accepted === null,
-  )
+  const waiting = draft
+    .rowsOf("queue")
+    .filter(
+      ({ kind, record, accepted }) =>
+        kind === item.kind && record === item.record && accepted === null,
+    )
+    .sort((a, b) => a.order - b.order)
   const without = waiting.filter(
     ({ action, fields, refused }) =>
       action === "set" &&
@@ -266,7 +279,7 @@ async function queueNewLink(
     ...toRecord(item),
     fields: Object.fromEntries(fields),
   }
-  await queue(draft, context, edit, [present], without)
+  await queue(draft, context, operations, edit, [present], without)
 }
 
 /**
@@ -277,6 +290,7 @@ async function queueNewLink(
 async function queueApart(
   draft: AccountDraft,
   context: EditContext,
+  operations: Operations,
   item: RecordRow,
   fields: JsonFields,
   isRepair: (field: string) => boolean,
@@ -293,26 +307,29 @@ async function queueApart(
   const change = { do: "change", kind, record } as const
   if (!present) {
     const created = { do: "create", ...toRecord(item) } as const
-    if (!isRepaired) return queue(draft, context, created, [])
-    await queue(draft, context, { ...created, isRepair: true }, [])
+    if (!isRepaired) return queue(draft, context, operations, created, [])
+    await queue(draft, context, operations, { ...created, isRepair: true }, [])
   } else if (isRepaired) {
     const edit = { ...change, fields: repaired, isRepair: true } as const
-    await queue(draft, context, edit, [present])
+    await queue(draft, context, operations, edit, [present])
   }
   if (Object.keys(typed).length > 0)
-    await queue(draft, context, { ...change, fields: typed }, [present ?? item])
+    await queue(draft, context, operations, { ...change, fields: typed }, [
+      present ?? item,
+    ])
 }
 
 /** Saves the fields of `row` that the account does not hold yet. */
 async function saveItem(
   draft: AccountDraft,
   context: EditContext,
+  operations: Operations,
   table: ItemTable,
   key: string,
   row: object,
   isRepair: (field: string) => boolean,
 ) {
-  const { putRow } = openOperations(draft)
+  const { putRow } = operations
   const { kind, recordOf, toRow, toAccount, required } = translationOf(table)
   const ref = { kind, record: recordOf(key) }
   const present = await findRecord(draft, ref)
@@ -338,7 +355,7 @@ async function saveItem(
         ),
       }),
     }
-    await queueApart(draft, context, created, fields, isRepair)
+    await queueApart(draft, context, operations, created, fields, isRepair)
     return putRow(created)
   }
   // Written once: the copy of the class that the account has stays.
@@ -357,11 +374,19 @@ async function saveItem(
     local: { ...present.local, ...local },
   }
   if (isNewLink)
-    await queueNewLink(draft, context, saved, present, Object.keys(fields))
+    await queueNewLink(
+      draft,
+      context,
+      operations,
+      saved,
+      present,
+      Object.keys(fields),
+    )
   else
     await queueApart(
       draft,
       context,
+      operations,
       saved,
       fields,
       (name) => name === "class" || isRepair(name),
@@ -391,6 +416,7 @@ const oneEdit = (writes: TableWrites): WrittenEdit => ({
 async function saveEdit(
   draft: AccountDraft,
   context: EditContext,
+  operations: Operations,
   { writes, order, isRepair }: WrittenEdit,
 ) {
   const isRemoved = (event: unknown) =>
@@ -400,13 +426,14 @@ async function saveEdit(
     const row = writes.get(table)?.get(key)
     if (isSupport(table)) draft.write(table, key, row ?? null)
     else if (row)
-      await saveItem(draft, context, table, key, row, (field) =>
+      await saveItem(draft, context, operations, table, key, row, (field) =>
         isRepair(table, key, field),
       )
     else {
       // A task removed with its event is not an edit of its own.
       const [task] = await taskRows(draft, table, key)
-      if (!isRemoved(task?.owner)) await removeItem(draft, context, table, key)
+      if (!isRemoved(task?.owner))
+        await removeItem(draft, context, operations, table, key)
     }
   }
 }
@@ -418,8 +445,9 @@ export async function saveWorkspace(
   writes: TableWrites,
   edits: readonly WrittenEdit[] = [oneEdit(writes)],
 ) {
-  for (const edit of edits) await saveEdit(draft, context, edit)
+  const operations = openOperations(draft)
+  for (const edit of edits) await saveEdit(draft, context, operations, edit)
   if (!RECORD_TABLES.some((table) => draft.writes.has(table))) return
-  await noteUnsendable(draft, context)
+  await noteUnsendable(draft, context, operations)
   bumpRevision(draft)
 }
