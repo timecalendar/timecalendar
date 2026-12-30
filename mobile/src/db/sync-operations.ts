@@ -40,6 +40,7 @@ import {
 import { createStatements, type Statements } from "./statements"
 import {
   findUnknown,
+  hasUnknown,
   isKnown,
   isUnknown,
   keepUnknown,
@@ -337,7 +338,12 @@ export function createSyncOperationWriter({
     return [...new Set(refused)]
   }
 
-  function remove(tx: Transaction, ref: RecordRef, now: Date): void {
+  function remove(
+    tx: Transaction,
+    ref: RecordRef,
+    now: Date,
+    statements: Statements,
+  ): void {
     const { kind, record } = ref
     if (kind === "calendar" || kind === "task")
       // A calendar goes with its classes.
@@ -348,7 +354,8 @@ export function createSyncOperationWriter({
       const { table, id } = KIND_TABLES[kind]
       tx.delete(table).where(eq(id, record)).run()
     }
-    tx.delete(syncUnknown).where(isUnknown(ref)).run()
+    if (hasUnknown({ tx, statements }))
+      tx.delete(syncUnknown).where(isUnknown(ref)).run()
   }
 
   function moveCalendar(
@@ -410,7 +417,7 @@ export function createSyncOperationWriter({
   ): void {
     switch (operation.do) {
       case "remove":
-        return remove(tx, operation, now)
+        return remove(tx, operation, now, statements)
       case "moveCalendar":
         return moveCalendar(tx, operation.from, operation.to, now)
       case "queue": {
@@ -441,20 +448,28 @@ export function createSyncOperationWriter({
         return
       case "remember":
         return setState(tx, { memory: toText(operation.memory) })
-      case "hold":
+      case "hold": {
         setState(tx, { download: toText(operation.download) })
-        for (const item of operation.records) {
-          const { kind, record } = item
-          const content = toText(item)
-          tx.insert(syncDownloadRecords)
-            .values({ kind, record, content })
+        const holdRecord = statements.reuse("hold", () =>
+          tx
+            .insert(syncDownloadRecords)
+            .values({
+              kind: sql.placeholder("kind"),
+              record: sql.placeholder("record"),
+              content: sql.placeholder("content"),
+            })
             .onConflictDoUpdate({
               target: [syncDownloadRecords.kind, syncDownloadRecords.record],
-              set: { content },
+              set: { content: sql`excluded.content` },
             })
-            .run()
+            .prepare(),
+        )
+        for (const item of operation.records) {
+          const { kind, record } = item
+          holdRecord.run({ kind, record, content: toText(item) })
         }
         return
+      }
       case "offer": {
         const { kind, record, fields, tasks, ...rest } = operation.offer
         const set = { ...rest, fields: toText(fields), tasks: toText(tasks) }

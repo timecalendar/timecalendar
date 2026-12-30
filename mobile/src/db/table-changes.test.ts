@@ -112,6 +112,38 @@ describe("subscribeToTableChanges", () => {
     expect(gone).not.toHaveBeenCalled()
     expect(last).toHaveBeenCalledTimes(1)
   })
+
+  it("schedules only one timer across a thousand-row burst without clearTimeout churn", async () => {
+    const setSpy = jest.spyOn(globalThis, "setTimeout")
+    const clearSpy = jest.spyOn(globalThis, "clearTimeout")
+    const listener = jest.fn()
+    unsubscribe = subscribeToTableChanges([calendarEvents], listener)
+
+    for (let i = 0; i < 1000; i += 1) fire("calendar_events")
+    expect(setSpy).toHaveBeenCalledTimes(1)
+    expect(clearSpy).not.toHaveBeenCalled()
+
+    setSpy.mockRestore()
+    clearSpy.mockRestore()
+    await tick()
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it("notifies a subscriber that joins mid-burst if another write follows", async () => {
+    const first = jest.fn()
+    const late = jest.fn()
+    const off1 = subscribeToTableChanges([calendarEvents], first)
+    fire("calendar_events")
+    const off2 = subscribeToTableChanges([calendarEvents], late)
+    fire("calendar_events")
+    unsubscribe = () => {
+      off1()
+      off2()
+    }
+    await tick()
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(late).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("trackTableChanges", () => {
@@ -121,5 +153,7 @@ describe("trackTableChanges", () => {
     fire("calendar_events")
     fire("personal_events")
     expect(revision()).toBe(before + 1)
+    for (let i = 0; i < 99; i += 1) fire("calendar_events")
+    expect(revision()).toBe(before + 100)
   })
 })

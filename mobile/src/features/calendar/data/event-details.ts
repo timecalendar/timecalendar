@@ -10,6 +10,7 @@ import {
   and,
   classColumns,
   classEventId,
+  matchClassEventId,
   preferredClass,
   db,
   eq,
@@ -210,7 +211,7 @@ export function useEventDetails(
     db
       .select(classColumns)
       .from(calendarEvents)
-      .where(and(preferredClass, eq(classEventId, uid ?? ""))),
+      .where(and(preferredClass, matchClassEventId(uid ?? ""))),
     [uid],
   )
   const personal = usePersonalEventRow(uid, day)
