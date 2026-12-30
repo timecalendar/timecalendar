@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { Account } from "modules/account/models/account.entity"
 import { ClosedAccount } from "modules/account/models/closed-account.entity"
+import { preSerializedJsonOf } from "modules/sync/engine/sync-page"
 import { SyncService } from "modules/sync/engine/sync.service"
 import { SyncAccepted } from "modules/sync/models/sync-accepted.entity"
 import { SyncRecord } from "modules/sync/models/sync-record.entity"
@@ -302,6 +303,191 @@ describe("a sync beside something else on the same account", () => {
       const answer = await service.sync(ALICE, requestOf(account), NOW)
       expect(answer).toMatchObject({ position: 0, count: 0 })
       expect(await lastUse()).toEqual(NOW)
+    })
+
+    it("downloads without blocking on the account write lock", async () => {
+      await service.sync(
+        ALICE,
+        requestOf(account, [
+          eventChange("one", "event-1"),
+          eventChange("two", "event-2"),
+        ]),
+        NOW,
+      )
+      await setLastUse(NOW)
+      await lockAccount()
+
+      const answer = await service.sync(ALICE, requestOf(account, [], 0), NOW)
+      expect(answer).toMatchObject({ position: 2, count: 2, more: false })
+      expect(answer.records.map(({ version }) => version)).toEqual([1, 2])
+      expect(preSerializedJsonOf(answer)).toBe(JSON.stringify(answer))
+    })
+
+    it("keeps a consistent snapshot during a read-only download while a write commits", async () => {
+      await service.sync(
+        ALICE,
+        requestOf(account, [
+          eventChange("one", "event-1"),
+          eventChange("two", "event-2"),
+        ]),
+        NOW,
+      )
+      await setLastUse(NOW)
+
+      const repository = serviceRepository()
+      const itemsAbove = repository.itemsAbove.bind(repository)
+      let releaseReader = () => {}
+      const gate = new Promise<void>((resolve) => (releaseReader = resolve))
+      const readerInSnapshot = new Promise<void>((resolve) => {
+        jest
+          .spyOn(repository, "itemsAbove")
+          .mockImplementationOnce(async function* (
+            ...args: Parameters<typeof itemsAbove>
+          ) {
+            resolve()
+            await gate
+            yield* itemsAbove(...args)
+          })
+      })
+
+      const download = service.sync(ALICE, requestOf(account, [], 0), NOW)
+      await readerInSnapshot
+
+      // Commit a concurrent write (updating event-1 and adding event-3) AFTER
+      // the reader's REPEATABLE READ snapshot has already read `account`.
+      const written = await service.sync(
+        ALICE,
+        requestOf(
+          account,
+          [
+            {
+              ...eventChange("edit-one", "event-1", { title: "Updated" }),
+              seen: 2,
+            },
+            eventChange("three", "event-3"),
+          ],
+          2,
+        ),
+        NOW,
+      )
+      expect(written).toMatchObject({ position: 4, count: 3 })
+
+      releaseReader()
+      const answer = await download
+      // Reader sees the exact pre-write snapshot: version 2, count 2, old title.
+      expect(answer).toMatchObject({ position: 2, count: 2, more: false })
+      expect(answer.records.map(({ version }) => version)).toEqual([1, 2])
+      expect(preSerializedJsonOf(answer)).toBe(JSON.stringify(answer))
+    })
+
+    it("serializes a returning deletion-eligible download behind an in-flight deletion", async () => {
+      await service.sync(
+        ALICE,
+        requestOf(account, [eventChange("one", "event-1")]),
+        NOW,
+      )
+      const oldUse = new Date(NOW.getTime() - 25 * 30 * 24 * HOUR)
+      const oldWarning = new Date(NOW.getTime() - 35 * 24 * HOUR)
+      await manager.update(
+        Account,
+        { id: account.id },
+        { lastUsedAt: oldUse, unusedWarningSentAt: oldWarning },
+      )
+      const hintedAccount = await manager.findOneByOrFail(Account, {
+        id: account.id,
+      })
+
+      await lockAccount()
+      const download = service.sync(
+        hintedAccount,
+        requestOf(account, [], 0),
+        NOW,
+      )
+      const refused = expect(download).rejects.toMatchObject({
+        code: "ACCOUNT_DELETED",
+      })
+      await untilWaiting(1)
+
+      const { issuer, subject } = ALICE
+      await other.manager.insert(ClosedAccount, {
+        id: account.id,
+        issuer,
+        subject,
+      })
+      await other.manager.delete(Account, { id: account.id })
+      await other.commitTransaction()
+
+      await refused
+    })
+
+    it("preserves a returning deletion-eligible account when its download acquires the lock first", async () => {
+      await service.sync(
+        ALICE,
+        requestOf(account, [eventChange("one", "event-1")]),
+        NOW,
+      )
+      const oldUse = new Date(NOW.getTime() - 25 * 30 * 24 * HOUR)
+      const oldWarning = new Date(NOW.getTime() - 35 * 24 * HOUR)
+      await manager.update(
+        Account,
+        { id: account.id },
+        { lastUsedAt: oldUse, unusedWarningSentAt: oldWarning },
+      )
+      const hintedAccount = await manager.findOneByOrFail(Account, {
+        id: account.id,
+      })
+
+      const repository = serviceRepository()
+      const itemsAbove = repository.itemsAbove.bind(repository)
+      let releaseDownload = () => {}
+      const gate = new Promise<void>((resolve) => (releaseDownload = resolve))
+      const downloadLocked = new Promise<void>((resolve) => {
+        jest
+          .spyOn(repository, "itemsAbove")
+          .mockImplementationOnce(async function* (
+            ...args: Parameters<typeof itemsAbove>
+          ) {
+            resolve()
+            await gate
+            yield* itemsAbove(...args)
+          })
+      })
+
+      const download = service.sync(
+        hintedAccount,
+        requestOf(account, [], 0),
+        NOW,
+      )
+      await downloadLocked
+
+      // Simulate UnusedAccountsService's locked deletion check waiting behind the download.
+      const deletionAttempt = (async () => {
+        await other.startTransaction()
+        const locked = await other.manager.findOne(Account, {
+          where: { id: account.id },
+          lock: { mode: "pessimistic_write" },
+        })
+        const mayClose =
+          locked !== null &&
+          locked.lastUsedAt <= new Date(NOW.getTime() - 24 * 30 * 24 * HOUR) &&
+          locked.unusedWarningSentAt !== null &&
+          locked.unusedWarningSentAt > locked.lastUsedAt
+        if (mayClose) {
+          await other.manager.delete(Account, { id: account.id })
+        }
+        await other.commitTransaction()
+        return mayClose
+      })()
+
+      await untilWaiting(1)
+      releaseDownload()
+
+      const [answer, deleted] = await Promise.all([download, deletionAttempt])
+      expect(answer).toMatchObject({ position: 1, count: 1, more: false })
+      expect(deleted).toBe(false)
+      expect(
+        await manager.findOneByOrFail(Account, { id: account.id }),
+      ).toMatchObject({ lastUsedAt: NOW, unusedWarningSentAt: null })
     })
 
     it.each([
