@@ -190,16 +190,37 @@ export function readExportGuideCacheRecord(
   return decodeRecord(key, readDocument().records[key])
 }
 
+const hasValidRecordHeader = (key: string, value: unknown): boolean =>
+  isObject(value) &&
+  value.version === 1 &&
+  isLocale(value.requestedLocale) &&
+  value.clientSchema === EXPORT_GUIDE_CLIENT_SCHEMA &&
+  isSelector(value.selector) &&
+  exportGuideCacheKey(value.requestedLocale, value.selector) === key &&
+  isLocale(value.responseLanguage) &&
+  value.responseLanguage === value.requestedLocale &&
+  isStrongEtag(value.etag) &&
+  Number.isSafeInteger(value.validatedAt) &&
+  (value.validatedAt as number) >= 0 &&
+  typeof value.resolvedCatalogueVersion === "string" &&
+  isObject(value.catalogue) &&
+  value.catalogue.schemaVersion === EXPORT_GUIDE_CLIENT_SCHEMA &&
+  value.catalogue.locale === value.requestedLocale &&
+  value.catalogue.catalogueVersion === value.resolvedCatalogueVersion &&
+  (value.selector.kind !== "exact" ||
+    value.resolvedCatalogueVersion === value.selector.catalogueVersion) &&
+  Array.isArray(value.catalogue.providers)
+
 export function writeExportGuideCacheRecord(
   record: ExportGuideCacheRecord,
 ): void {
   const current = readDocument()
-  const records: Record<string, ExportGuideCacheRecord> = {}
-  for (const [key, value] of Object.entries(current.records)) {
-    const decoded = decodeRecord(key, value)
-    if (decoded !== undefined) records[key] = decoded
-  }
   const key = exportGuideCacheKey(record.requestedLocale, record.selector)
+  const records: Record<string, unknown> = {}
+  for (const [existingKey, value] of Object.entries(current.records)) {
+    if (existingKey === key) continue
+    if (hasValidRecordHeader(existingKey, value)) records[existingKey] = value
+  }
   records[key] = record
   setString(
     STORAGE_KEYS.exportGuideLkgRegistry,
