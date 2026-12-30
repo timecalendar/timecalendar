@@ -8,6 +8,7 @@ import { DataSource } from "typeorm"
 export interface DrainedOutboxRow {
   id: string
   subscriptionId: string
+  calendarLogId: string
   calendarId: string
   calendarChange: SerializedCalendarChange
   locale: NotificationLocale
@@ -15,6 +16,23 @@ export interface DrainedOutboxRow {
   nbDaysAhead: number
   isActive: boolean
   token: string | null
+}
+
+interface ClaimedOutboxRow {
+  id: string
+  subscriptionId: string
+  calendarLogId: string
+  locale: NotificationLocale
+  timezone: string
+  nbDaysAhead: number
+  isActive: boolean
+  token: string | null
+}
+
+interface CalendarLogPayloadRow {
+  id: string
+  calendarId: string
+  calendarChange: SerializedCalendarChange
 }
 
 // Upper bound of each fan-out tick is `now() - lag`, not `now()`: a calendar
@@ -100,12 +118,11 @@ export class NotificationOutboxRepository {
     handler: (rows: DrainedOutboxRow[]) => Promise<void>,
   ): Promise<number> {
     return this.dataSource.transaction(async (manager) => {
-      const rows: DrainedOutboxRow[] = await manager.query(
-        `SELECT scl."id", scl."subscriptionId", cl."calendarId", cl."calendarChange",
+      const claimed: ClaimedOutboxRow[] = await manager.query(
+        `SELECT scl."id", scl."subscriptionId", scl."calendarLogId",
                 ns."locale", ns."timezone", ns."nbDaysAhead", ns."isActive",
                 fc."token"
          FROM "subscriber_calendar_log" scl
-         JOIN "calendar_log" cl ON cl."id" = scl."calendarLogId"
          JOIN "notification_subscription" ns ON ns."id" = scl."subscriptionId"
          LEFT JOIN "fcm_notification_channel" fc ON fc."notificationSubscriptionId" = ns."id"
          WHERE scl."frequency" = $1
@@ -114,16 +131,44 @@ export class NotificationOutboxRepository {
          FOR UPDATE OF scl SKIP LOCKED`,
         [frequency, batchSize],
       )
-      if (rows.length === 0) return 0
+      if (claimed.length === 0) return 0
 
-      await handler(rows)
-
-      await manager.query(
-        `DELETE FROM "subscriber_calendar_log" WHERE "id" = ANY($1)`,
-        [rows.map((row) => row.id)],
+      // Fetch each distinct calendar_log payload once per batch instead of
+      // repeating its JSON blob over the wire for every subscriber row.
+      const distinctLogIds = Array.from(
+        new Set(claimed.map((row) => row.calendarLogId)),
+      )
+      const logs: CalendarLogPayloadRow[] = await manager.query(
+        `SELECT "id", "calendarId", "calendarChange"
+         FROM "calendar_log"
+         WHERE "id" = ANY($1::uuid[])`,
+        [distinctLogIds],
+      )
+      const logsById = new Map<string, CalendarLogPayloadRow>(
+        logs.map((log) => [log.id, log]),
       )
 
-      return rows.length
+      const rows: DrainedOutboxRow[] = []
+      for (const row of claimed) {
+        const log = logsById.get(row.calendarLogId)
+        if (!log) continue
+        rows.push({
+          ...row,
+          calendarId: log.calendarId,
+          calendarChange: log.calendarChange,
+        })
+      }
+
+      if (rows.length > 0) {
+        await handler(rows)
+      }
+
+      await manager.query(
+        `DELETE FROM "subscriber_calendar_log" WHERE "id" = ANY($1::uuid[])`,
+        [claimed.map((row) => row.id)],
+      )
+
+      return claimed.length
     })
   }
 }

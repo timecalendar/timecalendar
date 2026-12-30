@@ -78,4 +78,31 @@ describe("FcmNotifier", () => {
 
     expect(add).not.toHaveBeenCalled()
   })
+
+  it("reuses precomputedPush without rebuilding when provided", async () => {
+    const precomputedPush = {
+      notification: { title: "Cached title", body: "Cached body" },
+      data: { action: "calendar_changed", payload: "{}" },
+      collapseId: "event-1",
+      threadId: "schedule",
+    }
+
+    await fcmNotifier.onCalendarChanged({
+      ...basePayload,
+      calendarIds: ["cal-1"],
+      changes: [{ type: "new", event }],
+      precomputedPush,
+    })
+
+    expect(add).toHaveBeenCalledTimes(1)
+    expect(add.mock.calls[0][1].push).toBe(precomputedPush)
+
+    add.mockReset()
+    await fcmNotifier.onCalendarChanged({
+      ...basePayload,
+      changes: [{ type: "new", event }],
+      precomputedPush: null,
+    })
+    expect(add).not.toHaveBeenCalled()
+  })
 })

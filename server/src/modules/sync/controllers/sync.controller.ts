@@ -77,7 +77,7 @@ export class SyncController {
     @Body() body: unknown,
     @Res() res: Response,
   ): Promise<void> {
-    const answer = await this.service.sync(account, body)
+    const answer = await this.service.sync(account, body, undefined, account)
     describeSync(res, body as SyncRequest, answer)
     const json = preSerializedJsonOf(answer)
     if (json !== undefined) {

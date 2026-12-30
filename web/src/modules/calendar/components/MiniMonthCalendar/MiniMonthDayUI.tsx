@@ -3,6 +3,7 @@ import ButtonBase from "@mui/material/ButtonBase"
 import type { Theme } from "@mui/material/styles"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
+import { memo, useCallback } from "react"
 
 export type MiniMonthDayUIProps = {
   date: Date
@@ -14,88 +15,118 @@ export type MiniMonthDayUIProps = {
   inActiveWeek: boolean
   /** The day has courses: a dot under its number. */
   busy: boolean
+  /** Preformatted accessible label, avoiding per-render date-fns calls. */
+  ariaLabel?: string
+  /** Precomputed day-of-month number. */
+  dayNumber?: number
   onSelect: (date: Date) => void
 }
 
-const textColor = (
-  palette: Pick<Theme["palette"], "fg" | "accent">,
-  {
-    selected,
-    today,
-    inMonth,
-  }: Pick<MiniMonthDayUIProps, "selected" | "today" | "inMonth">,
-) => {
-  if (selected) return palette.fg.onAccent
-  if (today) return palette.accent.fg
-  return inMonth ? palette.fg.default : palette.fg.subtle
+const cellSx = (theme: Theme) => {
+  const { palette } = theme.vars ?? theme
+  return {
+    display: "flex",
+    justifyContent: "center",
+    backgroundColor: "transparent",
+    "&[data-active-week='true']": {
+      backgroundColor: palette.bg.sunken,
+    },
+    "&[data-column='0']": {
+      borderStartStartRadius: 8,
+      borderEndStartRadius: 8,
+    },
+    "&[data-column='6']": {
+      borderStartEndRadius: 8,
+      borderEndEndRadius: 8,
+    },
+  }
+}
+
+const dayButtonSx = (theme: Theme) => {
+  const { palette } = theme.vars ?? theme
+  return {
+    position: "relative",
+    width: 30,
+    height: 30,
+    borderRadius: "50%",
+    fontSize: "0.75rem",
+    fontWeight: 500,
+    fontVariantNumeric: "tabular-nums",
+    color: palette.fg.subtle,
+    backgroundColor: "transparent",
+    boxShadow: "none",
+    "&[data-in-month='true']": {
+      color: palette.fg.default,
+    },
+    "&[data-today='true']": {
+      fontWeight: 750,
+      color: palette.accent.fg,
+      boxShadow: `inset 0 0 0 1.5px ${palette.accent.default}`,
+    },
+    "&[data-selected='true']": {
+      fontWeight: 750,
+      color: palette.fg.onAccent,
+      backgroundColor: palette.accent.default,
+      boxShadow: "none",
+    },
+    "&:hover": {
+      backgroundColor: palette.border.subtle,
+    },
+    "&[data-selected='true']:hover": {
+      backgroundColor: palette.accent.hover,
+    },
+    "&.Mui-focusVisible": {
+      outline: `2px solid ${palette.border.focus}`,
+      outlineOffset: 1,
+    },
+    "&[data-busy='true']::after": {
+      content: '""',
+      position: "absolute",
+      bottom: 3,
+      left: "50%",
+      width: 3,
+      height: 3,
+      marginLeft: "-1.5px",
+      borderRadius: "50%",
+      backgroundColor: palette.fg.subtle,
+    },
+    "&[data-busy='true'][data-selected='true']::after": {
+      backgroundColor: palette.fg.onAccent,
+    },
+  }
 }
 
 /** One day of the mini month: ringed today, filled when selected. */
-export function MiniMonthDayUI(props: MiniMonthDayUIProps) {
-  const { date, column, today, selected, inActiveWeek, busy, onSelect } = props
+export const MiniMonthDayUI = memo(function MiniMonthDayUI({
+  date,
+  column,
+  inMonth,
+  today,
+  selected,
+  inActiveWeek,
+  busy,
+  ariaLabel,
+  dayNumber,
+  onSelect,
+}: MiniMonthDayUIProps) {
+  const handleClick = useCallback(() => onSelect(date), [onSelect, date])
+  const label = ariaLabel ?? format(date, "EEEE d MMMM yyyy", { locale: fr })
+  const day = dayNumber ?? date.getDate()
+
   return (
-    <Box
-      sx={(theme) => ({
-        display: "flex",
-        justifyContent: "center",
-        backgroundColor: inActiveWeek
-          ? (theme.vars ?? theme).palette.bg.sunken
-          : "transparent",
-        borderStartStartRadius: column === 0 ? 8 : 0,
-        borderEndStartRadius: column === 0 ? 8 : 0,
-        borderStartEndRadius: column === 6 ? 8 : 0,
-        borderEndEndRadius: column === 6 ? 8 : 0,
-      })}
-    >
+    <Box sx={cellSx} data-active-week={inActiveWeek} data-column={column}>
       <ButtonBase
-        onClick={() => onSelect(date)}
-        aria-label={format(date, "EEEE d MMMM yyyy", { locale: fr })}
+        onClick={handleClick}
+        aria-label={label}
         aria-current={today ? "date" : undefined}
-        sx={(theme) => {
-          const palette = (theme.vars ?? theme).palette
-          return {
-            position: "relative",
-            width: 30,
-            height: 30,
-            borderRadius: "50%",
-            fontSize: "0.75rem",
-            fontWeight: today || selected ? 750 : 500,
-            fontVariantNumeric: "tabular-nums",
-            color: textColor(palette, props),
-            backgroundColor: selected ? palette.accent.default : "transparent",
-            boxShadow:
-              today && !selected
-                ? `inset 0 0 0 1.5px ${palette.accent.default}`
-                : "none",
-            "&:hover": {
-              backgroundColor: selected
-                ? palette.accent.hover
-                : palette.border.subtle,
-            },
-            "&.Mui-focusVisible": {
-              outline: `2px solid ${palette.border.focus}`,
-              outlineOffset: 1,
-            },
-            "&::after": busy
-              ? {
-                  content: '""',
-                  position: "absolute",
-                  bottom: 3,
-                  left: "50%",
-                  width: 3,
-                  height: 3,
-                  marginLeft: "-1.5px",
-                  borderRadius: "50%",
-                  backgroundColor: selected
-                    ? palette.fg.onAccent
-                    : palette.fg.subtle,
-                }
-              : {},
-          }
-        }}
+        sx={dayButtonSx}
+        data-in-month={inMonth}
+        data-today={today}
+        data-selected={selected}
+        data-busy={busy}
       >
-        {format(date, "d")}
+        {day}
       </ButtonBase>
     </Box>
   )
-}
+})

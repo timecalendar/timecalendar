@@ -55,20 +55,26 @@ export class SyncService {
   ) {}
 
   /**
-   * Answers one request of this person. The account is read here, and again
-   * under its lock: the one a guard read before may be gone. The body is what a
-   * device sent. A test may call this without a server, with a clock of its own.
+   * Answers one request of this person. When a guard already loaded `Account`,
+   * warm no-op polls reuse it without a second unlocked read, and warm
+   * downloads enter a `REPEATABLE READ READ ONLY` snapshot directly; writes,
+   * epoch restarts, and requests needing a daily `markUsed()` update still
+   * serialize under the account write lock. The body is what a device sent. A
+   * test may call this without a server, with a clock of its own.
    */
   async sync(
     person: Login,
     body: unknown,
     now = new Date(),
+    preloadedAccount?: Account,
   ): Promise<SyncAnswer> {
     const request = readRequest(body)
+    const preloaded =
+      preloadedAccount ?? (person instanceof Account ? person : undefined)
     try {
       const { answer, fullDownload } =
         (request.changes.length === 0
-          ? await this.answerReadOnlyOrNoOp(person, request, now)
+          ? await this.answerReadOnlyOrNoOp(person, request, now, preloaded)
           : null) ??
         (await this.store.inTransaction((manager) =>
           this.answerLocked(manager, person, request, now),
@@ -92,15 +98,36 @@ export class SyncService {
     person: Login,
     request: ReadRequest,
     now: Date,
+    preloaded?: Account,
   ): Promise<Done | null> {
-    // When `NamedAccountGuard` already loaded the account, its version is
-    // ahead of `request.position`, and `lastUsedAt` is already recent, enter
-    // the REPEATABLE READ snapshot directly instead of reading `account` twice.
-    if (
-      !isHintedDownload(person, request, now, (account, at) =>
-        this.store.needsMarkUsed(account, at),
-      )
-    ) {
+    const hasValidPreloaded =
+      preloaded !== undefined &&
+      preloaded.id === request.account &&
+      preloaded.issuer === person.issuer &&
+      preloaded.subject === person.subject &&
+      !preloaded.blockedAt &&
+      !isOfAnotherEpoch(request, preloaded)
+
+    if (hasValidPreloaded) {
+      if (request.position > preloaded.version) return null
+      if (this.store.needsMarkUsed(preloaded, now)) return null
+      if (request.position === preloaded.version) {
+        const page = new SyncPage(
+          preloaded.epoch,
+          restoresFor(request, preloaded),
+          none,
+        )
+        return {
+          answer: page.answer({
+            position: request.position,
+            count: preloaded.liveRecords,
+          }),
+        }
+      }
+      // `request.position < preloaded.version`: enter the REPEATABLE READ
+      // snapshot directly, where `findAccount` still catches a deletion between
+      // the route guard and sync.
+    } else {
       const { manager } = this.store
       const found = await this.store.findAccount(manager, person)
       const account = await this.checkAccount(manager, person, request, found)
@@ -332,21 +359,6 @@ export class SyncService {
 }
 
 const none = () => undefined
-
-const isHintedDownload = (
-  person: Login,
-  request: ReadRequest,
-  now: Date,
-  needsMarkUsed: (account: Pick<Account, "lastUsedAt">, now: Date) => boolean,
-): boolean =>
-  "version" in person &&
-  "epoch" in person &&
-  "lastUsedAt" in person &&
-  typeof (person as Account).version === "number" &&
-  (person as Account).lastUsedAt instanceof Date &&
-  !needsMarkUsed(person as Account, now) &&
-  (request.epoch === null || request.epoch === (person as Account).epoch) &&
-  request.position < (person as Account).version
 
 const isReadable = (
   change: SyncChange | UnreadableChange,

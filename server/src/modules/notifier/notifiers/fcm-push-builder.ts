@@ -79,7 +79,9 @@ export const buildDailyRefreshPush = (): NotifyOptions => ({
 
 // Tiering: 0 changes ⇒ no push, 1 ⇒ detail, 2+ ⇒ one replaceable digest.
 export const buildCalendarChangedPush = (
-  payload: OnCalendarChangedPayload,
+  payload: Omit<OnCalendarChangedPayload, "subscriptionId"> & {
+    subscriptionId?: string
+  },
 ): NotifyOptions | null => {
   const { changes, locale, timezone } = payload
   if (changes.length === 0) return null

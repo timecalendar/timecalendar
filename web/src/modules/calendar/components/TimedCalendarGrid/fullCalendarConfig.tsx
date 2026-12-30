@@ -6,10 +6,29 @@ import type { TimedViewMode, WorkspaceEvent } from "../../types"
 
 export const PLUGINS = [classicTheme, timeGridPlugin]
 
-export const TIME_FORMAT = {
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
+const pad2 = (value: number) => (value < 10 ? `0${value}` : `${value}`)
+
+/**
+ * Formats 24-hour clock times (`08:30`) and ranges (`08:30 – 10:00`) directly
+ * from FullCalendar's already-expanded hours and minutes, avoiding the ~30
+ * `Intl.DateTimeFormat` allocations and per-event `formatRangeToParts` calls
+ * FullCalendar v7 triggers per week click with an object format.
+ */
+export const formatTime24 = (info: {
+  start: { hour: number; minute: number }
+  end?: { hour: number; minute: number } | null
+}): string => {
+  const start = `${pad2(info.start.hour)}:${pad2(info.start.minute)}`
+  if (!info.end) return start
+  return `${start} – ${pad2(info.end.hour)}:${pad2(info.end.minute)}`
+}
+
+/** The engine's toolbar is hidden (`headerToolbar={false}`): skip title formatting. */
+export const EMPTY_TITLE_FORMAT = () => ""
+
+export const DAY_HEADER_FORMAT = {
+  weekday: "short",
+  day: "numeric",
 } as const
 
 export const FULLCALENDAR_VIEW: Record<TimedViewMode, string> = {
@@ -27,6 +46,7 @@ export function toEventInput(event: WorkspaceEvent): EventInput {
         start: allDayDateKey(event.start),
         end: allDayDateKey(event.end),
         allDay: true,
+        extendedProps: { workspaceEvent: event },
       }
     : {
         id: event.key,
@@ -34,6 +54,7 @@ export function toEventInput(event: WorkspaceEvent): EventInput {
         start: event.start,
         end: event.end,
         allDay: false,
+        extendedProps: { workspaceEvent: event },
       }
 }
 

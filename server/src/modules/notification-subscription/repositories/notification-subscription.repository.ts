@@ -38,7 +38,7 @@ export class NotificationSubscriptionRepository {
          AND ns."isActive" = true
          AND fcm."token" = $2
          AND (
-           SELECT COUNT(DISTINCT cns."calendarId")
+           SELECT COUNT(*)
            FROM "calendar_notification_subscription" cns
            JOIN "calendar" c
              ON c."id" = cns."calendarId"
