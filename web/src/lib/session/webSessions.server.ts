@@ -77,11 +77,16 @@ export function createWebSessions({
 
     /**
      * An access token that works, `null` when the session is over. `refused` is
-     * the token that our API just refused. Requests that arrive together wait
-     * for the first one, and share the token it renewed.
+     * the token that our API just refused. Pass `known` when the caller already
+     * read the session in the same request to avoid a second Redis read and decrypt.
+     * Requests that arrive together wait for the first one, and share the token it renewed.
      */
-    async accessToken(id: string, refused?: string): Promise<string | null> {
-      const session = await store.read(id)
+    async accessToken(
+      id: string,
+      refused?: string,
+      known?: Session,
+    ): Promise<string | null> {
+      const session = known ?? (await store.read(id))
       if (!session) return null
       if (isUsable(session.tokens, refused)) return session.tokens.access
       const change = await store.change(id, async (current) => {
