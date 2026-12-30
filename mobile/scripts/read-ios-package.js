@@ -212,9 +212,15 @@ function checkPrivacyManifest(folder, { defaults = [] }) {
   }
   if (manifest?.NSPrivacyTracking !== false)
     return "its privacy manifest does not say that it does not track"
-  const reasons = (manifest.NSPrivacyAccessedAPITypes ?? [])
+  const uses = manifest.NSPrivacyAccessedAPITypes ?? []
+  if (
+    !Array.isArray(uses) ||
+    !uses.every((use) => Array.isArray(use.NSPrivacyAccessedAPITypeReasons))
+  )
+    return "its privacy manifest does not give its reasons as lists"
+  const reasons = uses
     .filter((use) => use.NSPrivacyAccessedAPIType === USER_DEFAULTS)
-    .flatMap((use) => use.NSPrivacyAccessedAPITypeReasons ?? [])
+    .flatMap((use) => use.NSPrivacyAccessedAPITypeReasons)
   const missing = defaults.filter((reason) => !reasons.includes(reason))
   return missing.length > 0
     ? `its privacy manifest does not give ${missing.join(", ")} for UserDefaults`

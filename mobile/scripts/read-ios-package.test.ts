@@ -116,7 +116,7 @@ function fatProgram(programs: { processor: number; content: Buffer }[]) {
   ])
 }
 
-function privacyManifest(reasons: string[], tracks = false) {
+function privacyManifest(reasons: string[] | string, tracks = false) {
   return plist.build({
     NSPrivacyTracking: tracks,
     NSPrivacyAccessedAPITypes: [
@@ -610,6 +610,14 @@ it.each([
   [
     privacyManifest(["CA92.1"]),
     "its privacy manifest does not give 1C8F.1 for UserDefaults",
+  ],
+  [
+    privacyManifest("1C8F.1"),
+    "its privacy manifest does not give its reasons as lists",
+  ],
+  [
+    plist.build({ NSPrivacyTracking: false, NSPrivacyAccessedAPITypes: {} }),
+    "its privacy manifest does not give its reasons as lists",
   ],
   [
     privacyManifest(["1C8F.1"], true),
