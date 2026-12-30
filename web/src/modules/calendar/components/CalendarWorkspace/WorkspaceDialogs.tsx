@@ -47,6 +47,8 @@ export type WorkspaceDialogsProps = {
   onHidden: () => void
 }
 
+const EMPTY_EVENTS: readonly WorkspaceEvent[] = []
+
 /**
  * The workspace's sheets and dialogs. Offline-essential dialogs stay eager;
  * `AddCalendarDialog` downloads on demand with retryable recovery so an
@@ -77,7 +79,7 @@ export function WorkspaceDialogs({
     () =>
       dialogs.searchOpen
         ? nextDates(events, now, { hasOwnLine: hasOtherTexts })
-        : [],
+        : EMPTY_EVENTS,
     [dialogs.searchOpen, events, now],
   )
   const readExams = useCallback(

@@ -55,57 +55,53 @@ export type TimetableEvents = {
 }
 
 const byStart = (a: WorkspaceEvent, b: WorkspaceEvent) =>
-  a.start < b.start
-    ? -1
-    : a.start > b.start
-      ? 1
-      : a.end < b.end
-        ? -1
-        : a.end > b.end
-          ? 1
-          : 0
+  (a.start < b.start ? -1 : a.start > b.start ? 1 : 0) ||
+  (a.end < b.end ? -1 : a.end > b.end ? 1 : 0)
 
-const isSortedByStart = (list: readonly WorkspaceEvent[]) => {
+const isSortedByStart = (list: readonly WorkspaceEvent[]): boolean => {
   for (let i = 1; i < list.length; i += 1) {
     if (byStart(list[i - 1]!, list[i]!) > 0) return false
   }
   return true
 }
 
-const mergeTwoSorted = (
+const mergeSorted = (
   a: readonly WorkspaceEvent[],
   b: readonly WorkspaceEvent[],
 ): WorkspaceEvent[] => {
-  const merged: WorkspaceEvent[] = []
+  const result: WorkspaceEvent[] = []
   let i = 0
   let j = 0
-  while (i < a.length && j < b.length) {
-    if (byStart(a[i]!, b[j]!) <= 0) merged.push(a[i++]!)
-    else merged.push(b[j++]!)
+  const alen = a.length
+  const blen = b.length
+  while (i < alen && j < blen) {
+    if (byStart(a[i]!, b[j]!) <= 0) result.push(a[i++]!)
+    else result.push(b[j++]!)
   }
-  while (i < a.length) merged.push(a[i++]!)
-  while (j < b.length) merged.push(b[j++]!)
-  return merged
+  while (i < alen) result.push(a[i++]!)
+  while (j < blen) result.push(b[j++]!)
+  return result
 }
 
-export const inOrder = (...lists: (readonly WorkspaceEvent[])[]) => {
-  if (lists.length === 2) {
-    const [first, second] = lists as [
-      readonly WorkspaceEvent[],
-      readonly WorkspaceEvent[],
-    ]
-    if (second.length === 0)
-      return isSortedByStart(first) ? [...first] : [...first].sort(byStart)
-    if (first.length === 0)
-      return isSortedByStart(second) ? [...second] : [...second].sort(byStart)
-    if (isSortedByStart(first)) {
-      const sortedSecond = isSortedByStart(second)
-        ? second
-        : [...second].sort(byStart)
-      return mergeTwoSorted(first, sortedSecond)
-    }
+export const inOrder = (
+  ...lists: (readonly WorkspaceEvent[])[]
+): WorkspaceEvent[] => {
+  const nonEmpty = lists.filter((list) => list.length > 0)
+  if (nonEmpty.length === 0) return []
+  if (nonEmpty.length === 1) {
+    const only = nonEmpty[0]!
+    return isSortedByStart(only) ? [...only] : [...only].sort(byStart)
   }
-  return lists.flat().sort(byStart)
+  if (nonEmpty.length === 2) {
+    const left = isSortedByStart(nonEmpty[0]!)
+      ? nonEmpty[0]!
+      : [...nonEmpty[0]!].sort(byStart)
+    const right = isSortedByStart(nonEmpty[1]!)
+      ? nonEmpty[1]!
+      : [...nonEmpty[1]!].sort(byStart)
+    return mergeSorted(left, right)
+  }
+  return nonEmpty.flat().sort(byStart)
 }
 
 /** The one place that reads whether an event repeats. */

@@ -65,8 +65,8 @@ export async function clearTables(
   { load, rowsOf, write }: AccountDraft,
   tables: readonly AccountTable[],
 ) {
+  await Promise.all(tables.map((table) => load(table)))
   for (const table of tables) {
-    await load(table)
     for (const row of rowsOf(table))
       write(table, accountKeyOf(table, row), null)
   }
@@ -143,6 +143,9 @@ export function openOperations(draft: AccountDraft) {
   const known = new Map<string, LocalPart>()
   /** This list puts the account in the place of what this browser held. */
   let isReplaced = false
+  /** Lazily initialised monotonically increasing order for new queue rows. */
+  let nextOrder: number | undefined
+  let queueLoaded = false
 
   const removeRow = (row: RecordRow) => {
     if (row.local) known.set(row.key, row.local)
@@ -180,14 +183,17 @@ export function openOperations(draft: AccountDraft) {
       if (part === "records") {
         for (const row of await loadRecords())
           if (!keepsOwn || !isOfThisBrowser(row)) removeRow(row)
-      } else await clearTables(draft, TABLES_OF[part])
+      } else {
+        if (part === "queue") nextOrder = undefined
+        await clearTables(draft, TABLES_OF[part])
+      }
       if (part === "memory" || part === "download" || part === "setAside")
         setState(draft, part, null)
     }
   }
 
   const loadRecords = async () => {
-    for (const table of RECORD_TABLES) await load(table)
+    await Promise.all(RECORD_TABLES.map((table) => load(table)))
     return RECORD_TABLES.flatMap((table) => rowsOf(table))
   }
 
@@ -221,12 +227,21 @@ export function openOperations(draft: AccountDraft) {
         return
       }
       case "queue": {
-        await load("queue")
+        if (!queueLoaded) {
+          await load("queue")
+          queueLoaded = true
+        }
         const { row } = operation
-        const queue = queueOf(draft)
-        const order =
-          draft.rowOf("queue", row.id)?.order ?? (queue.at(-1)?.order ?? 0) + 1
-        return write("queue", row.id, { ...row, order })
+        const existing = draft.rowOf("queue", row.id)
+        if (existing)
+          return write("queue", row.id, { ...row, order: existing.order })
+        if (nextOrder === undefined) {
+          let max = 0
+          for (const item of rowsOf("queue"))
+            if (item.order > max) max = item.order
+          nextOrder = max + 1
+        }
+        return write("queue", row.id, { ...row, order: nextOrder++ })
       }
       case "unqueue":
         return operation.ids.forEach((id) => write("queue", id, null))

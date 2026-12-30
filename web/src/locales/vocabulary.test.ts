@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { NAMESPACES, SUPPORTED_LANGUAGES, resources } from "@/locales"
+import { NAMESPACES, SUPPORTED_LANGUAGES } from "@/locales"
+import { allResources as resources } from "@/test/allLocales"
 
 // "Synchroniser" ("sync") is kept for a student's account. Fetching the
 // timetable from the school is "actualiser" ("refresh").

@@ -1,6 +1,7 @@
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { toast } from "sonner"
 import { usePageVisit } from "./pageVisit"
+import { ensureToasterMounted } from "./toastMount"
 
 type Message = Parameters<typeof toast>
 
@@ -10,11 +11,15 @@ type Message = Parameters<typeof toast>
  */
 export function useToast() {
   const visit = usePageVisit()
+  useEffect(() => {
+    ensureToasterMounted()
+  }, [])
   return useMemo(() => {
     const show =
       (kind?: "success" | "error") =>
       (...message: Message) => {
         if (visit.isOver) return
+        ensureToasterMounted()
         if (kind) toast[kind](...message)
         else toast(...message)
       }

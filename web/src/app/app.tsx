@@ -4,17 +4,18 @@ import Box from "@mui/material/Box"
 import { createFileRoute } from "@tanstack/react-router"
 import { BrandGlyph } from "@timecalendar/design/components"
 import { useTranslation } from "react-i18next"
+import { loadNamespaces } from "@/lib/i18n"
 import { preloadRepeatOffer } from "@/modules/calendar/components/PersonalEvents/repeatPreload"
 import { preloadGridForDesktop } from "@/modules/calendar/components/TimedCalendarGrid/DownloadedGrid"
 import { CalendarWorkspacePage } from "@/modules/calendar/pages/CalendarWorkspacePage"
 
 /** Lightweight static shell rendered during SSR before client hydration. */
 function AppLoadingShell() {
-  const { t } = useTranslation("calendar")
+  const { t } = useTranslation("common")
   return (
     <Box
       role="status"
-      aria-label={t("storage.loading")}
+      aria-label={t("loading.label")}
       sx={{
         height: "100dvh",
         display: "flex",
@@ -59,9 +60,13 @@ function AppLoadingShell() {
 // stay out.
 export const Route = createFileRoute("/app")({
   ssr: false,
+  staticData: { i18n: [["fr", ["calendar"]]] },
   beforeLoad: ({ context }) => {
     preloadGridForDesktop(context.queryClient)
     preloadRepeatOffer(context.queryClient)
+    // Never block offline access to locally stored calendars if the locale
+    // chunk cannot be fetched; CalendarWorkspacePage also bundles fr/calendar.
+    return loadNamespaces("fr", ["calendar"]).catch(() => undefined)
   },
   head: () => ({
     meta: [

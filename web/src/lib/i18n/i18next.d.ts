@@ -1,5 +1,5 @@
 import "i18next"
-import type { referenceResources } from "@/locales"
+import type { ReferenceResources } from "@/locales"
 import type { repeatResources } from "@/locales/repeat"
 
 // Types every `t()` key against the French reference catalogs, so a typo or a
@@ -7,7 +7,7 @@ import type { repeatResources } from "@/locales/repeat"
 declare module "i18next" {
   interface CustomTypeOptions {
     defaultNS: "common"
-    resources: typeof referenceResources & {
+    resources: ReferenceResources & {
       /** Only once its screens are downloaded. */
       repeat: (typeof repeatResources)["fr"]
     }

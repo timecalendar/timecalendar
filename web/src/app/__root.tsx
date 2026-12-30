@@ -14,7 +14,7 @@ import {
 import { useState, type ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
 import plusJakartaLatinWoff2 from "@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url"
-import { Toaster } from "@timecalendar/design/components"
+import { DeferredToaster } from "@/components/DeferredToaster"
 import fontsCss from "@timecalendar/design/fonts.css?url"
 import { theme } from "@timecalendar/design/theme"
 import themeVarsCss from "@timecalendar/design/theme-vars.css?url"
@@ -110,7 +110,7 @@ function RootShell({ children }: { children: ReactNode }) {
               <CssBaseline />
               <QueryClientProvider client={queryClient}>
                 {children}
-                <Toaster />
+                <DeferredToaster />
               </QueryClientProvider>
             </ThemeProvider>
           </CacheProvider>
