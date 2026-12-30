@@ -6,17 +6,21 @@ import {
   NAMESPACES,
   REFERENCE_LANGUAGE,
   SUPPORTED_LANGUAGES,
-  resources,
+  initialResources,
+  loadLocaleNamespace,
+  type Language,
+  type Namespace,
 } from "@/locales"
 
 /**
  * The app-wide i18next instance. Messages use ICU syntax (`{name}`,
  * `{count, plural, one {…} other {…}}`) through i18next-icu.
  *
- * The catalogs are bundled and the instance initialises synchronously at
- * import, so the server render, Vitest, Storybook and the first client render
- * all see translated text without a loading flash. Importing this module for
- * its side effect is enough for `useTranslation` to work anywhere.
+ * Shared French chrome (`common` and `design`) initialises synchronously at
+ * import. Route-specific and English catalogs are loaded via `loadNamespaces`
+ * in each route's `beforeLoad` (and awaited during SSR hydration) so the server
+ * render, hydration and client navigation all see translated text without a
+ * loading flash or hydration mismatch.
  */
 export const i18n = i18next.createInstance()
 
@@ -24,7 +28,7 @@ void i18n
   .use(ICU)
   .use(initReactI18next)
   .init({
-    resources,
+    resources: initialResources,
     lng: REFERENCE_LANGUAGE,
     fallbackLng: REFERENCE_LANGUAGE,
     supportedLngs: SUPPORTED_LANGUAGES,
@@ -35,5 +39,35 @@ void i18n
     interpolation: { escapeValue: false },
     react: { useSuspense: false },
   })
+
+const inFlight = new Map<string, Promise<void>>()
+
+/**
+ * Ensures the given namespaces are registered for `language` before a route
+ * renders. Idempotent and deduplicates concurrent loads for the same pair.
+ */
+export async function loadNamespaces(
+  language: Language,
+  namespaces: readonly Namespace[],
+): Promise<void> {
+  const pending: Promise<void>[] = []
+  for (const ns of namespaces) {
+    if (i18n.hasResourceBundle(language, ns)) continue
+    const key = `${language}:${ns}`
+    let task = inFlight.get(key)
+    if (!task) {
+      task = loadLocaleNamespace(language, ns)
+        .then((bundle) => {
+          i18n.addResourceBundle(language, ns, bundle, true, false)
+        })
+        .finally(() => {
+          inFlight.delete(key)
+        })
+      inFlight.set(key, task)
+    }
+    pending.push(task)
+  }
+  if (pending.length > 0) await Promise.all(pending)
+}
 
 export default i18n

@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import { SchoolsApi } from "@timecalendar/api-client"
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"

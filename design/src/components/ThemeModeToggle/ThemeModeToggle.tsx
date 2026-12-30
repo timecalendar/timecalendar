@@ -9,7 +9,6 @@ import ListSubheader from "@mui/material/ListSubheader"
 import Menu from "@mui/material/Menu"
 import MenuItem from "@mui/material/MenuItem"
 import { useColorScheme } from "@mui/material/styles"
-import Tooltip from "@mui/material/Tooltip"
 import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -138,19 +137,18 @@ export const ThemeModeToggle = ({
 
   return (
     <>
-      <Tooltip title={t("theme.heading")}>
-        <IconButton
-          aria-label={t("theme.current", { mode: labels[current] })}
-          aria-haspopup="menu"
-          aria-expanded={anchor !== null}
-          onClick={(event) => setAnchor(event.currentTarget)}
-          disabled={!mode}
-        >
-          {!mode
-            ? ICONS.system
-            : ICONS[current === "system" ? resolved : current]}
-        </IconButton>
-      </Tooltip>
+      <IconButton
+        title={t("theme.heading")}
+        aria-label={t("theme.current", { mode: labels[current] })}
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        onClick={(event) => setAnchor(event.currentTarget)}
+        disabled={!mode}
+      >
+        {!mode
+          ? ICONS.system
+          : ICONS[current === "system" ? resolved : current]}
+      </IconButton>
       <Menu
         anchorEl={anchor}
         open={anchor !== null}

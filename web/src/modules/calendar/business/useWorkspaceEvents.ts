@@ -80,15 +80,19 @@ export function useWorkspaceEvents(editedTasks: readonly Task[] = NO_TASKS) {
     () => matchMarks(classMarks, calendars, eventCache),
     [classMarks, calendars, eventCache],
   )
+  const hasExamMarks = useMemo(
+    () => marks.marked.some((m) => m.exam !== undefined),
+    [marks],
+  )
   const restyle = useCallback(
     (raw: readonly WorkspaceEvent[]) =>
       applyWorkspaceOverrides(
         raw,
         subjects,
         examOverrides,
-        (event) => marks.marksOf(event)?.exam,
+        hasExamMarks ? (event) => marks.marksOf(event)?.exam : undefined,
       ),
-    [subjects, examOverrides, marks],
+    [subjects, examOverrides, marks, hasExamMarks],
   )
   const classes = useMemo(() => {
     const isHidden = hiddenTest(hiddenSubjects, marks)

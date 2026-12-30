@@ -178,8 +178,9 @@ async function readAside(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
  * follow can say that another device won, and only this one has the text.
  */
 async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
-  for (const table of [...RECORD_TABLES, "queue"] as const)
-    await draft.load(table)
+  await Promise.all(
+    ([...RECORD_TABLES, "queue"] as const).map((table) => draft.load(table)),
+  )
   const { waiting, refused } = getUnsent({
     memory: stateOf(draft, "memory"),
     queue: queueOf(draft),
@@ -194,7 +195,14 @@ async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
 
 /** What is not in the account. Each item counts once. */
 async function readUnsent(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
-  await draft.load("offers")
+  await Promise.all([
+    draft.load("offers"),
+    ...RECORD_TABLES.map((table) => draft.load(table)),
+    draft.load("queue"),
+    ...(keeps === "device" && stateOf(draft, "ownCopy") === "notAdded"
+      ? [draft.load("aside")]
+      : []),
+  ])
   // The item of a text that was brought back is what waits, and it counts.
   const offered = draft
     .rowsOf("offers")
@@ -204,7 +212,6 @@ async function readUnsent(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
   const aside = await readAside(draft, keeps)
   // Each edit makes a row with an id of its own, but not the one of a mark that no
   // account can take: its value says whether it changed.
-  await draft.load("classMark")
   const marks = draft.rowsOf("classMark").filter(isOfThisBrowser)
   const edits = queueOf(draft).map(({ id }) => id)
   const known = new Set([...missing, ...offered].map(recordKey))
@@ -233,11 +240,11 @@ function openStorage(
         await draft.load("calendar")
         const before = draft.rowsOf("calendar")
         followStatus(draft, operations)
-        const { run } = openOperations(draft)
-        for (const operation of operations) await run(operation)
+        const ops = openOperations(draft)
+        for (const operation of operations) await ops.run(operation)
         await moveTimetables(draft, before, operations)
         if (!withTimetables) await dropTimetables(draft)
-        await noteUnsendable(draft, context)
+        await noteUnsendable(draft, context, ops)
         bumpRevision(draft)
         await save()
         return "applied"
@@ -262,8 +269,11 @@ function openStorage(
             records === "all"
               ? RECORD_TABLES
               : new Set(records.map(({ kind }) => tableOf(kind)))
-          for (const table of [...tables, "queue", "offers"] as const)
-            await draft.load(table)
+          await Promise.all(
+            ([...tables, "queue", "offers"] as const).map((table) =>
+              draft.load(table),
+            ),
+          )
           const found =
             records === "all"
               ? RECORD_TABLES.flatMap((table) => draft.rowsOf(table))
@@ -372,12 +382,13 @@ export function createAccountStore(
             throw new ClosedCalendarError()
           },
         ),
-      watch: (table, onRows, onError, onRead) =>
+      watch: (table, onRows, onError, onRead, options) =>
         rows.watch(
           sourceOf(table),
           (found) => onRows(rowsForScreens(table, found)),
           onError,
           onRead,
+          options,
         ),
       close,
     },
@@ -444,6 +455,9 @@ export function createAccountStore(
       }),
     readRows: () =>
       withState(async (draft) => {
+        await Promise.all(
+          WORKSPACE_TABLES.map((table) => draft.load(sourceOf(table))),
+        )
         const rows: TableWrites = new Map()
         for (const table of WORKSPACE_TABLES) {
           const found = await readWorkspace(draft, table)

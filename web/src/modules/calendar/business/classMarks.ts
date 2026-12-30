@@ -109,6 +109,29 @@ const NO_MARKS: ClassMarks = {
   marksOf: () => undefined,
 }
 
+const SURROGATE_OR_REPLACEMENT = /[\ud800-\udfff\ufffd]/
+
+/**
+ * O(1) UID fast-reject filter for a set of matched class marks. Returns `null`
+ * if any marked UID contains surrogate/replacement characters where Unicode
+ * repair could normalize distinct raw strings to the same class ID.
+ */
+export function buildUidFilter(
+  marked: ClassMarks["marked"],
+): ((uid: string) => boolean) | null {
+  if (marked.length === 0) return () => false
+  const exact = new Set<string>()
+  const trimmed = new Set<string>()
+  for (const { events } of marked) {
+    for (const { uid } of events) {
+      if (SURROGATE_OR_REPLACEMENT.test(uid)) return null
+      exact.add(uid)
+      trimmed.add(uid.trim())
+    }
+  }
+  return (uid: string) => exact.has(uid) || trimmed.has(uid.trim())
+}
+
 /** Puts every mark on its class. Most students have none: nothing is read then. */
 export function matchMarks(
   marks: readonly ClassMarkRow[],
@@ -116,9 +139,15 @@ export function matchMarks(
   timetables: WorkspaceState["eventCache"],
 ): ClassMarks {
   const copied = marks.filter(hasCopy)
-  return copied.length > 0
-    ? matchClassMarks(copied, readTimetable(calendars, timetables))
-    : NO_MARKS
+  if (copied.length === 0) return NO_MARKS
+  const matched = matchClassMarks(copied, readTimetable(calendars, timetables))
+  const mayBeMarked = buildUidFilter(matched.marked)
+  if (!mayBeMarked) return matched
+  return {
+    ...matched,
+    marksOf: (event) =>
+      mayBeMarked(event.uid) ? matched.marksOf(event) : undefined,
+  }
 }
 
 /** The student's exam mark on one class; undefined when there is none. */

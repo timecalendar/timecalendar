@@ -41,6 +41,8 @@ export type WorkspaceDialogsProps = {
   onHidden: () => void
 }
 
+const EMPTY_EVENTS: readonly WorkspaceEvent[] = []
+
 /** The workspace's sheets and dialogs, open or closed. */
 export function WorkspaceDialogs({
   dialogs,
@@ -63,8 +65,11 @@ export function WorkspaceDialogs({
     ? null
     : selection.selectedEvent
   const searchable = useMemo(
-    () => nextDates(events, now, { hasOwnLine: hasOtherTexts }),
-    [events, now],
+    () =>
+      dialogs.searchOpen
+        ? nextDates(events, now, { hasOwnLine: hasOtherTexts })
+        : EMPTY_EVENTS,
+    [dialogs.searchOpen, events, now],
   )
   const readExams = useCallback(
     () =>

@@ -1,5 +1,6 @@
 import { IMPORT_FAILURE_REASONS } from "@timecalendar/client-core/import-recovery"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
+import "@/lib/zod-setup"
 import { z } from "zod"
 import { isValidCalendarToken } from "../business/calendarToken"
 import { cleanPastedLink } from "../business/icalUrl"

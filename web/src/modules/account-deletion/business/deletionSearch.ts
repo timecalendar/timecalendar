@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import { z } from "zod"
 import { SIGN_IN_NOTICES } from "@/lib/session/returnPath"
 

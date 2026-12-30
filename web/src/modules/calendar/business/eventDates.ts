@@ -55,10 +55,64 @@ export type TimetableEvents = {
 }
 
 const byStart = (a: WorkspaceEvent, b: WorkspaceEvent) =>
-  a.start.localeCompare(b.start) || a.end.localeCompare(b.end)
+  (a.start < b.start ? -1 : a.start > b.start ? 1 : 0) ||
+  (a.end < b.end ? -1 : a.end > b.end ? 1 : 0)
 
-export const inOrder = (...lists: (readonly WorkspaceEvent[])[]) =>
-  lists.flat().sort(byStart)
+const isSortedByStart = (list: readonly WorkspaceEvent[]): boolean => {
+  for (let i = 1; i < list.length; i++) {
+    const prev = list[i - 1]!
+    const curr = list[i]!
+    if (prev.start > curr.start) return false
+    if (prev.start === curr.start && prev.end > curr.end) return false
+  }
+  return true
+}
+
+const mergeSorted = (
+  a: readonly WorkspaceEvent[],
+  b: readonly WorkspaceEvent[],
+): WorkspaceEvent[] => {
+  const result: WorkspaceEvent[] = []
+  let i = 0
+  let j = 0
+  const alen = a.length
+  const blen = b.length
+  while (i < alen && j < blen) {
+    const ea = a[i]!
+    const eb = b[j]!
+    if (ea.start < eb.start || (ea.start === eb.start && ea.end <= eb.end)) {
+      result.push(ea)
+      i++
+    } else {
+      result.push(eb)
+      j++
+    }
+  }
+  while (i < alen) result.push(a[i++]!)
+  while (j < blen) result.push(b[j++]!)
+  return result
+}
+
+export const inOrder = (
+  ...lists: (readonly WorkspaceEvent[])[]
+): WorkspaceEvent[] => {
+  const nonEmpty = lists.filter((list) => list.length > 0)
+  if (nonEmpty.length === 0) return []
+  if (nonEmpty.length === 1) {
+    const only = nonEmpty[0]!
+    return isSortedByStart(only) ? [...only] : [...only].sort(byStart)
+  }
+  if (nonEmpty.length === 2) {
+    const left = isSortedByStart(nonEmpty[0]!)
+      ? nonEmpty[0]!
+      : [...nonEmpty[0]!].sort(byStart)
+    const right = isSortedByStart(nonEmpty[1]!)
+      ? nonEmpty[1]!
+      : [...nonEmpty[1]!].sort(byStart)
+    return mergeSorted(left, right)
+  }
+  return nonEmpty.flat().sort(byStart)
+}
 
 /** The one place that reads whether an event repeats. */
 export function splitEvents(

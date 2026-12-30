@@ -13,7 +13,7 @@ import {
 } from "@tanstack/react-router"
 import { useState, type ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
-import { Toaster } from "@timecalendar/design/components"
+import { DeferredToaster } from "@/components/DeferredToaster"
 import fontsCss from "@timecalendar/design/fonts.css?url"
 import { theme } from "@timecalendar/design/theme"
 import { contentPolicy } from "@/lib/content-policy"
@@ -96,7 +96,7 @@ function RootShell({ children }: { children: ReactNode }) {
               <CssBaseline />
               <QueryClientProvider client={queryClient}>
                 {children}
-                <Toaster />
+                <DeferredToaster />
               </QueryClientProvider>
             </ThemeProvider>
           </CacheProvider>

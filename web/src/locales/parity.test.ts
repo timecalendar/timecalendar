@@ -4,9 +4,9 @@ import {
   NAMESPACES as BUNDLED,
   REFERENCE_LANGUAGE,
   SUPPORTED_LANGUAGES,
-  resources as bundled,
 } from "@/locales"
 import { REPEAT_NAMESPACE, repeatResources } from "@/locales/repeat"
+import { allResources as bundled } from "@/test/allLocales"
 
 const NAMESPACES = [...BUNDLED, REPEAT_NAMESPACE] as const
 const resources = {

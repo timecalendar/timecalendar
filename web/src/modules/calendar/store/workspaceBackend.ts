@@ -41,6 +41,23 @@ export type TableAccess<Rows = WorkspaceRows> = {
   ) => Promise<void>
 }
 
+export type TransactionOptions<Rows> = {
+  /** Restricts the transaction lock to these tables (defaults to all tables). */
+  tables?: readonly TableOf<Rows>[]
+  /** `"r"` for read-only transactions, `"rw"` (default) for read-write. */
+  mode?: "r" | "rw"
+  /**
+   * Tables whose watchers on this same backend instance should skip re-reading
+   * after this transaction commits (cross-tab reactivity is still preserved).
+   */
+  skipSelfWatch?: readonly TableOf<Rows>[]
+}
+
+export type WatchOptions = {
+  /** Skip the initial full-table read (caller already seeded rows). */
+  skipInitial?: boolean
+}
+
 export type Backend<Rows> = {
   /**
    * Runs `work` alone: no other tab writes meanwhile, and all of it is saved or
@@ -48,6 +65,7 @@ export type Backend<Rows> = {
    */
   transaction: <R>(
     work: (tables: TableAccess<Rows>) => Promise<R>,
+    options?: TransactionOptions<Rows>,
   ) => Promise<R>
   /**
    * Calls back with a table's rows now, then after every change of any tab. `onRead` is
@@ -58,6 +76,7 @@ export type Backend<Rows> = {
     onRows: (rows: Rows[T][]) => void,
     onError: (error: Error) => void,
     onRead?: () => void,
+    options?: WatchOptions,
   ) => () => void
   close: () => void
 }
@@ -136,14 +155,14 @@ export function createMemoryBackend<Rows = WorkspaceRows>(): Backend<Rows> {
       previous = next.catch(() => undefined)
       return next
     },
-    watch: (table, onRows, _onError, onRead) => {
+    watch: (table, onRows, _onError, onRead, options) => {
       const notify = () => {
         onRead?.()
         onRows(rowsOf(table))
       }
       const watcher = { table, notify }
       watchers.add(watcher)
-      watcher.notify()
+      if (!options?.skipInitial) watcher.notify()
       return () => watchers.delete(watcher)
     },
     close: () => watchers.clear(),
