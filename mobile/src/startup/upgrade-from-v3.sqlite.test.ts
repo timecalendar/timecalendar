@@ -264,7 +264,10 @@ async function readPhone() {
     ),
     marks: toLines([hidden, exams]),
     settings: toLines(
-      [...mockPhone.settings].toSorted(([a], [b]) => (a < b ? -1 : 1)),
+      [...mockPhone.settings]
+        // A counter of the refresh, which says nothing of the student.
+        .filter(([key]) => key !== "calendarSync.dbGeneration")
+        .toSorted(([a], [b]) => (a < b ? -1 : 1)),
     ),
     /** What an account would receive. */
     account: toLines(
