@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "fs"
+import { brotliDecompressSync, gunzipSync } from "node:zlib"
 import { tmpdir } from "os"
 import { join } from "path"
 import { NestExpressApplication } from "@nestjs/platform-express"
@@ -69,6 +70,20 @@ describe("SchoolService", () => {
         "Export-guide snapshot unavailable",
       )
       spy.mockRestore()
+    })
+
+    it("serializes and caches gzip and Brotli buffers lazily", async () => {
+      await schoolFactory().create({ name: "Université d'Orléans" })
+
+      const plain = await service.findSchoolsSerialized("identity")
+      expect(plain.gzipBuffer).toBeUndefined()
+      expect(plain.brotliBuffer).toBeUndefined()
+
+      const gz = await service.findSchoolsSerialized("gzip")
+      expect(gunzipSync(gz.gzipBuffer!)).toEqual(plain.jsonBuffer)
+
+      const br = await service.findSchoolsSerialized("br")
+      expect(brotliDecompressSync(br.brotliBuffer!)).toEqual(plain.jsonBuffer)
     })
   })
 

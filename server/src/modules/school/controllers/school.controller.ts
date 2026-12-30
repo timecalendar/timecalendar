@@ -17,7 +17,10 @@ import {
 import { SchoolForSeo } from "modules/school/models/dto/school-for-seo.dto"
 import { SearchSchoolsDto } from "modules/school/models/dto/search-schools.dto"
 import { SchoolService } from "modules/school/services/school.service"
-import { acceptsGzip } from "modules/shared/http/accept-encoding"
+import {
+  ContentEncoding,
+  pickEncoding,
+} from "modules/shared/http/accept-encoding"
 
 @Controller("schools")
 @ApiTags("Schools")
@@ -36,20 +39,25 @@ export class SchoolController {
       typeof response.end === "function" &&
       typeof this.service.findSchoolsSerialized === "function"
     ) {
-      const wantsGzip = acceptsGzip(request?.headers?.["accept-encoding"])
-      const serialized = await this.service.findSchoolsSerialized(wantsGzip)
-      const body =
-        wantsGzip && serialized.gzipBuffer
-          ? serialized.gzipBuffer
-          : serialized.jsonBuffer
+      const encoding = pickEncoding(request?.headers?.["accept-encoding"])
+      const serialized = await this.service.findSchoolsSerialized(encoding)
+      let body = serialized.jsonBuffer
+      let actualEncoding: ContentEncoding = "identity"
+      if (encoding === "br" && serialized.brotliBuffer) {
+        body = serialized.brotliBuffer
+        actualEncoding = "br"
+      } else if (encoding === "gzip" && serialized.gzipBuffer) {
+        body = serialized.gzipBuffer
+        actualEncoding = "gzip"
+      }
       response.setHeader("Content-Type", "application/json; charset=utf-8")
       if (typeof response.vary === "function") {
         response.vary("Accept-Encoding")
       } else {
         response.setHeader("Vary", "Accept-Encoding")
       }
-      if (wantsGzip && serialized.gzipBuffer) {
-        response.setHeader("Content-Encoding", "gzip")
+      if (actualEncoding !== "identity") {
+        response.setHeader("Content-Encoding", actualEncoding)
       }
       response.setHeader("Content-Length", body.byteLength)
       response.status(200).end(body)
