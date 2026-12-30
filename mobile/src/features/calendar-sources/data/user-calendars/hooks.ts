@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from "react"
 
-import { db, subscribeToTableChanges, useLiveQuery, userCalendars } from "@/db"
+import {
+  db,
+  subscribeToTableChanges,
+  trackTableChanges,
+  useLiveQuery,
+  userCalendars,
+} from "@/db"
 
 import { rowToCalendar, type UserCalendar } from "./types"
 
@@ -22,8 +28,16 @@ const EMPTY_CALENDARS: UserCalendar[] = []
 
 const listeners = new Set<() => void>()
 let unsubscribeTable: (() => void) | undefined
+let tableRevision: (() => number) | undefined
 let cachedSnapshot: UserCalendarsSnapshot | undefined
+let cachedRevision: number | undefined
+let notifyOnAttach = false
 let revisionSeq = 0
+
+function currentTableRevision(): number {
+  tableRevision ??= trackTableChanges([userCalendars])
+  return tableRevision()
+}
 
 function readUserCalendarsSnapshot(): UserCalendarsSnapshot {
   try {
@@ -46,29 +60,55 @@ function readUserCalendarsSnapshot(): UserCalendarsSnapshot {
 }
 
 function getUserCalendarsSnapshot(): UserCalendarsSnapshot {
-  cachedSnapshot ??= readUserCalendarsSnapshot()
+  const revision = currentTableRevision()
+  if (
+    cachedSnapshot === undefined ||
+    (listeners.size === 0 && cachedRevision !== revision)
+  ) {
+    cachedSnapshot = readUserCalendarsSnapshot()
+    cachedRevision = revision
+  }
   return cachedSnapshot
 }
 
 function refreshUserCalendars(): void {
+  const revision = currentTableRevision()
   cachedSnapshot = readUserCalendarsSnapshot()
+  cachedRevision = revision
   for (const listener of [...listeners]) listener()
 }
 
 function subscribeUserCalendars(listener: () => void): () => void {
-  if (listeners.size === 0) {
+  const isFirst = listeners.size === 0
+  listeners.add(listener)
+  if (isFirst) {
     unsubscribeTable = subscribeToTableChanges(
       [userCalendars],
       refreshUserCalendars,
     )
+    if (
+      cachedSnapshot === undefined ||
+      cachedRevision !== currentTableRevision()
+    ) {
+      refreshUserCalendars()
+      if (listeners.size > 0) {
+        notifyOnAttach = true
+        queueMicrotask(() => {
+          notifyOnAttach = false
+        })
+      }
+    }
+  } else if (notifyOnAttach) {
+    listener()
   }
-  listeners.add(listener)
   return () => {
     listeners.delete(listener)
     if (listeners.size > 0) return
     unsubscribeTable?.()
     unsubscribeTable = undefined
     cachedSnapshot = undefined
+    cachedRevision = undefined
+    notifyOnAttach = false
   }
 }
 
@@ -94,7 +134,8 @@ function useUserCalendarsLiveQuerySnapshot(): UserCalendarsSnapshot {
 // while keeping unit tests that mock only @/db's useLiveQuery working.
 const useSharedUserCalendarsSnapshot: () => UserCalendarsSnapshot =
   typeof db?.select === "function" &&
-  typeof subscribeToTableChanges === "function"
+  typeof subscribeToTableChanges === "function" &&
+  typeof trackTableChanges === "function"
     ? useUserCalendarsStoreSnapshot
     : useUserCalendarsLiveQuerySnapshot
 

@@ -1,6 +1,10 @@
 // Side-effect import: initializes the single module-scoped i18next instance
 // (synchronous, from bundled catalogs) before any screen renders text.
 import "@/i18n"
+// Side-effect import: registers the phone session with leaving and environment
+// reset before DataRemovalGate runs mustEraseAtStart() (must stay eager under
+// Metro inlineRequires, since AccountConnection mounts below DataRemovalGate).
+import "@/features/account/data/session"
 
 import { QueryClientProvider } from "@tanstack/react-query"
 import { Stack, ThemeProvider } from "expo-router"

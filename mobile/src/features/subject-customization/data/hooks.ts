@@ -4,6 +4,7 @@ import {
   db,
   subjectOverrides,
   subscribeToTableChanges,
+  trackTableChanges,
   useLiveQuery,
 } from "@/db"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
@@ -63,7 +64,15 @@ const EMPTY_MAP: SubjectOverrideMap = new Map()
 
 const listeners = new Set<() => void>()
 let unsubscribeTable: (() => void) | undefined
+let tableRevision: (() => number) | undefined
 let cachedRecord: SubjectOverridesRecord | undefined
+let cachedRevision: number | undefined
+let notifyOnAttach = false
+
+function currentTableRevision(): number {
+  tableRevision ??= trackTableChanges([subjectOverrides])
+  return tableRevision()
+}
 
 function readSubjectOverridesRecord(): SubjectOverridesRecord {
   try {
@@ -93,29 +102,55 @@ function readSubjectOverridesRecord(): SubjectOverridesRecord {
 }
 
 function getSubjectOverridesRecord(): SubjectOverridesRecord {
-  cachedRecord ??= readSubjectOverridesRecord()
+  const revision = currentTableRevision()
+  if (
+    cachedRecord === undefined ||
+    (listeners.size === 0 && cachedRevision !== revision)
+  ) {
+    cachedRecord = readSubjectOverridesRecord()
+    cachedRevision = revision
+  }
   return cachedRecord
 }
 
 function refreshSubjectOverrides(): void {
+  const revision = currentTableRevision()
   cachedRecord = readSubjectOverridesRecord()
+  cachedRevision = revision
   for (const listener of [...listeners]) listener()
 }
 
 function subscribeSubjectOverrides(listener: () => void): () => void {
-  if (listeners.size === 0) {
+  const isFirst = listeners.size === 0
+  listeners.add(listener)
+  if (isFirst) {
     unsubscribeTable = subscribeToTableChanges(
       [subjectOverrides],
       refreshSubjectOverrides,
     )
+    if (
+      cachedRecord === undefined ||
+      cachedRevision !== currentTableRevision()
+    ) {
+      refreshSubjectOverrides()
+      if (listeners.size > 0) {
+        notifyOnAttach = true
+        queueMicrotask(() => {
+          notifyOnAttach = false
+        })
+      }
+    }
+  } else if (notifyOnAttach) {
+    listener()
   }
-  listeners.add(listener)
   return () => {
     listeners.delete(listener)
     if (listeners.size > 0) return
     unsubscribeTable?.()
     unsubscribeTable = undefined
     cachedRecord = undefined
+    cachedRevision = undefined
+    notifyOnAttach = false
   }
 }
 
@@ -149,7 +184,8 @@ function useSubjectOverridesLiveQueryRecord(): SubjectOverridesRecord {
 // Home/Calendar/Widgets/Reminders, while preserving partial @/db unit test mocks.
 const useSharedSubjectOverridesRecord: () => SubjectOverridesRecord =
   typeof db?.select === "function" &&
-  typeof subscribeToTableChanges === "function"
+  typeof subscribeToTableChanges === "function" &&
+  typeof trackTableChanges === "function"
     ? useSubjectOverridesStoreRecord
     : useSubjectOverridesLiveQueryRecord
 

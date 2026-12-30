@@ -5,6 +5,7 @@ import {
   db,
   personalEvents,
   subscribeToTableChanges,
+  trackTableChanges,
   useLiveQuery,
 } from "@/db"
 
@@ -45,8 +46,16 @@ const EMPTY_DATE_MARKS: readonly DateMarkRow[] = []
 
 const dateMarksListeners = new Set<() => void>()
 let unsubscribeDateMarks: (() => void) | undefined
+let dateMarksTableRevision: (() => number) | undefined
 let cachedDateMarks: DateMarksSnapshot | undefined
+let cachedDateMarksRevision: number | undefined
+let notifyDateMarksOnAttach = false
 let dateMarksSeq = 0
+
+function currentDateMarksRevision(): number {
+  dateMarksTableRevision ??= trackTableChanges([dateMarks])
+  return dateMarksTableRevision()
+}
 
 function readDateMarksSnapshot(): DateMarksSnapshot {
   try {
@@ -69,29 +78,55 @@ function readDateMarksSnapshot(): DateMarksSnapshot {
 }
 
 function getDateMarksSnapshot(): DateMarksSnapshot {
-  cachedDateMarks ??= readDateMarksSnapshot()
+  const revision = currentDateMarksRevision()
+  if (
+    cachedDateMarks === undefined ||
+    (dateMarksListeners.size === 0 && cachedDateMarksRevision !== revision)
+  ) {
+    cachedDateMarks = readDateMarksSnapshot()
+    cachedDateMarksRevision = revision
+  }
   return cachedDateMarks
 }
 
 function refreshDateMarks(): void {
+  const revision = currentDateMarksRevision()
   cachedDateMarks = readDateMarksSnapshot()
+  cachedDateMarksRevision = revision
   for (const listener of [...dateMarksListeners]) listener()
 }
 
 function subscribeDateMarks(listener: () => void): () => void {
-  if (dateMarksListeners.size === 0) {
+  const isFirst = dateMarksListeners.size === 0
+  dateMarksListeners.add(listener)
+  if (isFirst) {
     unsubscribeDateMarks = subscribeToTableChanges(
       [dateMarks],
       refreshDateMarks,
     )
+    if (
+      cachedDateMarks === undefined ||
+      cachedDateMarksRevision !== currentDateMarksRevision()
+    ) {
+      refreshDateMarks()
+      if (dateMarksListeners.size > 0) {
+        notifyDateMarksOnAttach = true
+        queueMicrotask(() => {
+          notifyDateMarksOnAttach = false
+        })
+      }
+    }
+  } else if (notifyDateMarksOnAttach) {
+    listener()
   }
-  dateMarksListeners.add(listener)
   return () => {
     dateMarksListeners.delete(listener)
     if (dateMarksListeners.size > 0) return
     unsubscribeDateMarks?.()
     unsubscribeDateMarks = undefined
     cachedDateMarks = undefined
+    cachedDateMarksRevision = undefined
+    notifyDateMarksOnAttach = false
   }
 }
 
@@ -114,7 +149,8 @@ function useDateMarksLiveQuerySnapshot(): DateMarksSnapshot {
 // unit test mocks working via useLiveQuery.
 const useSharedDateMarksSnapshot: () => DateMarksSnapshot =
   typeof db?.select === "function" &&
-  typeof subscribeToTableChanges === "function"
+  typeof subscribeToTableChanges === "function" &&
+  typeof trackTableChanges === "function"
     ? useDateMarksStoreSnapshot
     : useDateMarksLiveQuerySnapshot
 

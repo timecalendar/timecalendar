@@ -1,6 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { act, renderHook, waitFor } from "@testing-library/react-native"
+import { act, render, renderHook, waitFor } from "@testing-library/react-native"
+import { createElement, Fragment, useLayoutEffect } from "react"
 
 import {
   clearAppDatabase,
@@ -83,5 +84,52 @@ describe("shared subject_overrides store", () => {
     const second = await renderHook(() => useSubjectOverrideSnapshot())
     expect(second.result.current.map.size).toBe(0)
     await second.unmount()
+  })
+
+  it("observes a write between the initial render read and commit subscription", async () => {
+    await saveSubjectOverride({
+      key: "inf3042",
+      rawTitle: "INF3042",
+      customTitle: "Algorithmique",
+    })
+    let wrote = false
+    const seenA: string[][] = []
+    const seenB: string[][] = []
+
+    function Consumer({ out }: { out: string[][] }) {
+      const { map } = useSubjectOverrideSnapshot()
+      out.push([...map.keys()].sort())
+      return null
+    }
+
+    function WriteBeforeSubscribe() {
+      useLayoutEffect(() => {
+        if (wrote) return
+        wrote = true
+        void saveSubjectOverride({
+          key: "mat101",
+          rawTitle: "MAT101",
+          customTitle: "Analyse",
+        })
+      }, [])
+      return null
+    }
+
+    const view = await render(
+      createElement(
+        Fragment,
+        null,
+        createElement(Consumer, { out: seenA }),
+        createElement(Consumer, { out: seenB }),
+        createElement(WriteBeforeSubscribe),
+      ),
+    )
+
+    expect(seenA[0]).toEqual(["inf3042"])
+    await waitFor(() => {
+      expect(seenA.at(-1)).toEqual(["inf3042", "mat101"])
+      expect(seenB.at(-1)).toEqual(["inf3042", "mat101"])
+    })
+    await view.unmount()
   })
 })

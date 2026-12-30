@@ -1,6 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { act, renderHook, waitFor } from "@testing-library/react-native"
+import { act, render, renderHook, waitFor } from "@testing-library/react-native"
+import { createElement, Fragment, useLayoutEffect } from "react"
 
 import {
   clearAppDatabase,
@@ -74,5 +75,44 @@ describe("shared user_calendars store", () => {
     const second = await renderHook(() => useUserCalendarsSnapshot())
     expect(second.result.current.calendars).toEqual([])
     await second.unmount()
+  })
+
+  it("observes a write between the initial render read and commit subscription", async () => {
+    insertCalendars("cal-1")
+    let wrote = false
+    const seenA: string[][] = []
+    const seenB: string[][] = []
+
+    function Consumer({ out }: { out: string[][] }) {
+      const { calendars } = useUserCalendarsSnapshot()
+      out.push(calendars.map((c) => c.id))
+      return null
+    }
+
+    function WriteBeforeSubscribe() {
+      useLayoutEffect(() => {
+        if (wrote) return
+        wrote = true
+        insertCalendars("cal-2")
+      }, [])
+      return null
+    }
+
+    const view = await render(
+      createElement(
+        Fragment,
+        null,
+        createElement(Consumer, { out: seenA }),
+        createElement(Consumer, { out: seenB }),
+        createElement(WriteBeforeSubscribe),
+      ),
+    )
+
+    expect(seenA[0]).toEqual(["cal-1"])
+    await waitFor(() => {
+      expect(seenA.at(-1)).toEqual(["cal-1", "cal-2"])
+      expect(seenB.at(-1)).toEqual(["cal-1", "cal-2"])
+    })
+    await view.unmount()
   })
 })
