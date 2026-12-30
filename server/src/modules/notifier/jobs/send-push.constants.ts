@@ -2,11 +2,25 @@ import { JobsOptions } from "bullmq"
 import { NotifyOptions } from "modules/firebase/models/notify-options.model"
 
 export const SEND_PUSH_JOB = "send_push"
+export const SEND_PUSH_BATCH_JOB = "send_push_batch"
 
 export type SendPushJobData = {
   subscriptionId: string
   token: string
   calendarIds?: string[]
+  push: NotifyOptions
+  /** Not sent after this time, in milliseconds since 1970. */
+  sendBefore?: number
+}
+
+export type SendPushBatchRecipient = {
+  subscriptionId: string
+  token: string
+  calendarIds?: string[]
+}
+
+export type SendPushBatchJobData = {
+  recipients: SendPushBatchRecipient[]
   push: NotifyOptions
   /** Not sent after this time, in milliseconds since 1970. */
   sendBefore?: number

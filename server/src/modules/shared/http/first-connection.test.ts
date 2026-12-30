@@ -9,7 +9,10 @@ import { join } from "node:path"
 import tls from "node:tls"
 import axios, { AxiosRequestConfig } from "axios"
 import { MAX_CONNECTIONS } from "modules/shared/http/first-connection"
-import { publicHttpAdapter } from "modules/shared/http/public-http-adapter"
+import {
+  destroyPublicHttpPool,
+  publicHttpAdapter,
+} from "modules/shared/http/public-http-adapter"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -105,6 +108,13 @@ describe("connections to a school over paths that can be blocked", () => {
     expect(await read()).toBe("calendar")
     expect(sockets).toHaveLength(3)
     expect(requests).toBe(1)
+    // Both blocked sockets close immediately; the winning socket stays pooled
+    // for keep-alive reuse until the pool is destroyed.
+    const blocked = sockets.slice(0, 2)
+    for (let i = 0; i < 100 && blocked.some(({ closed }) => !closed); i++)
+      await wait(20)
+    expect(blocked.filter(({ closed }) => !closed)).toHaveLength(0)
+    destroyPublicHttpPool()
     await expectAllClosed()
   })
 

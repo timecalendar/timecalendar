@@ -6,6 +6,8 @@ import {
   DEFAULT_NOTIFICATION_TIMEZONE,
 } from "modules/notification-subscription/models/notification-locale"
 import {
+  ActiveSubscriptionLookupItem,
+  ActiveSubscriptionMatch,
   BackgroundSubscription,
   NotificationSubscriptionRepository,
 } from "modules/notification-subscription/repositories/notification-subscription.repository"
@@ -29,6 +31,12 @@ export class NotificationSubscriptionService {
     )
   }
 
+  async findActiveWithTokens(
+    items: readonly ActiveSubscriptionLookupItem[],
+  ): Promise<Map<string, ActiveSubscriptionMatch>> {
+    return this.notificationSubscriptionRepository.findActiveWithTokens(items)
+  }
+
   async findRefreshingInBackground(
     afterId: string | null,
     limit: number,
@@ -41,6 +49,10 @@ export class NotificationSubscriptionService {
 
   async deleteSubscription(subscriptionId: string): Promise<void> {
     await this.notificationSubscriptionRepository.deleteById(subscriptionId)
+  }
+
+  async deleteSubscriptions(subscriptionIds: readonly string[]): Promise<void> {
+    await this.notificationSubscriptionRepository.deleteByIds(subscriptionIds)
   }
 
   async deleteSubscriptionByFcmToken(
