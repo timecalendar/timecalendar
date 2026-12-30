@@ -3,6 +3,7 @@ import {
   createMiddleware,
   createStart,
 } from "@tanstack/react-start"
+import { compressHttpResponse } from "@/lib/compressResponse.server"
 import { readServerPublicEnv } from "@/lib/env"
 import { answerWithoutLeftSession } from "@/lib/session/leftSession.server"
 import { getSessionServices } from "@/lib/session/services.server"
@@ -27,6 +28,17 @@ const refuseOtherSites = createCsrfMiddleware({
   origin: isOurOrigin,
 })
 
+const compressResponse = createMiddleware().server(
+  async ({ request, next }) => {
+    const result = await next()
+    if (import.meta.env.DEV) return result
+    return {
+      ...result,
+      response: compressHttpResponse(request, result.response),
+    }
+  },
+)
+
 const endLeftSession = createMiddleware().server(({ request, next }) =>
   answerWithoutLeftSession(
     request,
@@ -36,5 +48,5 @@ const endLeftSession = createMiddleware().server(({ request, next }) =>
 )
 
 export const startInstance = createStart(() => ({
-  requestMiddleware: [refuseOtherSites, endLeftSession],
+  requestMiddleware: [refuseOtherSites, compressResponse, endLeftSession],
 }))

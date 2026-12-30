@@ -152,7 +152,7 @@ describe.each(OTHER_PLACES)("a text that waits, %s", (_name, open) => {
     await userEvent.click(tileOn("Jeudi 29 octobre"))
     await typeTask("Water")
     await click("Modifier")
-    fireEvent.change(screen.getByLabelText("Date de début"), {
+    fireEvent.change(await screen.findByLabelText("Date de début"), {
       target: { value: "2026-11-05" },
     })
     await saveForAll()

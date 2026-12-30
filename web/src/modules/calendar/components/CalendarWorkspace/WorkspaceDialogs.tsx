@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react"
+import { lazy, Suspense, useCallback, useMemo } from "react"
 import {
   isExamApart,
   nextDates,
@@ -13,15 +13,48 @@ import type { TaskEditing } from "../../business/useTaskEditing"
 import type { WorkspaceDialogsState } from "../../business/useWorkspaceDialogs"
 import type { WorkspaceSubjects } from "../../business/useWorkspaceSubjects"
 import type { SavedCalendar, SyncedCalendar, WorkspaceEvent } from "../../types"
-import { AddCalendarDialog } from "../AddCalendarDialog/AddCalendarDialog"
-import { CourseSearchDialog } from "../CourseSearchDialog/CourseSearchDialog"
-import { EventDetailSheet } from "../EventDetailSheet/EventDetailSheet"
-import { HiddenClassesSheet } from "../HiddenClasses/HiddenClassesSheet"
-import { ShortcutsDialogUI } from "../ShortcutsDialogUI"
+
+const AddCalendarDialog = lazy(() =>
+  import("../AddCalendarDialog/AddCalendarDialog").then((m) => ({
+    default: m.AddCalendarDialog,
+  })),
+)
+const CourseSearchDialog = lazy(() =>
+  import("../CourseSearchDialog/CourseSearchDialog").then((m) => ({
+    default: m.CourseSearchDialog,
+  })),
+)
+const EventDetailSheet = lazy(() =>
+  import("../EventDetailSheet/EventDetailSheet").then((m) => ({
+    default: m.EventDetailSheet,
+  })),
+)
+const HiddenClassesSheet = lazy(() =>
+  import("../HiddenClasses/HiddenClassesSheet").then((m) => ({
+    default: m.HiddenClassesSheet,
+  })),
+)
+const ShortcutsDialogUI = lazy(() =>
+  import("../ShortcutsDialogUI").then((m) => ({
+    default: m.ShortcutsDialogUI,
+  })),
+)
 import { SubjectEditorSheet } from "../SubjectEditorSheet/SubjectEditorSheet"
-import { SubjectsManagerSheet } from "../SubjectsManagerSheet/SubjectsManagerSheet"
-import { EventTasks } from "../Tasks/EventTasks"
-import { TasksSheet } from "../Tasks/TasksSheet"
+const SubjectsManagerSheet = lazy(() =>
+  import("../SubjectsManagerSheet/SubjectsManagerSheet").then((m) => ({
+    default: m.SubjectsManagerSheet,
+  })),
+)
+const EventTasks = lazy(() =>
+  import("../Tasks/EventTasks").then((m) => ({
+    default: m.EventTasks,
+  })),
+)
+const TasksSheet = lazy(() =>
+  import("../Tasks/TasksSheet").then((m) => ({
+    default: m.TasksSheet,
+  })),
+)
 
 export type WorkspaceDialogsProps = {
   dialogs: WorkspaceDialogsState
@@ -41,7 +74,7 @@ export type WorkspaceDialogsProps = {
   onHidden: () => void
 }
 
-/** The workspace's sheets and dialogs, open or closed. */
+/** The workspace's sheets and dialogs, loaded lazily when opened. */
 export function WorkspaceDialogs({
   dialogs,
   selection,
@@ -63,8 +96,11 @@ export function WorkspaceDialogs({
     ? null
     : selection.selectedEvent
   const searchable = useMemo(
-    () => nextDates(events, now, { hasOwnLine: hasOtherTexts }),
-    [events, now],
+    () =>
+      dialogs.searchOpen
+        ? nextDates(events, now, { hasOwnLine: hasOtherTexts })
+        : [],
+    [dialogs.searchOpen, events, now],
   )
   const readExams = useCallback(
     () =>
@@ -75,76 +111,106 @@ export function WorkspaceDialogs({
   )
   return (
     <>
-      <EventDetailSheet
-        editable
-        event={selectedClass}
-        open={selection.open}
-        onClose={selection.closeEvent}
-        occurrenceCount={subjects.occurrencesOf(selectedClass)}
-        onCustomizeSubject={subjects.editSubjectOf}
-        onHidden={onHidden}
-        tasks={
-          selectedClass && (
-            <EventTasks
-              event={selectedClass}
-              tasks={tasks.tasksOf(selectedClass)}
-              editing={taskEditing}
-            />
-          )
-        }
-      />
-      <TasksSheet
-        open={dialogs.tasksOpen}
-        onClose={dialogs.closeTasks}
-        tasks={tasks}
-        taskEvents={taskEvents}
-        events={events.once}
-        now={now}
-        showCalendarNames={showCalendarNames}
-        editing={taskEditing}
-        onOpenEvent={(event) => {
-          dialogs.closeTasks()
-          selection.revealEvent(event)
-        }}
-      />
-      <HiddenClassesSheet
-        open={dialogs.hiddenOpen}
-        hidden={hidden}
-        onClose={dialogs.closeHidden}
-      />
-      <SubjectsManagerSheet
-        open={dialogs.subjectsOpen}
-        subjects={distinctSubjects}
-        onSelectSubject={subjects.editSubject}
-        onClose={dialogs.closeSubjects}
-      />
-      <SubjectEditorSheet
-        subject={subjects.editingSubject}
-        open={subjects.editingSubject !== null}
-        onClose={subjects.stopEditing}
-      />
-      <ShortcutsDialogUI
-        open={dialogs.shortcutsOpen}
-        onClose={dialogs.closeShortcuts}
-      />
-      <AddCalendarDialog
-        key={addDialog.session}
-        open={addDialog.open}
-        initialTab={addDialog.tab}
-        replaces={addDialog.replaces}
-        onClose={dialogs.closeAddDialog}
-        onAdded={onAdded}
-        onNewEvent={onNewEvent}
-      />
-      <CourseSearchDialog
-        open={dialogs.searchOpen}
-        onClose={dialogs.closeSearch}
-        events={searchable}
-        readExams={readExams}
-        now={now}
-        onPick={selection.revealEvent}
-        showCalendar={showCalendarNames}
-      />
+      {selection.open && selectedClass && (
+        <Suspense fallback={null}>
+          <EventDetailSheet
+            editable
+            event={selectedClass}
+            open={selection.open}
+            onClose={selection.closeEvent}
+            occurrenceCount={subjects.occurrencesOf(selectedClass)}
+            onCustomizeSubject={subjects.editSubjectOf}
+            onHidden={onHidden}
+            tasks={
+              <Suspense fallback={null}>
+                <EventTasks
+                  event={selectedClass}
+                  tasks={tasks.tasksOf(selectedClass)}
+                  editing={taskEditing}
+                />
+              </Suspense>
+            }
+          />
+        </Suspense>
+      )}
+      {dialogs.tasksOpen && (
+        <Suspense fallback={null}>
+          <TasksSheet
+            open={dialogs.tasksOpen}
+            onClose={dialogs.closeTasks}
+            tasks={tasks}
+            taskEvents={taskEvents}
+            events={events.once}
+            now={now}
+            showCalendarNames={showCalendarNames}
+            editing={taskEditing}
+            onOpenEvent={(event) => {
+              dialogs.closeTasks()
+              selection.revealEvent(event)
+            }}
+          />
+        </Suspense>
+      )}
+      {dialogs.hiddenOpen && (
+        <Suspense fallback={null}>
+          <HiddenClassesSheet
+            open={dialogs.hiddenOpen}
+            hidden={hidden}
+            onClose={dialogs.closeHidden}
+          />
+        </Suspense>
+      )}
+      {dialogs.subjectsOpen && (
+        <Suspense fallback={null}>
+          <SubjectsManagerSheet
+            open={dialogs.subjectsOpen}
+            subjects={distinctSubjects}
+            onSelectSubject={subjects.editSubject}
+            onClose={dialogs.closeSubjects}
+          />
+        </Suspense>
+      )}
+      {subjects.editingSubject !== null && (
+        <SubjectEditorSheet
+          subject={subjects.editingSubject}
+          open
+          onClose={subjects.stopEditing}
+        />
+      )}
+      {dialogs.shortcutsOpen && (
+        <Suspense fallback={null}>
+          <ShortcutsDialogUI
+            open={dialogs.shortcutsOpen}
+            onClose={dialogs.closeShortcuts}
+          />
+        </Suspense>
+      )}
+      {addDialog.open && (
+        <Suspense fallback={null}>
+          <AddCalendarDialog
+            key={addDialog.session}
+            open={addDialog.open}
+            initialTab={addDialog.tab}
+            replaces={addDialog.replaces}
+            onClose={dialogs.closeAddDialog}
+            onAdded={onAdded}
+            onNewEvent={onNewEvent}
+          />
+        </Suspense>
+      )}
+      {dialogs.searchOpen && (
+        <Suspense fallback={null}>
+          <CourseSearchDialog
+            open={dialogs.searchOpen}
+            onClose={dialogs.closeSearch}
+            events={searchable}
+            readExams={readExams}
+            now={now}
+            onPick={selection.revealEvent}
+            showCalendar={showCalendarNames}
+          />
+        </Suspense>
+      )}
     </>
   )
 }

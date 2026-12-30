@@ -10,6 +10,12 @@ const ACCOUNT_HEADERS = {
   "X-Robots-Tag": "noindex, nofollow, noarchive",
 }
 
+/** Public marketing and SEO pages: revalidate in browser, short shared cache at the edge. */
+const PUBLIC_PAGE_HEADERS = {
+  "Cache-Control":
+    "public, max-age=0, s-maxage=300, stale-while-revalidate=3600",
+}
+
 /**
  * Packages the app and @timecalendar/design must share one copy of: a second
  * React, Emotion cache, MUI theme context, i18next binding or toast store
@@ -62,12 +68,23 @@ export default defineConfig(({ mode }) => {
         },
       }),
       nitro({
+        compressPublicAssets: { gzip: true, brotli: true },
         // Baseline response headers for every route, set by the app so they
         // hold behind any ingress or none. A route rule *overrides* the
         // headers a route sets itself, so only headers no route sets belong
         // here; browsers already default to strict-origin-when-cross-origin.
         routeRules: {
           "/**": { headers: { "X-Content-Type-Options": "nosniff" } },
+          "/": { headers: PUBLIC_PAGE_HEADERS },
+          "/ecoles": { headers: PUBLIC_PAGE_HEADERS },
+          "/ecoles/**": { headers: PUBLIC_PAGE_HEADERS },
+          "/universites/**": { headers: PUBLIC_PAGE_HEADERS },
+          "/guides": { headers: PUBLIC_PAGE_HEADERS },
+          "/about": { headers: PUBLIC_PAGE_HEADERS },
+          "/support": { headers: PUBLIC_PAGE_HEADERS },
+          "/support/**": { headers: PUBLIC_PAGE_HEADERS },
+          "/privacy-policy": { headers: PUBLIC_PAGE_HEADERS },
+          "/privacy-policy/**": { headers: PUBLIC_PAGE_HEADERS },
           // Legacy share URLs return 404; keep no-referrer and noindex so a
           // token in the URL never leaks to asset requests or crawlers.
           "/c/**": {

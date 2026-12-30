@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ERROR_STATUS, type ErrorCode } from "@timecalendar/client-core/sync"
 import {
   ALICE,
@@ -147,11 +147,14 @@ describe("whether to offer signing in", () => {
     repeat: { offered: !offered, minimumVersion: null },
   })
   beforeEach(() => configure({}, 500))
+  afterEach(() => vi.useRealTimers())
 
   it("follows the switch, and keeps the last answer when there is none", async () => {
+    vi.useFakeTimers()
     expect(await readIsOffered()).toBe(false)
     configure(configuration(true))
     expect(await readIsOffered()).toBe(true)
+    vi.advanceTimersByTime(60_001)
     configure({}, 500)
     expect(await readIsOffered()).toBe(true)
     configure(configuration(false))

@@ -7,7 +7,7 @@ export type Download<Module extends object> = {
 
 export const downloadKey = ({ name }: { name: string }) => ["download", name]
 
-const downloadQuery = <Module extends object>({
+export const downloadQuery = <Module extends object>({
   name,
   load,
 }: Download<Module>) =>

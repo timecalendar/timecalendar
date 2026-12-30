@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { normalizeHexColor } from "@timecalendar/client-core/subjects"
 import { useToast } from "@/lib/useToast"
@@ -9,10 +9,13 @@ import {
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
 import type { SubjectChanges } from "../../store/workspaceEdits"
-import {
-  SubjectEditorForm,
-  type SubjectEditorValues,
-} from "./SubjectEditorForm"
+import type { SubjectEditorValues } from "./SubjectEditorForm"
+
+const SubjectEditorForm = lazy(() =>
+  import("./SubjectEditorForm").then((m) => ({
+    default: m.SubjectEditorForm,
+  })),
+)
 
 /**
  * What the student changed in the form. The other fields are left out, so an
@@ -84,14 +87,16 @@ export function SubjectEditor({
   }
 
   return (
-    <SubjectEditorForm
-      subject={subject}
-      feedColor={feedColor}
-      defaultValues={shown}
-      onSubmit={(values) => void save(values)}
-      onReset={subject.isCustomized ? () => void reset() : undefined}
-      onCancel={onClose}
-      answersBar={answersBar}
-    />
+    <Suspense fallback={null}>
+      <SubjectEditorForm
+        subject={subject}
+        feedColor={feedColor}
+        defaultValues={shown}
+        onSubmit={(values) => void save(values)}
+        onReset={subject.isCustomized ? () => void reset() : undefined}
+        onCancel={onClose}
+        answersBar={answersBar}
+      />
+    </Suspense>
   )
 }

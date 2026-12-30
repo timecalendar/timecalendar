@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { server } from "@/test/msw"
 
 const URL = "*/v1/client-configuration"
@@ -21,6 +21,9 @@ describe("what our API lets the website offer", () => {
   beforeEach(async () => {
     vi.resetModules()
     read = (await import("./clientConfiguration.server")).readWebOffer
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
   const repeat = async () => (await read()).repeat
 
@@ -46,12 +49,42 @@ describe("what our API lets the website offer", () => {
     expect(await repeat()).toBe(false)
   })
 
-  it("keeps the last answer while there is no new one", async () => {
+  it("keeps the last answer while there is no new one, and refreshes after TTL", async () => {
+    vi.useFakeTimers()
     answerWith(OPEN)
-    await repeat()
+    expect(await repeat()).toBe(true)
+
+    // Within TTL, cached value is served without re-fetching.
+    answerWith(CLOSED)
+    expect(await repeat()).toBe(true)
+
+    // After TTL, a backend failure keeps the previous configuration.
+    vi.advanceTimersByTime(60_001)
     answerWith({}, 500)
     expect(await repeat()).toBe(true)
+
+    // Failures are not cached, so the next call recovers immediately.
     answerWith(CLOSED)
     expect(await repeat()).toBe(false)
+  })
+
+  it("deduplicates concurrent in-flight requests and caches valid answers", async () => {
+    let hits = 0
+    server.use(
+      http.get(URL, async () => {
+        hits += 1
+        await new Promise((resolve) => setTimeout(resolve, 15))
+        return HttpResponse.json(OPEN)
+      }),
+    )
+
+    const [first, second, third] = await Promise.all([read(), read(), read()])
+    expect(first.repeat).toBe(true)
+    expect(second.repeat).toBe(true)
+    expect(third.repeat).toBe(true)
+    expect(hits).toBe(1)
+
+    expect((await read()).repeat).toBe(true)
+    expect(hits).toBe(1)
   })
 })

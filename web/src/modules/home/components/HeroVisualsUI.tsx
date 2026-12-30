@@ -1,14 +1,14 @@
 import Box from "@mui/material/Box"
 import { keyframes } from "@mui/material/styles"
 import { useTranslation } from "react-i18next"
-import enCalendarDarkShot from "@/modules/home/assets/screenshots/en-calendar-dark.png"
-import enCalendarShot from "@/modules/home/assets/screenshots/en-calendar.png"
-import enHomeDarkShot from "@/modules/home/assets/screenshots/en-home-dark.png"
-import enHomeShot from "@/modules/home/assets/screenshots/en-home.png"
-import frCalendarDarkShot from "@/modules/home/assets/screenshots/fr-calendar-dark.png"
-import frCalendarShot from "@/modules/home/assets/screenshots/fr-calendar.png"
-import frHomeDarkShot from "@/modules/home/assets/screenshots/fr-home-dark.png"
-import frHomeShot from "@/modules/home/assets/screenshots/fr-home.png"
+import enCalendarDarkShot from "@/modules/home/assets/screenshots/en-calendar-dark.webp"
+import enCalendarShot from "@/modules/home/assets/screenshots/en-calendar.webp"
+import enHomeDarkShot from "@/modules/home/assets/screenshots/en-home-dark.webp"
+import enHomeShot from "@/modules/home/assets/screenshots/en-home.webp"
+import frCalendarDarkShot from "@/modules/home/assets/screenshots/fr-calendar-dark.webp"
+import frCalendarShot from "@/modules/home/assets/screenshots/fr-calendar.webp"
+import frHomeDarkShot from "@/modules/home/assets/screenshots/fr-home-dark.webp"
+import frHomeShot from "@/modules/home/assets/screenshots/fr-home.webp"
 import { ScreenshotCrop } from "@/modules/home/components/ScreenshotCrop"
 
 const EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)"
@@ -56,6 +56,7 @@ export function HeroVisualsUI({ isEn }: { isEn: boolean }) {
       />
       <ScreenshotCrop
         eager
+        fetchPriority="high"
         src={calendarSrc}
         darkSrc={calendarDarkSrc}
         alt={t("hero.calendarAlt")}

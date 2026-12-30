@@ -27,8 +27,8 @@ import type {
   WorkspacePreferences,
   WorkspaceState,
 } from "../types"
-import { readGiven } from "./givenToAccount"
-import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
+import { GIVEN_KEY, readGiven } from "./givenToAccount"
+import { LEGACY_STORAGE_KEY, readLegacyBlock } from "./legacyWorkspace"
 import { openLocalDatabase } from "./localDatabase"
 import {
   importPreferences,
@@ -348,8 +348,35 @@ async function write<R>(
   }
 }
 
+/** Reads only `meta` to check account handoff without opening an 8-table RW transaction. */
+const readGivenOnce = (backend: WorkspaceBackend): Promise<boolean> =>
+  new Promise((resolve) => {
+    let settled = false
+    let unsubscribe: () => void = () => {}
+    const finish = (given: boolean) => {
+      if (settled) return
+      settled = true
+      unsubscribe()
+      resolve(given)
+    }
+    unsubscribe = backend.watch(
+      "meta",
+      (rows) =>
+        finish(
+          rows.some(({ key, value }) => key === GIVEN_KEY && Boolean(value)),
+        ),
+      () => finish(false),
+    )
+    if (settled) unsubscribe()
+  })
+
 /** Imports what the old block holds; resolves to why it could not. */
 async function importOldBlock(backend: WorkspaceBackend) {
+  if (readLegacyBlock() === null) {
+    if (await readGivenOnce(backend))
+      return { error: new ClosedCalendarError(), importFailed: false }
+    return { error: null, importFailed: false }
+  }
   try {
     const { isBlockMissing } = await write(backend, () => Promise.resolve())
     return { error: null, importFailed: isBlockMissing }

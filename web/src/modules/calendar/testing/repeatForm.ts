@@ -14,8 +14,9 @@ export const noRepeatLine = () =>
 
 /** Typed whole, as a browser gives a date or an hour. */
 export const fill = async (name: string, value: string) => {
-  await userEvent.clear(field(name))
-  await userEvent.type(field(name), value)
+  const input = await screen.findByLabelText(name)
+  await userEvent.clear(input)
+  await userEvent.type(input, value)
   await userEvent.tab()
 }
 export const pickRepeat = async (name: RegExp) => {
