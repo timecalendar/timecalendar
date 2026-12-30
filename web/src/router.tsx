@@ -1,5 +1,3 @@
-// First: it must run before any schema is created.
-import "@/lib/zod-setup"
 import { QueryCache, QueryClient } from "@tanstack/react-query"
 import { createRouter } from "@tanstack/react-router"
 import { toast } from "sonner"

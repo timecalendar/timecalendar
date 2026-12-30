@@ -150,8 +150,10 @@ it("reads no whole table for each item that an account sends", async () => {
   }
   const forOne = await readsFor(0, 1)
   const forMany = await readsFor(1, 50)
-  expect(forMany.reads).toBeGreaterThan(forOne.reads)
+  // New records take the putAll fast-path and issue O(1) reads regardless of batch size.
+  expect(forMany.reads).toBe(forOne.reads)
   expect(forMany.readsAll).toEqual(forOne.readsAll)
+  expect(dump(database).checklist_items).toHaveLength(51)
 })
 
 it("still writes after the tables changed", () => {

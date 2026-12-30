@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import { z } from "zod"
 import { create } from "zustand"
 import { type PersistStorage, persist } from "zustand/middleware"

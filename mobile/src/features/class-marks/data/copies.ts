@@ -86,7 +86,7 @@ function saveMarkCopies(
         ]
       : []
   })
-  writeStudentEdits(edits, { tx })
+  if (edits.length > 0) writeStudentEdits(edits, { tx })
   return timetable
 }
 
