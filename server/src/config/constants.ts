@@ -116,6 +116,11 @@ export const API_TOKEN = env.API_TOKEN ?? ""
 
 export const DATABASE_URL = env.DATABASE_URL ?? ""
 export const DATABASE_LOGGING = isEnvTrue(env.DATABASE_LOGGING)
+export const DATABASE_POOL_MAX = parsePositiveInt(env.DATABASE_POOL_MAX, 30)
+export const DATABASE_POOL_CONNECTION_TIMEOUT_MS = parsePositiveInt(
+  env.DATABASE_POOL_CONNECTION_TIMEOUT_MS,
+  10_000,
+)
 
 export const RUN_MIGRATIONS = isEnvTrue(env.RUN_MIGRATIONS)
 export const S3_PUBLIC_BUCKET_CLIENT_URL = env.S3_PUBLIC_BUCKET_CLIENT_URL ?? ""

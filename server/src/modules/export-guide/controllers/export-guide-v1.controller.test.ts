@@ -123,5 +123,21 @@ describe("ExportGuideV1Controller", () => {
     const first = service.get("fr", 1)
     const second = service.get("fr", 1)
     expect(second).toBe(first)
+    expect(first.gzipBuffer.byteLength).toBeGreaterThan(0)
+    expect(first.gzipBuffer.byteLength).toBeLessThan(
+      first.bodyBuffer.byteLength,
+    )
+  })
+
+  it("serves pre-gzipped bytes when gzip is accepted and raw JSON otherwise, with Vary: Accept-Encoding", async () => {
+    const gzipped = await get().set("Accept-Encoding", "gzip").expect(200)
+    expect(gzipped.headers["content-encoding"]).toBe("gzip")
+    expect(gzipped.headers.vary).toMatch(/accept-encoding/i)
+
+    const plain = await get().set("Accept-Encoding", "identity").expect(200)
+    expect(plain.headers["content-encoding"]).toBeUndefined()
+    expect(plain.headers.vary).toMatch(/accept-encoding/i)
+    expect(plain.headers.etag).toBe(gzipped.headers.etag)
+    expect(plain.text).toBe(gzipped.text)
   })
 })

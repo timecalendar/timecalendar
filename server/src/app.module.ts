@@ -1,10 +1,16 @@
-import { SharedDatabaseModule } from "@lyrolab/nest-shared/database"
 import { SharedHealthModule } from "@lyrolab/nest-shared/health"
 import { SharedQueueModule } from "@lyrolab/nest-shared/queue"
 import { Module } from "@nestjs/common"
+import { ConfigModule, ConfigService } from "@nestjs/config"
+import { TypeOrmModule } from "@nestjs/typeorm"
 import { BullMQOtel } from "bullmq-otel"
 import { COMMON_IMPORTS } from "common-imports"
-import { QUEUE_CONCURRENCY, NODE_ENV } from "config/constants"
+import {
+  DATABASE_POOL_CONNECTION_TIMEOUT_MS,
+  DATABASE_POOL_MAX,
+  NODE_ENV,
+  QUEUE_CONCURRENCY,
+} from "config/constants"
 import { QUEUE_DEFINITIONS } from "config/queues"
 import { dataSourceOptions } from "data-source"
 import { CalendarLogModule } from "modules/calendar-log/calendar-log.module"
@@ -43,9 +49,25 @@ export const e2eFixtureControllers = (
     // mirror data-source.ts (the TypeORM CLI's source), so the runtime app and
     // the migration CLI stay aligned. synchronize:false — schema changes flow
     // through migrations (RUN_MIGRATIONS on boot in main.ts), never auto-sync.
-    SharedDatabaseModule.forRoot({
-      entities: dataSourceOptions.entities as string[],
-      migrations: dataSourceOptions.migrations as string[],
+    // Configured via TypeOrmModule.forRootAsync directly (same options as
+    // SharedDatabaseModule.forRoot) so pg.Pool `max` and
+    // `connectionTimeoutMillis` prevent background sync workers from starving
+    // concurrent HTTP requests.
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        type: "postgres",
+        url: configService.get<string>("DATABASE_URL"),
+        entities: dataSourceOptions.entities as string[],
+        migrations: dataSourceOptions.migrations as string[],
+        synchronize: false,
+        autoLoadEntities: true,
+        extra: {
+          max: DATABASE_POOL_MAX,
+          connectionTimeoutMillis: DATABASE_POOL_CONNECTION_TIMEOUT_MS,
+        },
+      }),
     }),
     // Runtime-only (design D1): the module instantiates one worker per queue at
     // init, so it must not be mounted in jest test modules (no Redis, no cron

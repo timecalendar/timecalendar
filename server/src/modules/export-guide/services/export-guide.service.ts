@@ -1,4 +1,5 @@
 import { createHash } from "crypto"
+import { gzipSync } from "node:zlib"
 import {
   Injectable,
   NotFoundException,
@@ -16,6 +17,8 @@ export const EXPORT_GUIDE_UNAVAILABLE_MESSAGE =
 
 export type ExportGuideRepresentation = Readonly<{
   body: string
+  bodyBuffer: Buffer
+  gzipBuffer: Buffer
   etag: string
   locale: ExportGuideLocale
 }>
@@ -47,11 +50,15 @@ export class ExportGuideService {
       const cached = this.representations.get(catalogue)
       if (cached) return cached
       const body = JSON.stringify(catalogue)
-      if (Buffer.byteLength(body, "utf8") > EXPORT_GUIDE_MAX_BODY_BYTES)
+      const bodyBuffer = Buffer.from(body, "utf8")
+      if (bodyBuffer.byteLength > EXPORT_GUIDE_MAX_BODY_BYTES)
         throw new ServiceUnavailableException(EXPORT_GUIDE_UNAVAILABLE_MESSAGE)
+      const gzipBuffer = gzipSync(bodyBuffer, { level: 1 })
       const representation = Object.freeze({
         body,
-        etag: `"${createHash("sha256").update(body).digest("hex")}"`,
+        bodyBuffer,
+        gzipBuffer,
+        etag: `"${createHash("sha256").update(bodyBuffer).digest("hex")}"`,
         locale,
       })
       this.representations.set(catalogue, representation)
