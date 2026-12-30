@@ -1028,4 +1028,189 @@ describe("joining across many pages", () => {
     expect(readAllCalls).toBe(2)
     expect((await backing.storage.read("all")).records).toHaveLength(4)
   })
+
+  it("handles concurrent local edits, epoch restarts, empty accounts, and stale-apply retries cleanly", async () => {
+    // 1. Concurrent local edits mid-join + server epoch restart mid-join
+    let readAllCalls = 0
+    let readDownloadCalls = 0
+    const backing = await createDevice([])
+    const wrappedStorage = {
+      ...backing.storage,
+      read(refs: Parameters<typeof backing.storage.read>[0]) {
+        if (refs === "all") readAllCalls += 1
+        return backing.storage.read(refs)
+      },
+      readDownload() {
+        readDownloadCalls += 1
+        return backing.storage.readDownload()
+      },
+    }
+    const measured = await createDevice([], {
+      storage: wrappedStorage,
+      network: {
+        readAccount: () =>
+          Promise.resolve(
+            ok({
+              person: PERSON,
+              status: "open",
+              account: { id: ACCOUNT, createdAt: iso(NOW) },
+            }),
+          ),
+      },
+    })
+    measured.answer(
+      async () => {
+        // Student creates a local event while page 1 is in flight.
+        await backing.storage.save([
+          {
+            do: "create",
+            kind: "personalEvent",
+            record: "local-during-join",
+            fields: { ...FIELDS, title: "Typed mid-join" },
+          },
+        ])
+        return ok(
+          page({
+            position: 1,
+            more: true,
+            count: null,
+            restores: [],
+            records: [live(event({}, "e-1"), 1)],
+          }),
+        )
+      },
+      // Server restarts with a new epoch mid-join.
+      () =>
+        ok({
+          epoch: EPOCH_B,
+          restart: true,
+          restores: [],
+          results: [],
+          records: [],
+          position: 0,
+          more: false,
+          count: null,
+        }),
+      page({
+        epoch: EPOCH_B,
+        position: 1,
+        more: true,
+        count: null,
+        restores: [],
+        records: [live(event({}, "e-b1"), 1)],
+      }),
+      page({
+        epoch: EPOCH_B,
+        position: 2,
+        more: false,
+        count: 2,
+        records: [live(event({}, "e-b2"), 2)],
+      }),
+    )
+    const step = await measured.client.beginJoin(identity)
+    // Sheet asks because student added "local-during-join" concurrently mid-download.
+    expect(step.step).toBe("ask")
+    // Full read and download read happened only once (on final page of epoch B).
+    expect(readAllCalls).toBe(1)
+    expect(readDownloadCalls).toBe(1)
+
+    // Answer join while another local edit races right before apply (forcing a stale retry).
+    let injectedStaleEdit = false
+    const origApply = wrappedStorage.apply
+    wrappedStorage.apply = async (ops, rev) => {
+      if (!injectedStaleEdit && ops.some((op) => op.do === "remember")) {
+        injectedStaleEdit = true
+        await backing.storage.save([
+          {
+            do: "create",
+            kind: "personalEvent",
+            record: "local-during-apply",
+            fields: { ...FIELDS, title: "Typed mid-apply" },
+          },
+        ])
+      }
+      return origApply(ops, rev)
+    }
+    measured.answer(
+      page({
+        epoch: EPOCH_B,
+        position: 1,
+        more: true,
+        count: null,
+        restores: [],
+        records: [live(event({}, "e-b1"), 1)],
+      }),
+      page({
+        epoch: EPOCH_B,
+        position: 2,
+        more: false,
+        count: 2,
+        records: [live(event({}, "e-b2"), 2)],
+      }),
+    )
+    const askAgain = await measured.client.answerJoin("add")
+    // The new local edit changed the sheet counts, so the engine asks again with updated counts.
+    expect(askAgain.step).toBe("ask")
+    measured.answer(
+      page({
+        epoch: EPOCH_B,
+        position: 1,
+        more: true,
+        count: null,
+        restores: [],
+        records: [live(event({}, "e-b1"), 1)],
+      }),
+      page({
+        epoch: EPOCH_B,
+        position: 2,
+        more: false,
+        count: 2,
+        records: [live(event({}, "e-b2"), 2)],
+      }),
+    )
+    const done = await measured.client.answerJoin("add")
+    expect(done.step).toBe("done")
+    const finalRecords = (await backing.storage.read("all")).records
+    expect(finalRecords.map(({ record }) => record).sort()).toEqual([
+      "e-b1",
+      "e-b2",
+      "local-during-apply",
+      "local-during-join",
+    ])
+
+    // 2. Empty open account (count: 0) completes cleanly with 1 readDownload().
+    let emptyReadAll = 0
+    let emptyReadDownload = 0
+    const emptyBacking = await createDevice([])
+    const emptyMeasured = await createDevice([], {
+      storage: {
+        ...emptyBacking.storage,
+        read(refs: Parameters<typeof emptyBacking.storage.read>[0]) {
+          if (refs === "all") emptyReadAll += 1
+          return emptyBacking.storage.read(refs)
+        },
+        readDownload() {
+          emptyReadDownload += 1
+          return emptyBacking.storage.readDownload()
+        },
+      },
+      network: {
+        readAccount: () =>
+          Promise.resolve(
+            ok({
+              person: PERSON,
+              status: "open",
+              account: { id: ACCOUNT, createdAt: iso(NOW) },
+            }),
+          ),
+      },
+    })
+    emptyMeasured.answer(
+      page({ position: 0, more: false, count: 0, restores: [], records: [] }),
+    )
+    const emptyDone = await emptyMeasured.client.beginJoin(identity)
+    expect(emptyDone.step).toBe("done")
+    expect(emptyReadDownload).toBe(1)
+    expect(emptyReadAll).toBe(2)
+  })
 })

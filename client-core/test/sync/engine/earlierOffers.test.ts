@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 import type { Fields, OfferedText, QueueRow } from "../../../src/sync/contract"
 import {
+  getEarlierId,
   getReplacing,
   hasTextBeside,
+  isOtherText,
+  OfferIndex,
   offerOver,
 } from "../../../src/sync/engine/earlierOffers"
 
@@ -275,5 +278,256 @@ describe("what was typed here, when a deletion brings another text", () => {
       "title",
       "description",
     ])
+  })
+})
+
+describe("OfferIndex equivalence with naive offer scans", () => {
+  const naiveFindShownAgain = (
+    offers: readonly OfferedText[],
+    next: { kind: string; record: string; fields: Fields },
+  ): readonly OfferedText[] =>
+    offers.filter(
+      (one) =>
+        !one.restored &&
+        one.kind === next.kind &&
+        !isOtherText(one, next.fields) &&
+        one.record === getEarlierId({ ...one, record: next.record }),
+    )
+
+  const makeOffer = (
+    kind: string,
+    record: string,
+    fields: Fields,
+    more: Partial<OfferedText> = {},
+  ): OfferedText => ({
+    kind,
+    record,
+    fields,
+    tasks: [],
+    deletedHere: false,
+    offeredAt: NOW,
+    closed: false,
+    restored: false,
+    ...more,
+  })
+
+  it("matches naive scan in exact insertion order across bitmask, scan, update, delete, restored, kind, and unknown-field cases", () => {
+    let state = 42
+    const nextRand = (max: number) => {
+      state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0
+      return Math.floor((state / 2 ** 32) * max)
+    }
+
+    const baseId = "evt-target"
+    const kinds = ["personalEvent", "task", "subject", "calendar"] as const
+    const index = new OfferIndex()
+    const truth = new Map<string, OfferedText>()
+    const key = (o: { kind: string; record: string }) =>
+      `${o.kind}\n${o.record}`
+
+    const add = (offer: OfferedText) => {
+      index.set(offer)
+      truth.set(key(offer), offer)
+    }
+    const del = (offer: { kind: string; record: string }) => {
+      index.delete(offer)
+      truth.delete(key(offer))
+    }
+
+    // Seed 60 derived offers so `derived.size > 2^k` exercises the bitmask subset path!
+    for (let i = 0; i < 60; i += 1) {
+      const k = kinds[i % kinds.length] ?? "personalEvent"
+      const fields: Fields =
+        k === "personalEvent"
+          ? { title: `Distractor ${i}`, description: `Note ${i}` }
+          : k === "task"
+            ? { text: `Distractor task ${i}`, owner: { personalEvent: baseId } }
+            : k === "subject"
+              ? { title: `Sub ${i}`, note: `SubNote ${i}` }
+              : {}
+      const derivedRecord = getEarlierId({
+        kind: k,
+        record: `other-${i}`,
+        fields,
+      })
+      add(
+        makeOffer(k, derivedRecord, fields, {
+          restored: i % 5 === 0,
+          closed: i % 3 === 0,
+        }),
+      )
+    }
+
+    // Add multiple subset offers for `baseId` in reverse subset-mask order (larger subset FIRST!)
+    // so any bitmask-ordering bug is immediately caught!
+    const fullFields: Fields = {
+      title: "Caf\u00e9",
+      description: "Bring card",
+      location: "Room 1",
+      time: time("2026-10-04T09:00:00.000Z", "2026-10-04T10:00:00.000Z"),
+    }
+    const subsetVariants: Fields[] = [
+      // Larger subset inserted FIRST (with NFD accent + no-ms timestamp!)
+      {
+        title: "Cafe\u0301",
+        description: "Bring card",
+        time: time("2026-10-04T09:00:00Z", "2026-10-04T10:00:00Z"),
+      },
+      // Empty-description variant (same normalized text as title-only)
+      { title: "Caf\u00e9", description: "" },
+      // Location-only subset inserted AFTER
+      { location: "Room 1" },
+      // Empty subset (no texts)
+      {},
+    ]
+    const addedSubsets: OfferedText[] = []
+    for (const [rank, fields] of subsetVariants.entries()) {
+      const rec = getEarlierId({
+        kind: "personalEvent",
+        record: baseId,
+        fields,
+      })
+      const offer = makeOffer("personalEvent", rec, fields, {
+        restored: false,
+        closed: rank % 2 === 1,
+      })
+      add(offer)
+      addedSubsets.push(offer)
+      // Also insert a same-record offer under another kind ("task") to test kind isolation
+      add(makeOffer("task", rec, { text: "unrelated" }))
+    }
+
+    // Check exact order match on bitmask path!
+    const nextEvent = {
+      kind: "personalEvent",
+      record: baseId,
+      fields: fullFields,
+    }
+    expect(index.findShownAgain(nextEvent)).toEqual(
+      naiveFindShownAgain([...truth.values()], nextEvent),
+    )
+    expect(index.findShownAgain(nextEvent).length).toBeGreaterThanOrEqual(3)
+
+    // Update the FIRST subset offer in place (must preserve its original insertion position!)
+    const first = addedSubsets[0]!
+    add({ ...first, closed: !first.closed })
+    expect(index.findShownAgain(nextEvent)).toEqual(
+      naiveFindShownAgain([...truth.values()], nextEvent),
+    )
+
+    // Mark one subset offer as restored -> must disappear from findShownAgain
+    const second = addedSubsets[1]!
+    add({ ...second, restored: true })
+    expect(index.findShownAgain(nextEvent)).toEqual(
+      naiveFindShownAgain([...truth.values()], nextEvent),
+    )
+
+    // Delete and re-insert first -> now moves to END of insertion order!
+    del(first)
+    add(first)
+    expect(index.findShownAgain(nextEvent)).toEqual(
+      naiveFindShownAgain([...truth.values()], nextEvent),
+    )
+
+    // Unknown fields with k > 5 (forces fallback scan path while derived.size > 32)
+    const manyUnknownFields: Fields = {
+      ...fullFields,
+      u1: "a",
+      u2: "b",
+      u3: "",
+      u4: 42,
+      u5: { z: 1, a: 2 },
+    }
+    const unknownOfferFields: Fields = {
+      title: "Caf\u00e9",
+      u3: "",
+      u5: { a: 2, z: 1 },
+    }
+    const unknownRec = getEarlierId({
+      kind: "personalEvent",
+      record: baseId,
+      fields: unknownOfferFields,
+    })
+    add(makeOffer("personalEvent", unknownRec, unknownOfferFields))
+    const nextMany = {
+      kind: "personalEvent",
+      record: baseId,
+      fields: manyUnknownFields,
+    }
+    expect(index.findShownAgain(nextMany)).toEqual(
+      naiveFindShownAgain([...truth.values()], nextMany),
+    )
+
+    // Fuzz 200 random add/update/delete/query steps across all kinds
+    for (let step = 0; step < 200; step += 1) {
+      const op = nextRand(4)
+      const k = kinds[nextRand(kinds.length)] ?? "personalEvent"
+      const targetRec = `r-${nextRand(5)}`
+      if (op === 0) {
+        const fields: Fields =
+          k === "personalEvent"
+            ? {
+                ...(nextRand(2) ? { title: `T${nextRand(3)}` } : {}),
+                ...(nextRand(2) ? { description: `D${nextRand(3)}` } : {}),
+                ...(nextRand(2) ? { location: `L${nextRand(3)}` } : {}),
+              }
+            : k === "task"
+              ? {
+                  text: `Task${nextRand(3)}`,
+                  owner: { personalEvent: `ev-${nextRand(3)}` },
+                }
+              : k === "subject"
+                ? { title: `S${nextRand(3)}`, note: `N${nextRand(3)}` }
+                : {}
+        const rec =
+          nextRand(3) === 0
+            ? targetRec
+            : getEarlierId({ kind: k, record: targetRec, fields })
+        add(
+          makeOffer(k, rec, fields, {
+            closed: nextRand(2) === 0,
+            restored: nextRand(4) === 0,
+          }),
+        )
+      } else if (op === 1 && truth.size > 0) {
+        const all = [...truth.values()]
+        const pick = all[nextRand(all.length)]!
+        del(pick)
+      } else if (op === 2 && truth.size > 0) {
+        const all = [...truth.values()]
+        const pick = all[nextRand(all.length)]!
+        add({ ...pick, closed: !pick.closed, restored: nextRand(4) === 0 })
+      } else {
+        const query = {
+          kind: k,
+          record: targetRec,
+          fields:
+            k === "personalEvent"
+              ? {
+                  title: `T${nextRand(3)}`,
+                  description: `D${nextRand(3)}`,
+                  location: `L${nextRand(3)}`,
+                }
+              : k === "task"
+                ? { text: `Task${nextRand(3)}` }
+                : k === "subject"
+                  ? { title: `S${nextRand(3)}`, note: `N${nextRand(3)}` }
+                  : {},
+        }
+        expect(index.findShownAgain(query)).toEqual(
+          naiveFindShownAgain([...truth.values()], query),
+        )
+        const evId = `ev-${nextRand(3)}`
+        expect(index.openTaskOffersOfEvent(evId)).toEqual(
+          [...truth.values()].filter(
+            (o) =>
+              !o.closed &&
+              o.kind === "task" &&
+              (o.fields["owner"] as { personalEvent?: string } | undefined)
+                ?.personalEvent === evId,
+          ),
+        )
+      }
+    }
   })
 })

@@ -159,8 +159,10 @@ export type OfferLookup = {
  */
 export class OfferIndex implements OfferLookup {
   readonly #byKey = new Map<string, OfferedText>()
+  readonly #order = new Map<string, number>()
   readonly #openTasksByEvent = new Map<string, Set<string>>()
   readonly #derivedByKind = new Map<string, Map<string, OfferedText>>()
+  #seq = 0
   #valuesCache: readonly OfferedText[] | null = null
 
   constructor(initial: Iterable<OfferedText> = []) {
@@ -193,6 +195,7 @@ export class OfferIndex implements OfferLookup {
     const prev = this.#byKey.get(key)
     if (prev === offer) return
     if (prev) this.#unindex(key, prev)
+    else this.#order.set(key, (this.#seq += 1))
     this.#byKey.set(key, offer)
     this.#index(key, offer)
     this.#valuesCache = null
@@ -204,6 +207,7 @@ export class OfferIndex implements OfferLookup {
     if (!prev) return false
     this.#unindex(key, prev)
     this.#byKey.delete(key)
+    this.#order.delete(key)
     this.#valuesCache = null
     return true
   }
@@ -215,6 +219,12 @@ export class OfferIndex implements OfferLookup {
     for (const key of keys) {
       const offer = this.#byKey.get(key)
       if (offer) result.push(offer)
+    }
+    if (result.length > 1) {
+      result.sort(
+        (a, b) =>
+          (this.#order.get(keyOf(a)) ?? 0) - (this.#order.get(keyOf(b)) ?? 0),
+      )
     }
     return result
   }
@@ -253,6 +263,12 @@ export class OfferIndex implements OfferLookup {
       for (const one of derived.values()) {
         if (check(one)) candidates.push(one)
       }
+    }
+    if (candidates.length > 1) {
+      candidates.sort(
+        (a, b) =>
+          (this.#order.get(keyOf(a)) ?? 0) - (this.#order.get(keyOf(b)) ?? 0),
+      )
     }
     // Not one that waits for the account: it is about its own item.
     return candidates.filter(({ restored }) => !restored)

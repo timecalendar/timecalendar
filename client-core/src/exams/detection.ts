@@ -334,16 +334,35 @@ export interface ExamSignals {
 
 export type ExamOverridesInput = ExamOverridesSet | ExamOverridesLookup
 
+type ArrayStamp = {
+  readonly ref: readonly string[]
+  readonly length: number
+  readonly first: string | undefined
+  readonly mid: string | undefined
+  readonly last: string | undefined
+}
+
+const stampArray = (arr: readonly string[]): ArrayStamp => ({
+  ref: arr,
+  length: arr.length,
+  first: arr[0],
+  mid: arr[arr.length >> 1],
+  last: arr[arr.length - 1],
+})
+
+const matchesStamp = (stamp: ArrayStamp, arr: readonly string[]): boolean =>
+  stamp.ref === arr &&
+  stamp.length === arr.length &&
+  stamp.first === arr[0] &&
+  stamp.mid === arr[arr.length >> 1] &&
+  stamp.last === arr[arr.length - 1]
+
 type CachedOverridesLookup = {
   readonly lookup: ExamOverridesLookup
-  readonly forcedUids: readonly string[]
-  readonly dismissedUids: readonly string[]
-  readonly forcedSubjects: readonly string[]
-  readonly dismissedSubjects: readonly string[]
-  readonly forcedUidsLen: number
-  readonly dismissedUidsLen: number
-  readonly forcedSubjectsLen: number
-  readonly dismissedSubjectsLen: number
+  readonly forcedUids: ArrayStamp
+  readonly dismissedUids: ArrayStamp
+  readonly forcedSubjects: ArrayStamp
+  readonly dismissedSubjects: ArrayStamp
 }
 
 const EMPTY_LOOKUP: ExamOverridesLookup = {
@@ -353,6 +372,12 @@ const EMPTY_LOOKUP: ExamOverridesLookup = {
   dismissedSubjects: new Set(),
 }
 
+/**
+ * Memoizes `ExamOverridesSet -> ExamOverridesLookup` by object identity while
+ * stamping each backing array's reference, length, and boundary/middle elements
+ * so reassignment, push/pop/splice, and small/boundary in-place edits never see
+ * stale sets.
+ */
 const lookupCache = new WeakMap<ExamOverridesSet, CachedOverridesLookup>()
 
 function isLookup(
@@ -379,28 +404,20 @@ function asLookup(
   const cached = lookupCache.get(overrides)
   if (
     cached !== undefined &&
-    cached.forcedUids === forcedUids &&
-    cached.dismissedUids === dismissedUids &&
-    cached.forcedSubjects === forcedSubjects &&
-    cached.dismissedSubjects === dismissedSubjects &&
-    cached.forcedUidsLen === forcedUids.length &&
-    cached.dismissedUidsLen === dismissedUids.length &&
-    cached.forcedSubjectsLen === forcedSubjects.length &&
-    cached.dismissedSubjectsLen === dismissedSubjects.length
+    matchesStamp(cached.forcedUids, forcedUids) &&
+    matchesStamp(cached.dismissedUids, dismissedUids) &&
+    matchesStamp(cached.forcedSubjects, forcedSubjects) &&
+    matchesStamp(cached.dismissedSubjects, dismissedSubjects)
   ) {
     return cached.lookup
   }
   const lookup = toExamOverridesLookup(overrides)
   lookupCache.set(overrides, {
     lookup,
-    forcedUids,
-    dismissedUids,
-    forcedSubjects,
-    dismissedSubjects,
-    forcedUidsLen: forcedUids.length,
-    dismissedUidsLen: dismissedUids.length,
-    forcedSubjectsLen: forcedSubjects.length,
-    dismissedSubjectsLen: dismissedSubjects.length,
+    forcedUids: stampArray(forcedUids),
+    dismissedUids: stampArray(dismissedUids),
+    forcedSubjects: stampArray(forcedSubjects),
+    dismissedSubjects: stampArray(dismissedSubjects),
   })
   return lookup
 }

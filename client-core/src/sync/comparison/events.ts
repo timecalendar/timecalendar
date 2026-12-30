@@ -262,33 +262,39 @@ function renameOffers(
 
   type CandidateIndex = {
     readonly byKindAndFamily: Map<string, Set<string>>
+    readonly byKind: Map<string, Set<string>>
     readonly detachedEvents: Set<string>
   }
   let candidates: CandidateIndex | null = null
   const getCandidates = (): CandidateIndex => {
     if (candidates) return candidates
     const byKindAndFamily = new Map<string, Set<string>>()
+    const byKind = new Map<string, Set<string>>()
     const detachedEvents = new Set<string>()
     const newFamilies = new Set<string>()
     for (const { event } of families.values()) newFamilies.add(event)
-    const addCandidate = (kind: string, family: string, record: string) => {
-      const bucketKey = `${kind}\n${family}`
-      let set = byKindAndFamily.get(bucketKey)
+    const addTo = (
+      map: Map<string, Set<string>>,
+      key: string,
+      value: string,
+    ) => {
+      let set = map.get(key)
       if (!set) {
         set = new Set()
-        byKindAndFamily.set(bucketKey, set)
+        map.set(key, set)
       }
-      set.add(record)
+      set.add(value)
     }
     const indexItem = (one: {
       readonly kind: string
       readonly record: string
       readonly fields: Fields
     }) => {
+      addTo(byKind, one.kind, one.record)
       const named = getNamed(one)
       if (named !== null) {
         if (families.has(named) || newFamilies.has(named))
-          addCandidate(one.kind, named, one.record)
+          addTo(byKindAndFamily, `${one.kind}\n${named}`, one.record)
       } else if (one.kind === EVENT && one.fields["partOf"] === null) {
         detachedEvents.add(one.record)
       }
@@ -296,13 +302,13 @@ function renameOffers(
         one.kind === EVENT &&
         (families.has(one.record) || newFamilies.has(one.record))
       ) {
-        addCandidate(EVENT, one.record, one.record)
+        addTo(byKindAndFamily, `${EVENT}\n${one.record}`, one.record)
       }
     }
     for (const one of offers) indexItem(one)
     for (const one of plan.records.values()) indexItem(one)
     for (const one of live.values()) indexItem(one)
-    candidates = { byKindAndFamily, detachedEvents }
+    candidates = { byKindAndFamily, byKind, detachedEvents }
     return candidates
   }
 
@@ -313,7 +319,7 @@ function renameOffers(
     if (plan.records.has(back) || live.has(back)) return record
     const oldFamily = getNamed(offer) ?? (families.has(record) ? record : null)
     const newFamily = oldFamily !== null ? families.get(oldFamily)?.event : null
-    const { byKindAndFamily, detachedEvents } = getCandidates()
+    const { byKindAndFamily, byKind, detachedEvents } = getCandidates()
     const textJson = serializeEarlierTexts(offer)
     const checked = new Set<string>()
     const findMatch = (bucket: ReadonlySet<string> | undefined) => {
@@ -333,7 +339,8 @@ function renameOffers(
       (newFamily !== null && newFamily !== undefined
         ? findMatch(byKindAndFamily.get(`${kind}\n${newFamily}`))
         : undefined) ??
-      (kind === EVENT ? findMatch(detachedEvents) : undefined)
+      (kind === EVENT ? findMatch(detachedEvents) : undefined) ??
+      findMatch(byKind.get(kind))
     return matched !== undefined
       ? getEarlierId({ kind, record: matched, fields })
       : record
