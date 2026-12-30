@@ -1,3 +1,4 @@
+import { brotliDecompressSync, gunzipSync } from "node:zlib"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { schoolGroupFactory } from "modules/school-group/factories/school-group.factory"
 import { SchoolGroup } from "modules/school-group/models/school-group.entity"
@@ -28,6 +29,31 @@ describe("SchoolService", () => {
       const result = await service.findSchoolGroups(schoolGroup.school.id)
       expect(result).toBeDefined()
       expect(result.groups[0].text).toBe("Group 1")
+    })
+
+    it("serializes and caches gzip and Brotli buffers lazily", async () => {
+      const schoolGroup = await schoolGroupFactory().create({
+        groups: [{ text: "Groupe Étoile 🎓", value: "1", children: [] }],
+      })
+
+      const plain = await service.findSchoolGroupsSerialized(
+        schoolGroup.school.id,
+        "identity",
+      )
+      expect(plain.gzipBuffer).toBeUndefined()
+      expect(plain.brotliBuffer).toBeUndefined()
+
+      const gz = await service.findSchoolGroupsSerialized(
+        schoolGroup.school.id,
+        "gzip",
+      )
+      expect(gunzipSync(gz.gzipBuffer!)).toEqual(plain.jsonBuffer)
+
+      const br = await service.findSchoolGroupsSerialized(
+        schoolGroup.school.id,
+        "br",
+      )
+      expect(brotliDecompressSync(br.brotliBuffer!)).toEqual(plain.jsonBuffer)
     })
   })
 

@@ -5,11 +5,16 @@ import { GetSchoolGroupsIcalUrlDto } from "modules/school-group/models/get-schoo
 import { SchoolGroup } from "modules/school-group/models/school-group.entity"
 import { SetSchoolGroupDto } from "modules/school-group/models/set-school-group.dto"
 import { SchoolGroupRepository } from "modules/school-group/repositories/school-group.repository"
-import { gzipFastAsync } from "modules/shared/http/accept-encoding"
+import {
+  brotliFastAsync,
+  ContentEncoding,
+  gzipFastAsync,
+} from "modules/shared/http/accept-encoding"
 
 export type SerializedSchoolGroupsResponse = {
   jsonBuffer: Buffer
   gzipBuffer?: Buffer
+  brotliBuffer?: Buffer
 }
 
 @Injectable()
@@ -28,8 +33,14 @@ export class SchoolGroupService {
 
   async findSchoolGroupsSerialized(
     schoolId: string,
-    wantsGzip = false,
+    encodingOrWantsGzip: ContentEncoding | boolean = "identity",
   ): Promise<SerializedSchoolGroupsResponse> {
+    const encoding: ContentEncoding =
+      typeof encodingOrWantsGzip === "boolean"
+        ? encodingOrWantsGzip
+          ? "gzip"
+          : "identity"
+        : encodingOrWantsGzip
     const schoolGroup = await this.schoolGroupRepository.findOne(schoolId)
     let cached = this.serializedCache.get(schoolGroup)
     if (!cached) {
@@ -41,7 +52,9 @@ export class SchoolGroupService {
       }
       this.serializedCache.set(schoolGroup, cached)
     }
-    if (wantsGzip && !cached.gzipBuffer) {
+    if (encoding === "br" && !cached.brotliBuffer) {
+      cached.brotliBuffer = await brotliFastAsync(cached.jsonBuffer)
+    } else if (encoding === "gzip" && !cached.gzipBuffer) {
       cached.gzipBuffer = await gzipFastAsync(cached.jsonBuffer)
     }
     return cached
