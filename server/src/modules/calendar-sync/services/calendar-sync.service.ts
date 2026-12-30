@@ -47,12 +47,25 @@ import { CalendarSyncMetricsService } from "./calendar-sync-metrics.service"
 
 type CalendarForSync = Pick<Calendar, "url"> & Partial<Omit<Calendar, "url">>
 
-type FetchedEvents =
-  | { ok: true; events: CalendarEvent[] }
+type FullFetchedEvents =
+  | {
+      ok: true
+      notModified?: false
+      events: CalendarEvent[]
+      commitValidators?: () => void
+    }
   | {
       ok: false
       error: unknown
       classification: CalendarFetchClassification
+    }
+
+type FetchedEvents =
+  | FullFetchedEvents
+  | {
+      ok: true
+      notModified: true
+      commitValidators?: () => void
     }
 
 export type CalendarSyncOptions = CalendarSyncContext & {
@@ -171,7 +184,7 @@ export class CalendarSyncService {
                 pastedLink = await this.fetchPastedLink(url, code, fetchContext)
               fetchedEvents =
                 pastedLink?.opened ??
-                (await this.fetchEvents(source, code, fetchContext))
+                (await this.fetchEvents(source, code, fetchContext, id))
               if (fetchedEvents.ok) {
                 this.calendarSyncMetricsService.recordFetchOutcome(
                   "success",
@@ -296,6 +309,7 @@ export class CalendarSyncService {
               fetchedEvents.error,
             )
 
+          fetchedEvents.commitValidators?.()
           count()
           span.setStatus({ code: SpanStatusCode.OK })
           return savedCalendar
@@ -329,46 +343,60 @@ export class CalendarSyncService {
     }
 
     if (fetched.ok) {
-      const { events } = fetched
       // There is no asynchronous boundary between this gate and transaction
       // entry. Once invoked, the content and CalendarLog transaction settles.
       throwIfCalendarSyncAborted(signal)
 
-      if (
-        isUpdate ||
-        typeof this.calendarContentRepository.insertInitial !== "function"
-      ) {
-        // Content + its CalendarLog commit together (design D4): a crash between
-        // the two can no longer lose a detected change, and a job retry re-diffs
-        // old-vs-new because the old content was not overwritten.
-        await this.calendarContentRepository.saveWithTransaction(
-          calendarId!,
-          { events },
-          async (manager, previousContent) => {
-            // Without classes before, all of them would be told as new.
-            if (isUpdate && previousContent) {
-              await this.detectCalendarChangeService.detectAndLogChanges(
-                manager,
-                calendarId!,
-                previousContent.events,
-                events,
-              )
-            }
-          },
-        )
+      if (fetched.notModified) {
+        await Promise.all([
+          this.calendarRepository.recordSyncAttempt(
+            calendarId!,
+            minSyncIntervalMinutes,
+            { succeeded: true },
+          ),
+          this.calendarRefreshService.recordSuccess(calendarId!, calendar.url),
+        ])
       } else {
-        await this.calendarContentRepository.insertInitial(calendarId!, events)
-      }
+        const { events } = fetched
+        if (
+          isUpdate ||
+          typeof this.calendarContentRepository.insertInitial !== "function"
+        ) {
+          // Content + its CalendarLog commit together (design D4): a crash between
+          // the two can no longer lose a detected change, and a job retry re-diffs
+          // old-vs-new because the old content was not overwritten.
+          await this.calendarContentRepository.saveWithTransaction(
+            calendarId!,
+            { events },
+            async (manager, previousContent) => {
+              // Without classes before, all of them would be told as new.
+              if (isUpdate && previousContent) {
+                await this.detectCalendarChangeService.detectAndLogChanges(
+                  manager,
+                  calendarId!,
+                  previousContent.events,
+                  events,
+                )
+              }
+            },
+          )
+        } else {
+          await this.calendarContentRepository.insertInitial(
+            calendarId!,
+            events,
+          )
+        }
 
-      await Promise.all([
-        this.subjectService.syncEventSubjects(calendarId!, events),
-        this.calendarRepository.recordSyncAttempt(
-          calendarId!,
-          minSyncIntervalMinutes,
-          { succeeded: true },
-        ),
-        this.calendarRefreshService.recordSuccess(calendarId!, calendar.url),
-      ])
+        await Promise.all([
+          this.subjectService.syncEventSubjects(calendarId!, events),
+          this.calendarRepository.recordSyncAttempt(
+            calendarId!,
+            minSyncIntervalMinutes,
+            { succeeded: true },
+          ),
+          this.calendarRefreshService.recordSuccess(calendarId!, calendar.url),
+        ])
+      }
     } else {
       // Also written when the fetch failed: a university that is down must not be
       // retried on every client request.
@@ -405,18 +433,54 @@ export class CalendarSyncService {
     )
   }
 
+  private fetchEvents(
+    source: CalendarSource,
+    code: string | null,
+    context: CalendarSyncContext,
+  ): Promise<FullFetchedEvents>
+  private fetchEvents(
+    source: CalendarSource,
+    code: string | null,
+    context: CalendarSyncContext,
+    calendarId: string | undefined,
+  ): Promise<FetchedEvents>
   private async fetchEvents(
     source: CalendarSource,
     code: string | null,
     context: CalendarSyncContext,
+    calendarId?: string,
   ): Promise<FetchedEvents> {
     try {
-      const fetchedEvents = await this.fetchService.fetchEvents(
-        source,
-        code,
-        undefined,
-        context,
-      )
+      let fetchedEvents: Awaited<ReturnType<FetchService["fetchEvents"]>>
+      let commitValidators: (() => void) | undefined
+
+      if (
+        calendarId &&
+        typeof this.fetchService.fetchEventsConditional === "function"
+      ) {
+        const result = await this.fetchService.fetchEventsConditional(
+          source,
+          code,
+          context,
+          calendarId,
+        )
+        if (result.notModified) {
+          return {
+            ok: true,
+            notModified: true,
+            commitValidators: result.commitValidators,
+          }
+        }
+        fetchedEvents = result.events
+        commitValidators = result.commitValidators
+      } else {
+        fetchedEvents = await this.fetchService.fetchEvents(
+          source,
+          code,
+          undefined,
+          context,
+        )
+      }
       if (fetchedEvents.length === 0) throw new NoCalendarEventsError()
 
       const len = fetchedEvents.length
@@ -441,7 +505,7 @@ export class CalendarSyncService {
         }
       }
 
-      return { ok: true, events }
+      return { ok: true, events, commitValidators }
     } catch (err) {
       if (isCalendarSyncAbort(err, context.signal)) throw err
       return {

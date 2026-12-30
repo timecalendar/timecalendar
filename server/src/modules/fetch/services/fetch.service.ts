@@ -4,18 +4,195 @@ import {
   UNSUPPORTED_CALENDAR_URL,
 } from "modules/fetch/calendar-source-classifier"
 import { InjectStrategies } from "modules/fetch/decorators/inject-strategies"
+import { CalendarNotModifiedError } from "modules/fetch/fetchers/ical-fetcher"
 import { CalendarSource } from "modules/fetch/models/calendar-source"
-import { FetchContext } from "modules/fetch/models/fetch-context"
+import { FetcherCalendarEvent } from "modules/fetch/models/event.model"
+import {
+  FetchContext,
+  HttpValidators,
+} from "modules/fetch/models/fetch-context"
 import genericStrategy from "modules/fetch/strategies/generic-strategy"
 import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 import { recordLinkRefusal } from "modules/shared/http/link-refusal"
 
+const DEFAULT_COALESCE_TTL_MS = 30_000
+const DEFAULT_COALESCE_MAX_ENTRIES = 128
+const DEFAULT_COALESCE_MAX_BYTES = 16 * 1024 * 1024
+const DEFAULT_VALIDATOR_MAX_ENTRIES = 4_096
+
+type CachedPayload = {
+  events: FetcherCalendarEvent[]
+  validators?: HttpValidators
+}
+
+type CachedEntry = CachedPayload & {
+  expiresAt: number
+  bytes: number
+}
+
+type InFlightEntry<T> = {
+  controller: AbortController
+  waiters: number
+  promise: Promise<T>
+}
+
+type ConditionalInFlightPayload =
+  | { notModified: true; validators?: HttpValidators }
+  | {
+      notModified: false
+      events: FetcherCalendarEvent[]
+      validators?: HttpValidators
+    }
+
+export type ConditionalFetchResult =
+  | {
+      notModified: true
+      commitValidators: () => void
+    }
+  | {
+      notModified: false
+      events: FetcherCalendarEvent[]
+      commitValidators: () => void
+    }
+
+const noop = () => {}
+
+const estimateEventsBytes = (events: FetcherCalendarEvent[]): number => {
+  let bytes = 64
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i]
+    bytes +=
+      256 +
+      2 *
+        (ev.uid.length +
+          ev.title.length +
+          ev.location.length +
+          ev.description.length)
+    for (let t = 0; t < ev.teachers.length; t++)
+      bytes += 16 + 2 * ev.teachers[t].length
+    for (let g = 0; g < ev.tags.length; g++)
+      bytes += 48 + 2 * ev.tags[g].name.length
+    if (ev.source) {
+      bytes +=
+        48 + 2 * (ev.source.title.length + (ev.source.location?.length ?? 0))
+    }
+  }
+  return bytes
+}
+
+const validatorsMatch = (
+  saved: HttpValidators,
+  fresh?: HttpValidators,
+): boolean => {
+  if (!fresh) return false
+  if (saved.etag !== undefined) return fresh.etag === saved.etag
+  if (saved.lastModified !== undefined) {
+    return fresh.etag === undefined && fresh.lastModified === saved.lastModified
+  }
+  return false
+}
+
+const waitForInFlight = <T>(
+  inFlightMap: Map<string, InFlightEntry<T>>,
+  key: string,
+  entry: InFlightEntry<T>,
+  signal?: AbortSignal,
+): Promise<T> => {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason as Error)
+  }
+  entry.waiters++
+  return new Promise<T>((resolve, reject) => {
+    let settled = false
+    const cleanup = () => {
+      signal?.removeEventListener("abort", onAbort)
+    }
+    const onAbort = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      entry.waiters--
+      if (entry.waiters === 0) {
+        if (inFlightMap.get(key) === entry) {
+          inFlightMap.delete(key)
+        }
+        entry.controller.abort(signal?.reason)
+      }
+      reject(signal?.reason as Error)
+    }
+    signal?.addEventListener("abort", onAbort, { once: true })
+    entry.promise.then(
+      (value) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        entry.waiters--
+        resolve(value)
+      },
+      (error: Error) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        entry.waiters--
+        reject(error)
+      },
+    )
+  })
+}
+
 @Injectable()
 export class FetchService {
   private readonly strategies: SchoolStrategy[]
+  private readonly inFlight = new Map<string, InFlightEntry<CachedPayload>>()
+  private readonly inFlightConditional = new Map<
+    string,
+    InFlightEntry<ConditionalInFlightPayload>
+  >()
+  private readonly responseCache = new Map<string, CachedEntry>()
+  private responseCacheBytes = 0
+  private readonly validatorCache = new Map<string, HttpValidators>()
+
+  private coalescingEnabled = process.env.NODE_ENV !== "test"
+  private coalescingTtlMs = DEFAULT_COALESCE_TTL_MS
+  private coalescingMaxEntries = DEFAULT_COALESCE_MAX_ENTRIES
+  private coalescingMaxBytes = DEFAULT_COALESCE_MAX_BYTES
+
+  private conditionalEnabled = process.env.NODE_ENV !== "test"
+  private validatorMaxEntries = DEFAULT_VALIDATOR_MAX_ENTRIES
 
   constructor(@InjectStrategies() strategies: SchoolStrategy[]) {
     this.strategies = [genericStrategy, ...strategies]
+  }
+
+  configureCoalescing(options: {
+    enabled?: boolean
+    ttlMs?: number
+    maxEntries?: number
+    maxBytes?: number
+  }): void {
+    if (options.enabled !== undefined) this.coalescingEnabled = options.enabled
+    if (options.ttlMs !== undefined) this.coalescingTtlMs = options.ttlMs
+    if (options.maxEntries !== undefined)
+      this.coalescingMaxEntries = options.maxEntries
+    if (options.maxBytes !== undefined)
+      this.coalescingMaxBytes = options.maxBytes
+    this.evictResponseCache(Date.now())
+  }
+
+  configureConditionalRequests(options: {
+    enabled?: boolean
+    maxEntries?: number
+  }): void {
+    if (options.enabled !== undefined) this.conditionalEnabled = options.enabled
+    if (options.maxEntries !== undefined)
+      this.validatorMaxEntries = options.maxEntries
+    this.evictValidators()
+  }
+
+  clearCaches(): void {
+    this.responseCache.clear()
+    this.responseCacheBytes = 0
+    this.validatorCache.clear()
   }
 
   /**
@@ -53,23 +230,10 @@ export class FetchService {
     )
   }
 
-  /**
-   * Minimum number of minutes between two upstream fetches of this calendar,
-   * as declared by the strategy the calendar resolves to.
-   */
-  getMinSyncIntervalMinutes(
-    calendarSource: CalendarSource,
-    school: string | null,
-  ) {
-    const strategy = this.getStrategy(school, calendarSource) ?? genericStrategy
-    return strategy.options.minSyncIntervalMinutes
-  }
-
-  async fetchEvents(
+  private resolveTarget(
     calendarSource: CalendarSource,
     school: string | null,
     debugObject?: Record<string, any>,
-    context: FetchContext = {},
   ) {
     const { url } = calendarSource
 
@@ -97,7 +261,419 @@ export class FetchService {
       strategy.options.match !== undefined &&
       !strategy.isMatchingUrl(calendarSource)
     const readingStrategy = isElsewhere ? genericStrategy : strategy
-    const rawEvents = await readingStrategy.fetchEvents(transformedUrl, context)
-    return readingStrategy.transformEvents(rawEvents)
+    const cacheKey = `${readingStrategy.options.school ?? "generic"}\0${transformedUrl}`
+
+    return { transformedUrl, readingStrategy, cacheKey }
+  }
+
+  /**
+   * Minimum number of minutes between two upstream fetches of this calendar,
+   * as declared by the strategy the calendar resolves to.
+   */
+  getMinSyncIntervalMinutes(
+    calendarSource: CalendarSource,
+    school: string | null,
+  ) {
+    const strategy = this.getStrategy(school, calendarSource) ?? genericStrategy
+    return strategy.options.minSyncIntervalMinutes
+  }
+
+  async fetchEvents(
+    calendarSource: CalendarSource,
+    school: string | null,
+    debugObject?: Record<string, any>,
+    context: FetchContext = {},
+  ): Promise<FetcherCalendarEvent[]> {
+    const { transformedUrl, readingStrategy, cacheKey } = this.resolveTarget(
+      calendarSource,
+      school,
+      debugObject,
+    )
+
+    if (!this.coalescingEnabled || debugObject || context.importEffort) {
+      const rawEvents = await readingStrategy.fetchEvents(
+        transformedUrl,
+        context,
+      )
+      return readingStrategy.transformEvents(rawEvents)
+    }
+
+    const payload = await this.fetchCoalesced(
+      readingStrategy,
+      transformedUrl,
+      cacheKey,
+      context,
+      this.conditionalEnabled,
+    )
+    return payload.events.slice()
+  }
+
+  async fetchEventsConditional(
+    calendarSource: CalendarSource,
+    school: string | null,
+    context: FetchContext = {},
+    calendarId?: string,
+  ): Promise<ConditionalFetchResult> {
+    const { transformedUrl, readingStrategy, cacheKey } = this.resolveTarget(
+      calendarSource,
+      school,
+    )
+
+    if (!this.conditionalEnabled || !calendarId || context.importEffort) {
+      if (!this.coalescingEnabled || context.importEffort) {
+        const rawEvents = await readingStrategy.fetchEvents(
+          transformedUrl,
+          context,
+        )
+        return {
+          notModified: false,
+          events: readingStrategy.transformEvents(rawEvents),
+          commitValidators: noop,
+        }
+      }
+      const payload = await this.fetchCoalesced(
+        readingStrategy,
+        transformedUrl,
+        cacheKey,
+        context,
+        false,
+      )
+      return {
+        notModified: false,
+        events: payload.events.slice(),
+        commitValidators: noop,
+      }
+    }
+
+    if (context.signal?.aborted) {
+      throw context.signal.reason
+    }
+
+    const validatorKey = `${calendarId}\0${cacheKey}`
+    const savedValidators = this.getValidator(validatorKey)
+
+    if (this.coalescingEnabled) {
+      const cached = this.getResponseCache(cacheKey)
+      if (cached) {
+        if (
+          savedValidators &&
+          validatorsMatch(savedValidators, cached.validators)
+        ) {
+          return {
+            notModified: true,
+            commitValidators: () =>
+              this.setValidator(
+                validatorKey,
+                cached.validators ?? savedValidators,
+              ),
+          }
+        }
+        return {
+          notModified: false,
+          events: cached.events.slice(),
+          commitValidators: () =>
+            this.setValidator(validatorKey, cached.validators),
+        }
+      }
+    }
+
+    if (!savedValidators) {
+      if (this.coalescingEnabled) {
+        const payload = await this.fetchCoalesced(
+          readingStrategy,
+          transformedUrl,
+          cacheKey,
+          context,
+          true,
+        )
+        return {
+          notModified: false,
+          events: payload.events.slice(),
+          commitValidators: () =>
+            this.setValidator(validatorKey, payload.validators),
+        }
+      }
+      let capturedValidators: HttpValidators | undefined
+      const rawEvents = await readingStrategy.fetchEvents(transformedUrl, {
+        ...context,
+        conditional: {
+          onResponseValidators: (validators) => {
+            capturedValidators = validators
+          },
+        },
+      })
+      return {
+        notModified: false,
+        events: readingStrategy.transformEvents(rawEvents),
+        commitValidators: () =>
+          this.setValidator(validatorKey, capturedValidators),
+      }
+    }
+
+    const conditionalPayload = await this.fetchConditionalUpstream(
+      readingStrategy,
+      transformedUrl,
+      cacheKey,
+      savedValidators,
+      context,
+    )
+    if (conditionalPayload.notModified) {
+      return {
+        notModified: true,
+        commitValidators: () =>
+          this.setValidator(validatorKey, conditionalPayload.validators),
+      }
+    }
+    return {
+      notModified: false,
+      events: conditionalPayload.events.slice(),
+      commitValidators: () =>
+        this.setValidator(validatorKey, conditionalPayload.validators),
+    }
+  }
+
+  private fetchCoalesced(
+    readingStrategy: SchoolStrategy,
+    transformedUrl: string,
+    cacheKey: string,
+    context: FetchContext,
+    captureValidators: boolean,
+  ): Promise<CachedPayload> {
+    if (context.signal?.aborted) {
+      return Promise.reject(context.signal.reason as Error)
+    }
+
+    const cached = this.getResponseCache(cacheKey)
+    if (cached) {
+      return Promise.resolve(cached)
+    }
+
+    const existing = this.inFlight.get(cacheKey)
+    if (existing) {
+      return waitForInFlight(this.inFlight, cacheKey, existing, context.signal)
+    }
+
+    const controller = new AbortController()
+    let capturedValidators: HttpValidators | undefined
+    const sharedContext: FetchContext = {
+      ...context,
+      signal: controller.signal,
+      ...(captureValidators
+        ? {
+            conditional: {
+              onResponseValidators: (validators) => {
+                capturedValidators = validators
+              },
+            },
+          }
+        : {}),
+    }
+
+    const entry: InFlightEntry<CachedPayload> = {
+      controller,
+      waiters: 0,
+      promise: undefined!,
+    }
+    entry.promise = (async () => {
+      const rawEvents = await readingStrategy.fetchEvents(
+        transformedUrl,
+        sharedContext,
+      )
+      const events = readingStrategy.transformEvents(rawEvents)
+      const payload: CachedPayload = {
+        events,
+        validators: capturedValidators,
+      }
+      this.putResponseCache(cacheKey, payload)
+      return payload
+    })().finally(() => {
+      if (this.inFlight.get(cacheKey) === entry) {
+        this.inFlight.delete(cacheKey)
+      }
+    })
+    entry.promise.catch(noop)
+
+    this.inFlight.set(cacheKey, entry)
+    return waitForInFlight(this.inFlight, cacheKey, entry, context.signal)
+  }
+
+  private async fetchConditionalUpstream(
+    readingStrategy: SchoolStrategy,
+    transformedUrl: string,
+    cacheKey: string,
+    savedValidators: HttpValidators,
+    context: FetchContext,
+  ): Promise<ConditionalInFlightPayload> {
+    const run = async (
+      signal?: AbortSignal,
+    ): Promise<ConditionalInFlightPayload> => {
+      let capturedValidators: HttpValidators | undefined
+      const sharedContext: FetchContext = {
+        ...context,
+        signal,
+        conditional: {
+          validators: savedValidators,
+          onResponseValidators: (validators) => {
+            capturedValidators = validators
+          },
+        },
+      }
+      try {
+        const rawEvents = await readingStrategy.fetchEvents(
+          transformedUrl,
+          sharedContext,
+        )
+        const events = readingStrategy.transformEvents(rawEvents)
+        const payload: CachedPayload = {
+          events,
+          validators: capturedValidators,
+        }
+        if (this.coalescingEnabled) {
+          this.putResponseCache(cacheKey, payload)
+        }
+        return {
+          notModified: false,
+          events,
+          validators: capturedValidators,
+        }
+      } catch (error) {
+        if (error instanceof CalendarNotModifiedError) {
+          return {
+            notModified: true,
+            validators:
+              error.validators ?? capturedValidators ?? savedValidators,
+          }
+        }
+        throw error
+      }
+    }
+
+    if (!this.coalescingEnabled) {
+      return run(context.signal)
+    }
+
+    const condKey = `${cacheKey}\0${savedValidators.etag ?? ""}\0${savedValidators.lastModified ?? ""}`
+    const existing = this.inFlightConditional.get(condKey)
+    if (existing) {
+      return waitForInFlight(
+        this.inFlightConditional,
+        condKey,
+        existing,
+        context.signal,
+      )
+    }
+
+    const controller = new AbortController()
+    const entry: InFlightEntry<ConditionalInFlightPayload> = {
+      controller,
+      waiters: 0,
+      promise: undefined!,
+    }
+    entry.promise = run(controller.signal).finally(() => {
+      if (this.inFlightConditional.get(condKey) === entry) {
+        this.inFlightConditional.delete(condKey)
+      }
+    })
+    entry.promise.catch(noop)
+
+    this.inFlightConditional.set(condKey, entry)
+    return waitForInFlight(
+      this.inFlightConditional,
+      condKey,
+      entry,
+      context.signal,
+    )
+  }
+
+  private getResponseCache(key: string): CachedPayload | undefined {
+    const entry = this.responseCache.get(key)
+    if (!entry) return undefined
+    if (Date.now() >= entry.expiresAt) {
+      this.responseCache.delete(key)
+      this.responseCacheBytes -= entry.bytes
+      return undefined
+    }
+    // Refresh LRU order.
+    this.responseCache.delete(key)
+    this.responseCache.set(key, entry)
+    return entry
+  }
+
+  private putResponseCache(key: string, payload: CachedPayload): void {
+    if (
+      this.coalescingTtlMs <= 0 ||
+      this.coalescingMaxEntries <= 0 ||
+      this.coalescingMaxBytes <= 0
+    ) {
+      return
+    }
+    const bytes = estimateEventsBytes(payload.events)
+    if (bytes > this.coalescingMaxBytes) return
+
+    const existing = this.responseCache.get(key)
+    if (existing) {
+      this.responseCache.delete(key)
+      this.responseCacheBytes -= existing.bytes
+    }
+
+    const now = Date.now()
+    this.responseCache.set(key, {
+      ...payload,
+      expiresAt: now + this.coalescingTtlMs,
+      bytes,
+    })
+    this.responseCacheBytes += bytes
+    this.evictResponseCache(now)
+  }
+
+  private evictResponseCache(now: number): void {
+    for (const [key, entry] of this.responseCache) {
+      if (now >= entry.expiresAt) {
+        this.responseCache.delete(key)
+        this.responseCacheBytes -= entry.bytes
+      }
+    }
+    while (
+      this.responseCache.size > this.coalescingMaxEntries ||
+      this.responseCacheBytes > this.coalescingMaxBytes
+    ) {
+      const oldest = this.responseCache.entries().next()
+      if (oldest.done) break
+      const [key, entry] = oldest.value
+      this.responseCache.delete(key)
+      this.responseCacheBytes -= entry.bytes
+    }
+  }
+
+  private getValidator(key: string): HttpValidators | undefined {
+    const entry = this.validatorCache.get(key)
+    if (!entry) return undefined
+    this.validatorCache.delete(key)
+    this.validatorCache.set(key, entry)
+    return entry
+  }
+
+  private setValidator(
+    key: string,
+    validators: HttpValidators | undefined,
+  ): void {
+    this.validatorCache.delete(key)
+    if (
+      !validators ||
+      (!validators.etag && !validators.lastModified) ||
+      this.validatorMaxEntries <= 0
+    ) {
+      return
+    }
+    this.validatorCache.set(key, validators)
+    this.evictValidators()
+  }
+
+  private evictValidators(): void {
+    while (this.validatorCache.size > this.validatorMaxEntries) {
+      const oldest = this.validatorCache.keys().next()
+      if (oldest.done) break
+      this.validatorCache.delete(oldest.value)
+    }
   }
 }

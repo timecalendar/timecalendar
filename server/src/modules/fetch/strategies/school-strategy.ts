@@ -4,11 +4,13 @@ import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
 import { CalendarSource } from "modules/fetch/models/calendar-source"
 import { FetcherCalendarEvent } from "modules/fetch/models/event.model"
 import { FetchContext } from "modules/fetch/models/fetch-context"
-import { EventTransformPipe } from "modules/fetch/pipes/event-transform-pipe"
 import { defaultPipes } from "modules/fetch/pipes/pipes"
 import { runWithin } from "modules/fetch/readers/run-within"
 import {
-  readWith,
+  applyReadTemplate,
+  computeReadTemplate,
+  ReadTemplate,
+  SchoolReader,
   withoutPrivateLines,
 } from "modules/fetch/readers/school-reader"
 import { hostOf, matchesHost } from "modules/fetch/strategies/match-host"
@@ -29,12 +31,29 @@ const defaultOptions: SchoolStrategyOptions = {
  */
 const MAX_READING_TIME_MS = 3000
 
+const HP_SUFFIX = "-Index-Education"
+const HP_UID_KIND = /(?:^|#)(Cours|COURSANNULE|Ferie)-/
+const TIMEEDIT_SUFFIX = "@timeedit.com"
+const TIMEEDIT_SCHOOL = /^\d+-(-?\d+)-\d+@timeedit\.com$/
+
+const uidDiscriminator = (uid: string): string => {
+  if (uid.endsWith(HP_SUFFIX)) {
+    const match = HP_UID_KIND.exec(uid)
+    return match ? `hp:${match[1]}` : "hp:"
+  }
+  if (uid.endsWith(TIMEEDIT_SUFFIX)) {
+    const match = TIMEEDIT_SCHOOL.exec(uid)
+    return match ? `te:${match[1]}` : "te:"
+  }
+  return ""
+}
+
 const logger = new Logger("SchoolStrategy")
 
 export class SchoolStrategy {
   private _options: SchoolStrategyOptions
   private readonly compiledPipes: SchoolStrategyOptions["eventPipes"]
-  private readonly read: EventTransformPipe | undefined
+  private readonly reader: SchoolReader | undefined
 
   public get options() {
     return this._options
@@ -46,7 +65,7 @@ export class SchoolStrategy {
       ...options,
     }
     this.compiledPipes = [...defaultPipes, ...this._options.eventPipes]
-    this.read = this._options.reader && readWith(this._options.reader)
+    this.reader = this._options.reader
   }
 
   isMatchingSchool(school: string | null) {
@@ -89,12 +108,35 @@ export class SchoolStrategy {
       }
       out[i] = ev
     }
-    const { read } = this
-    if (!read) return out
+    const { reader } = this
+    if (!reader) return out
 
+    const memoKey = reader.memoKey
+    const templateMemo = new Map<string, ReadTemplate>()
     let count = 0
     const isDone = runWithin(MAX_READING_TIME_MS, () => {
-      for (; count < len; count++) out[count] = read(out[count])
+      for (; count < len; count++) {
+        const ev = out[count]
+        const extra = memoKey ? memoKey(ev) : ""
+        if (extra === null) {
+          out[count] = applyReadTemplate(
+            ev,
+            computeReadTemplate(reader, ev).template,
+          )
+          continue
+        }
+        const teachersKey =
+          ev.teachers.length === 0 ? "" : ev.teachers.join("\x1f")
+        const key = `${ev.title}\0${ev.location}\0${ev.description}\0${ev.allDay ? 1 : 0}\0${ev.end.getTime() - ev.start.getTime()}\0${uidDiscriminator(ev.uid)}\0${ev.type}\0${teachersKey}\0${extra}`
+        const cached = templateMemo.get(key)
+        if (cached !== undefined) {
+          out[count] = applyReadTemplate(ev, cached)
+        } else {
+          const computed = computeReadTemplate(reader, ev)
+          if (computed.cacheable) templateMemo.set(key, computed.template)
+          out[count] = applyReadTemplate(ev, computed.template)
+        }
+      }
     })
     if (!isDone) {
       logger.warn(

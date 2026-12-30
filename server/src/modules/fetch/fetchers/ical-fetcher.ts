@@ -13,7 +13,10 @@ import {
   ICAL_RETRY_ATTEMPTS,
   IMPORT_RETRY_DELAY_MS,
 } from "modules/calendar-sync/calendar-sync.constants"
-import { FetchContext } from "modules/fetch/models/fetch-context"
+import {
+  FetchContext,
+  HttpValidators,
+} from "modules/fetch/models/fetch-context"
 import {
   CalendarFetchClassification,
   CalendarFetchFailure,
@@ -147,6 +150,48 @@ const identityTransform = [(data: unknown) => data]
 const isCalendarOrEmpty = (text: string) =>
   !text.trim() || /BEGIN:VCALENDAR/i.test(text.slice(0, 4_096))
 
+const MAX_VALIDATOR_LENGTH = 512
+
+const readValidatorHeader = (
+  headers: AxiosResponse["headers"] | undefined,
+  name: string,
+): string | undefined => {
+  const raw: unknown = headers?.[name]
+  if (typeof raw !== "string") return undefined
+  const value = raw.trim()
+  if (
+    value.length === 0 ||
+    value.length > MAX_VALIDATOR_LENGTH ||
+    /[\r\n]/.test(value)
+  )
+    return undefined
+  return value
+}
+
+const extractValidators = (
+  headers: AxiosResponse["headers"] | undefined,
+): HttpValidators | undefined => {
+  const etag = readValidatorHeader(headers, "etag")
+  const lastModified = readValidatorHeader(headers, "last-modified")
+  if (!etag && !lastModified) return undefined
+  return {
+    ...(etag ? { etag } : {}),
+    ...(lastModified ? { lastModified } : {}),
+  }
+}
+
+/**
+ * Thrown by `IcalFetcher.fetch` only when the caller passed conditional HTTP
+ * validators (`If-None-Match` / `If-Modified-Since`) and the upstream replied
+ * with `304 Not Modified`.
+ */
+export class CalendarNotModifiedError extends Error {
+  constructor(public readonly validators?: HttpValidators) {
+    super("Calendar not modified")
+    this.name = "CalendarNotModifiedError"
+  }
+}
+
 const defaultOptions: IcalFetcherOptions = {
   withRetries: false,
 }
@@ -199,6 +244,22 @@ export class IcalFetcher implements Fetcher {
         : undefined
     if (relayed) Object.assign(axiosConfig, relayed)
 
+    const requestValidators = context.conditional?.validators
+    const conditionalHeaders: Record<string, string> = {}
+    if (requestValidators?.etag)
+      conditionalHeaders["If-None-Match"] = requestValidators.etag
+    if (requestValidators?.lastModified)
+      conditionalHeaders["If-Modified-Since"] = requestValidators.lastModified
+    const hasConditionalHeaders = Object.keys(conditionalHeaders).length > 0
+    if (hasConditionalHeaders) {
+      axiosConfig.headers = {
+        ...(axiosConfig.headers as Record<string, string> | undefined),
+        ...conditionalHeaders,
+      }
+      axiosConfig.validateStatus = (status) =>
+        (status >= 200 && status < 300) || status === 304
+    }
+
     let outcome: CalendarFetchOutcome = "cancelled"
     let finalDisposition: CalendarFetchFinalDisposition = "cancelled"
     let lastFailure: CalendarFetchFailure | undefined
@@ -230,6 +291,15 @@ export class IcalFetcher implements Fetcher {
             ),
           })
 
+          if (hasConditionalHeaders && rep.status === 304) {
+            const responseValidators = extractValidators(rep.headers)
+            if (responseValidators)
+              context.conditional?.onResponseValidators?.(responseValidators)
+            outcome = "success"
+            finalDisposition = "success"
+            throw new CalendarNotModifiedError(responseValidators)
+          }
+
           let events: FetcherCalendarEvent[]
           try {
             events = parseIcal(rep.data, this.options.timeZone)
@@ -253,10 +323,16 @@ export class IcalFetcher implements Fetcher {
               "no_events",
               new Error("No events found"),
             )
+          if (context.conditional?.onResponseValidators) {
+            const responseValidators = extractValidators(rep.headers)
+            if (responseValidators)
+              context.conditional.onResponseValidators(responseValidators)
+          }
           outcome = "success"
           finalDisposition = "success"
           return events
         } catch (caught: unknown) {
+          if (caught instanceof CalendarNotModifiedError) throw caught
           const error = relayed ? redactRelayFailure(caught) : caught
           if (context.signal?.aborted) {
             throw context.signal.reason
@@ -301,6 +377,7 @@ export class IcalFetcher implements Fetcher {
         )
       )
     } catch (error) {
+      if (error instanceof CalendarNotModifiedError) throw error
       if (context.signal?.aborted) {
         outcome = "cancelled"
         finalDisposition = "cancelled"
