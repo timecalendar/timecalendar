@@ -58,7 +58,9 @@ export class ExportGuideV1Controller {
       query.clientSchema,
       query.catalogueVersion,
     )
-    response.setHeader("ETag", representation.etag)
+    const wantsGzip = acceptsGzip(acceptEncoding)
+    const etag = wantsGzip ? representation.gzipEtag : representation.etag
+    response.setHeader("ETag", etag)
     response.setHeader("Content-Language", representation.locale)
     if (typeof response.vary === "function") {
       response.vary("Accept-Encoding")
@@ -69,15 +71,17 @@ export class ExportGuideV1Controller {
       ifNoneMatch
         ?.split(",")
         .map((value) => value.trim())
-        .includes(representation.etag)
+        .includes(etag)
     ) {
       response.status(304).end()
       return
     }
-    const wantsGzip = acceptsGzip(acceptEncoding)
     const body = wantsGzip
       ? representation.gzipBuffer
       : representation.bodyBuffer
+    if (response.locals) {
+      response.locals.skipCompression = true
+    }
     response.setHeader("Content-Type", "application/json; charset=utf-8")
     if (wantsGzip) {
       response.setHeader("Content-Encoding", "gzip")

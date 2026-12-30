@@ -74,9 +74,53 @@ type Known = {
 // Oldest answer first. Holds only addresses that passed the check.
 const known = new Map<string, Known>()
 
+// Monotonic sequence tracking definitive invalidations (NXDOMAIN, empty
+// answers, refused addresses) so older in-flight lookups cannot repopulate
+// the cache after a newer invalidation.
+let generationSeq = 0
+const keyInvalidatedAt = new Map<string, number>()
+const hostInvalidatedAt = new Map<string, number>()
+
+const recordInvalidation = (map: Map<string, number>, key: string) => {
+  const seq = ++generationSeq
+  map.delete(key)
+  map.set(key, seq)
+  const [oldest] = map.keys()
+  if (map.size > MAX_KNOWN_NAMES) map.delete(oldest)
+}
+
+const invalidateKey = (key: string) => {
+  known.delete(key)
+  recordInvalidation(keyInvalidatedAt, key)
+}
+
+const invalidateHostname = (hostname: string) => {
+  const normalized = hostname.toLowerCase()
+  known.delete(normalized)
+  known.delete(`${normalized}:4`)
+  known.delete(`${normalized}:6`)
+  recordInvalidation(hostInvalidatedAt, normalized)
+}
+
+const isInvalidatedSince = (
+  cacheKey: string,
+  hostname: string,
+  attemptSeq: number,
+) => {
+  const normalized = hostname.toLowerCase()
+  const lastInvalidated = Math.max(
+    keyInvalidatedAt.get(cacheKey) ?? 0,
+    hostInvalidatedAt.get(normalized) ?? 0,
+  )
+  return attemptSeq < lastInvalidated
+}
+
 /** @internal Test hook to clear the bounded lookup cache between tests. */
 export const clearPublicLookupCacheForTests = () => {
   known.clear()
+  keyInvalidatedAt.clear()
+  hostInvalidatedAt.clear()
+  generationSeq = 0
 }
 
 const cacheKeyFor = (hostname: string, family?: number | string) => {
@@ -147,8 +191,13 @@ const shouldUseOsLookupDirectly = (hostname: string) => {
 }
 
 type CaresOutcome =
-  | { kind: "ok"; addresses: dns.LookupAddress[]; ttlSeconds?: number }
-  | { kind: "error"; code: string }
+  | {
+      kind: "ok"
+      addresses: dns.LookupAddress[]
+      ttlSeconds?: number
+      cacheable: boolean
+    }
+  | { kind: "error"; code: string; nxdomain?: boolean }
   | { kind: "fallback" }
 
 const errorCodeOf = (error: unknown): string | undefined =>
@@ -184,6 +233,7 @@ const resolveViaCares = async (
   const addresses: dns.LookupAddress[] = []
   let minTtl: number | undefined
   const errorCodes: string[] = []
+  let hasUnknownError = false
 
   for (const result of settled) {
     if (result.status === "fulfilled") {
@@ -197,21 +247,43 @@ const resolveViaCares = async (
     } else {
       const code = errorCodeOf(result.reason)
       if (code) errorCodes.push(code)
+      else hasUnknownError = true
     }
   }
 
+  // Only genuine ENODATA / ENOTFOUND on the sibling family counts as a clean
+  // single-family result; transient failures (ETIMEOUT, ESERVFAIL, EREFUSED,
+  // etc.) still return usable addresses for this attempt without caching them.
+  const hasNonNotFoundError =
+    hasUnknownError || errorCodes.some((code) => !NOT_FOUND_DNS_CODES.has(code))
+
   if (addresses.length > 0) {
-    return { kind: "ok", addresses, ttlSeconds: minTtl }
+    return {
+      kind: "ok",
+      addresses,
+      ttlSeconds: hasNonNotFoundError ? undefined : minTtl,
+      cacheable: !hasNonNotFoundError,
+    }
+  }
+  // Definitive NXDOMAIN takes precedence over transient errors from the sibling
+  // family so stale cached addresses are not returned for deleted domains.
+  if (errorCodes.includes("ENOTFOUND")) {
+    return isLocalOrReservedHost(hostname)
+      ? { kind: "fallback" }
+      : { kind: "error", code: "ENOTFOUND", nxdomain: true }
   }
   if (errorCodes.some((code) => TRANSIENT_DNS_CODES.has(code))) {
     return { kind: "error", code: "EAI_AGAIN" }
   }
-  if (errorCodes.every((code) => NOT_FOUND_DNS_CODES.has(code))) {
+  if (
+    !hasUnknownError &&
+    errorCodes.every((code) => NOT_FOUND_DNS_CODES.has(code))
+  ) {
     return isLocalOrReservedHost(hostname)
       ? { kind: "fallback" }
-      : { kind: "error", code: "ENOTFOUND" }
+      : { kind: "error", code: "ENOTFOUND", nxdomain: false }
   }
-  return { kind: "error", code: errorCodes[0] }
+  return { kind: "error", code: errorCodes[0] ?? "EAI_AGAIN" }
 }
 
 /**
@@ -259,7 +331,7 @@ export const lookupPublicAddress = (
       if (options.all) return callback(null, fresh)
       return callback(null, fresh[0].address, fresh[0].family)
     }
-    known.delete(cacheKey)
+    invalidateHostname(hostname)
   }
 
   let isAnswered = false
@@ -288,7 +360,12 @@ export const lookupPublicAddress = (
   const handleResult = (
     errorCode: string | undefined,
     addresses: dns.LookupAddress[],
-    ttlSeconds?: number,
+    ttlSeconds: number | undefined,
+    meta: {
+      cacheable: boolean
+      attemptSeq: number
+      invalidateHost?: boolean
+    },
   ) => {
     pending--
     // The name server had a problem: this says nothing about the name.
@@ -298,41 +375,67 @@ export const lookupPublicAddress = (
       return answer(unresolved("EAI_AGAIN"))
     }
     if (errorCode) {
-      known.delete(cacheKey)
+      if (meta.invalidateHost) invalidateHostname(hostname)
+      else invalidateKey(cacheKey)
       return answer(unresolved(errorCode))
     }
     if (addresses.length === 0) {
-      known.delete(cacheKey)
+      if (family === undefined) invalidateHostname(hostname)
+      else invalidateKey(cacheKey)
       return answer(unresolved("ENOTFOUND"))
     }
     for (const { address } of addresses) {
       const reason = addressRefusal(address)
       if (reason) {
-        known.delete(cacheKey)
+        invalidateHostname(hostname)
         return answer(new LinkRefusedError(reason))
       }
     }
-    remember(cacheKey, addresses, ttlSeconds)
+    if (
+      meta.cacheable &&
+      !isInvalidatedSince(cacheKey, hostname, meta.attemptSeq)
+    ) {
+      remember(cacheKey, addresses, ttlSeconds)
+    }
     answer(null, addresses)
   }
 
   const ask = () => {
     started++
     pending++
+    const attemptSeq = ++generationSeq
     void resolveViaCares(hostname, family).then((outcome) => {
       if (outcome.kind === "ok") {
-        handleResult(undefined, outcome.addresses, outcome.ttlSeconds)
+        handleResult(undefined, outcome.addresses, outcome.ttlSeconds, {
+          cacheable: outcome.cacheable,
+          attemptSeq,
+        })
         return
       }
       if (outcome.kind === "error") {
-        handleResult(outcome.code, [])
+        handleResult(outcome.code, [], undefined, {
+          cacheable: false,
+          attemptSeq,
+          invalidateHost: outcome.nxdomain || family === undefined,
+        })
         return
       }
       // Fallback to OS dns.lookup for local/hosts-file names or when no
       // c-ares servers are configured. No positive TTL cache is populated.
       dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
-        if (error) handleResult(error.code ?? "ENOTFOUND", [])
-        else handleResult(undefined, addresses ?? [])
+        if (error) {
+          const code = error.code ?? "ENOTFOUND"
+          handleResult(code, [], undefined, {
+            cacheable: false,
+            attemptSeq,
+            invalidateHost: code === "ENOTFOUND" && family === undefined,
+          })
+        } else {
+          handleResult(undefined, addresses ?? [], undefined, {
+            cacheable: true,
+            attemptSeq,
+          })
+        }
       })
     })
   }

@@ -20,6 +20,7 @@ export type ExportGuideRepresentation = Readonly<{
   bodyBuffer: Buffer
   gzipBuffer: Buffer
   etag: string
+  gzipEtag: string
   locale: ExportGuideLocale
 }>
 
@@ -59,6 +60,7 @@ export class ExportGuideService {
         bodyBuffer,
         gzipBuffer,
         etag: `"${createHash("sha256").update(bodyBuffer).digest("hex")}"`,
+        gzipEtag: `"${createHash("sha256").update(gzipBuffer).digest("hex")}"`,
         locale,
       })
       this.representations.set(catalogue, representation)

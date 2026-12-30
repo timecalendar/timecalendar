@@ -50,9 +50,9 @@ export const e2eFixtureControllers = (
     // the migration CLI stay aligned. synchronize:false — schema changes flow
     // through migrations (RUN_MIGRATIONS on boot in main.ts), never auto-sync.
     // Configured via TypeOrmModule.forRootAsync directly (same options as
-    // SharedDatabaseModule.forRoot) so pg.Pool `max` and
-    // `connectionTimeoutMillis` prevent background sync workers from starving
-    // concurrent HTTP requests.
+    // SharedDatabaseModule.forRoot) so pg.Pool `max` is configurable via
+    // DATABASE_POOL_MAX (defaulting to 10 to fit the shared Postgres cluster
+    // capacity) and `connectionTimeoutMillis` bounds pool acquisition wait.
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

@@ -302,6 +302,187 @@ describe("the addresses of a school", () => {
       process.env.NODE_ENV = savedEnv
     }
   })
+
+  it("preserves usable addresses on partial transient failure (A timeout + AAAA ok) without caching IPv6-only", async () => {
+    const host = "partial-v4-timeout.univ-paris.fr"
+    resolve6Mock.mockImplementation(() =>
+      Promise.resolve([{ address: "2606:4700:4700::1111", ttl: 300 }]),
+    )
+
+    // A times out transiently while AAAA succeeds: return AAAA for this attempt,
+    // but do NOT populate fresh cache so IPv4 recovery is picked up immediately.
+    expect(await find({ code: "ETIMEOUT" }, host)).toEqual({
+      took: 0,
+      found: ["2606:4700:4700::1111"],
+    })
+
+    // Next attempt must query DNS again (not hit fresh cache) and get both families.
+    expect(await find({ addresses: ["1.1.1.1"], ttl: 300 }, host)).toEqual({
+      took: 0,
+      found: ["1.1.1.1", "2606:4700:4700::1111"],
+    })
+    expect(resolve4Mock).toHaveBeenCalledTimes(1)
+    expect(resolve6Mock).toHaveBeenCalledTimes(1)
+
+    // Now that both families succeeded cleanly, the combined result IS fresh-cached.
+    expect(await find({ addresses: ["8.8.8.8"], ttl: 300 }, host)).toEqual({
+      took: 0,
+      found: ["1.1.1.1", "2606:4700:4700::1111"],
+    })
+    expect(resolve4Mock).not.toHaveBeenCalled()
+    expect(resolve6Mock).not.toHaveBeenCalled()
+  })
+
+  it("preserves usable addresses on partial transient failure (AAAA timeout + A ok) without caching IPv4-only", async () => {
+    const host = "partial-v6-timeout.univ-paris.fr"
+    resolve6Mock.mockImplementationOnce(() =>
+      Promise.reject(makeDnsError("ETIMEOUT")),
+    )
+
+    // A succeeds with long TTL while AAAA times out transiently: return A for
+    // this attempt, but do NOT fresh-cache an incomplete single-family answer.
+    expect(await find({ addresses: ["1.1.1.1"], ttl: 300 }, host)).toEqual({
+      took: 0,
+      found: ["1.1.1.1"],
+    })
+
+    // Next attempt must query DNS again immediately rather than serving cached IPv4-only.
+    resolve6Mock.mockImplementation(() =>
+      Promise.resolve([{ address: "2606:4700:4700::1111", ttl: 300 }]),
+    )
+    expect(await find({ addresses: ["1.1.1.1"], ttl: 300 }, host)).toEqual({
+      took: 0,
+      found: ["1.1.1.1", "2606:4700:4700::1111"],
+    })
+    expect(resolve4Mock).toHaveBeenCalledTimes(1)
+    expect(resolve6Mock).toHaveBeenCalledTimes(1)
+  })
+
+  it("still fresh-caches genuine IPv6-only hosts when A returns ENODATA", async () => {
+    const host = "ipv6-only.univ-paris.fr"
+    resolve6Mock.mockImplementation(() =>
+      Promise.resolve([{ address: "2606:4700:4700::1111", ttl: 120 }]),
+    )
+
+    expect(await find({ code: "ENODATA" }, host)).toEqual({
+      took: 0,
+      found: ["2606:4700:4700::1111"],
+    })
+
+    // Genuine ENODATA on A is not a transient failure, so fresh cache applies.
+    expect(await find({ addresses: ["1.1.1.1"], ttl: 120 }, host)).toEqual({
+      took: 0,
+      found: ["2606:4700:4700::1111"],
+    })
+    expect(resolve4Mock).not.toHaveBeenCalled()
+    expect(resolve6Mock).not.toHaveBeenCalled()
+  })
+
+  it("gives definitive NXDOMAIN and address refusals precedence over transient sibling failures and stale fallback", async () => {
+    const host = "gone.univ-paris.fr"
+    // Seed stale-only cache entry (ttl: 0).
+    expect(await find({ addresses: ["1.1.1.1"], ttl: 0 }, host)).toEqual({
+      took: 0,
+      found: ["1.1.1.1"],
+    })
+
+    // A returns ENOTFOUND while AAAA times out: must NOT fall back to stale 1.1.1.1.
+    resolve6Mock.mockImplementationOnce(() =>
+      Promise.reject(makeDnsError("ETIMEOUT")),
+    )
+    expect((await find({ code: "ENOTFOUND" }, host)).found).toBe("ENOTFOUND")
+    expect(lookupSpy).not.toHaveBeenCalled()
+    // Stale cache must have been invalidated (next slow query waits full 2_000 ms).
+    expect((await find(slow, host)).took).toBe(2_000)
+
+    // Reverse direction: A times out while AAAA returns ENOTFOUND.
+    resolve6Mock.mockImplementationOnce(() =>
+      Promise.reject(makeDnsError("ENOTFOUND")),
+    )
+    expect((await find({ code: "ETIMEOUT" }, host)).found).toBe("ENOTFOUND")
+    expect(lookupSpy).not.toHaveBeenCalled()
+    expect((await find(slow, host)).took).toBe(2_000)
+
+    // Private address alongside transient sibling timeout must also refuse & invalidate.
+    resolve6Mock.mockImplementationOnce(() =>
+      Promise.resolve([{ address: "fd00::1", ttl: 120 }]),
+    )
+    expect((await find({ code: "ETIMEOUT" }, host)).found).toBe("private")
+    expect((await find(slow, host)).took).toBe(2_000)
+  })
+
+  it("prevents an earlier slow in-flight lookup from repopulating cache after a retry invalidates it with ENOTFOUND", async () => {
+    const host = "race-retry.univ-paris.fr"
+
+    // Attempt 1 (t=0): slow 2_000ms returning a public IP with 300s TTL.
+    // Attempt 2 (t=SLOW_LOOKUP_MS): fast 50ms returning ENOTFOUND.
+    expect(
+      await find(
+        [
+          { addresses: ["1.1.1.1"], ttl: 300, after: 2_000 },
+          { code: "ENOTFOUND", after: 50 },
+        ],
+        host,
+      ),
+    ).toEqual({
+      took: SLOW_LOOKUP_MS + 50,
+      found: "ENOTFOUND",
+    })
+
+    // Attempt 1 already settled at t=2_000 inside find() (which advanced 5_000ms).
+    // Cache must NOT have been repopulated by the superseded Attempt 1.
+    expect(await find({ addresses: ["8.8.8.8"], ttl: 60 }, host)).toEqual({
+      took: 0,
+      found: ["8.8.8.8"],
+    })
+    expect(resolve4Mock).toHaveBeenCalledTimes(1)
+
+    // A fresh lookup started AFTER the invalidation still caches normally.
+    expect(await find({ addresses: ["9.9.9.9"], ttl: 60 }, host)).toEqual({
+      took: 0,
+      found: ["8.8.8.8"],
+    })
+    expect(resolve4Mock).not.toHaveBeenCalled()
+  })
+
+  it("prevents an older in-flight lookup from undoing a newer call's invalidation while still allowing legitimate late refreshes", async () => {
+    const host = "race-concurrent.univ-paris.fr"
+    // Seed stale-only entry so Call 1 falls back to stale at SLOW_LOOKUP_MS.
+    expect(await find({ addresses: ["1.1.1.1"], ttl: 0 }, host)).toEqual({
+      took: 0,
+      found: ["1.1.1.1"],
+    })
+
+    // Queue Call 1's slow lookup (2_000ms, returns 1.1.1.1 with 300s TTL)
+    // followed by Call 2's fast refusal (50ms, returns private 10.0.0.8).
+    answers = [
+      { addresses: ["1.1.1.1"], ttl: 300, after: 2_000 },
+      { addresses: ["10.0.0.8"], ttl: 300, after: 50 },
+    ]
+    const cb1 = jest.fn()
+    const cb2 = jest.fn()
+
+    lookupPublicAddress(host, { all: true }, cb1)
+    // At SLOW_LOOKUP_MS, Call 1 answers from stale cache while Attempt 1 is still in flight.
+    await jest.advanceTimersByTimeAsync(SLOW_LOOKUP_MS)
+    expect(cb1).toHaveBeenCalledTimes(1)
+    expect(cb1.mock.calls[0][0]).toBeNull()
+
+    // Call 2 runs while Call 1's Attempt 1 is still in flight and invalidates the host.
+    lookupPublicAddress(host, { all: true }, cb2)
+    await jest.advanceTimersByTimeAsync(100)
+    expect(cb2).toHaveBeenCalledTimes(1)
+    expect(cb2.mock.calls[0][0]?.reason).toBe("private")
+
+    // Let Call 1's superseded Attempt 1 complete at t=2_000.
+    await jest.advanceTimersByTimeAsync(2_000)
+
+    // Cache must remain empty (neither fresh nor stale) so a subsequent slow lookup waits 2_000ms.
+    expect(await find(slow, host)).toEqual({
+      took: 2_000,
+      found: ["1.1.1.1"],
+    })
+  })
 })
 
 describe("libuv threadpool isolation under slow upstream DNS", () => {
@@ -312,11 +493,23 @@ describe("libuv threadpool isolation under slow upstream DNS", () => {
 
   it("does not stall gzipFastAsync while slow/black-holed DNS lookups are in flight", async () => {
     const blackHole = dgram.createSocket("udp4")
+    let receivedPackets = 0
+    let resolveDispatched: (() => void) | undefined
+    const dispatched = new Promise<void>((resolve) => {
+      resolveDispatched = resolve
+    })
+    blackHole.on("message", () => {
+      receivedPackets++
+      if (receivedPackets >= 8) resolveDispatched?.()
+    })
     await new Promise<void>((resolve) =>
       blackHole.bind(0, "127.0.0.1", () => resolve()),
     )
     const { port } = blackHole.address()
-    const slowResolver = new dns.promises.Resolver({ timeout: 400, tries: 1 })
+    const slowResolver = new dns.promises.Resolver({
+      timeout: 2_000,
+      tries: 1,
+    })
     slowResolver.setServers([`127.0.0.1:${port}`])
     setPublicLookupResolverForTests(slowResolver)
 
@@ -325,6 +518,7 @@ describe("libuv threadpool isolation under slow upstream DNS", () => {
     await gzipFastAsync(payload)
 
     const ac = new AbortController()
+    let completedLookups = 0
     const pendingLookups = Array.from(
       { length: 8 },
       (_, i) =>
@@ -332,24 +526,27 @@ describe("libuv threadpool isolation under slow upstream DNS", () => {
           lookupPublicAddress(
             `slow-school-${i}.univ.fr`,
             { all: true },
-            () => resolve(),
+            () => {
+              completedLookups++
+              resolve()
+            },
             ac.signal,
           )
         }),
     )
 
     try {
-      // Give c-ares a tick to dispatch all 8 UDP queries (16 A+AAAA packets).
-      await new Promise((resolve) => setTimeout(resolve, 15))
-      const started = performance.now()
+      // Wait deterministically until c-ares has dispatched UDP queries.
+      await dispatched
       const compressed = await gzipFastAsync(payload)
-      const elapsedMs = performance.now() - started
 
       expect(compressed.byteLength).toBeGreaterThan(0)
-      // Must stay well below the 400 ms DNS timeout (no libuv threadpool block).
-      expect(elapsedMs).toBeLessThan(100)
+      // All 8 black-holed DNS lookups must still be pending when gzip finishes:
+      // if DNS occupied libuv's 4-thread pool, gzip could not complete first.
+      expect(completedLookups).toBe(0)
     } finally {
       ac.abort()
+      slowResolver.cancel()
       await Promise.all(pendingLookups)
       blackHole.close()
     }

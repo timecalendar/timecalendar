@@ -127,17 +127,75 @@ describe("ExportGuideV1Controller", () => {
     expect(first.gzipBuffer.byteLength).toBeLessThan(
       first.bodyBuffer.byteLength,
     )
+    expect(first.etag).toMatch(/^"[a-f0-9]{64}"$/)
+    expect(first.gzipEtag).toMatch(/^"[a-f0-9]{64}"$/)
+    expect(first.gzipEtag).not.toBe(first.etag)
   })
 
-  it("serves pre-gzipped bytes when gzip is accepted and raw JSON otherwise, with Vary: Accept-Encoding", async () => {
+  it("serves pre-gzipped bytes and identity bytes with distinct strong ETags and Vary: Accept-Encoding", async () => {
     const gzipped = await get().set("Accept-Encoding", "gzip").expect(200)
     expect(gzipped.headers["content-encoding"]).toBe("gzip")
     expect(gzipped.headers.vary).toMatch(/accept-encoding/i)
+    expect(gzipped.headers.etag).toMatch(/^"[a-f0-9]{64}"$/)
 
     const plain = await get().set("Accept-Encoding", "identity").expect(200)
     expect(plain.headers["content-encoding"]).toBeUndefined()
     expect(plain.headers.vary).toMatch(/accept-encoding/i)
-    expect(plain.headers.etag).toBe(gzipped.headers.etag)
+    expect(plain.headers.etag).toMatch(/^"[a-f0-9]{64}"$/)
+    expect(plain.headers.etag).not.toBe(gzipped.headers.etag)
     expect(plain.text).toBe(gzipped.text)
   })
+
+  it("returns 304 for matching same-encoding strong ETag and 200 for cross-encoding ETag", async () => {
+    const gzipped = await get().set("Accept-Encoding", "gzip").expect(200)
+    const plain = await get().set("Accept-Encoding", "identity").expect(200)
+
+    const gzipNotModified = await get()
+      .set("Accept-Encoding", "gzip")
+      .set("If-None-Match", gzipped.headers.etag)
+      .expect(304)
+    expect(gzipNotModified.text).toBe("")
+    expect(gzipNotModified.headers.etag).toBe(gzipped.headers.etag)
+    expect(gzipNotModified.headers.vary).toMatch(/accept-encoding/i)
+
+    const plainNotModified = await get()
+      .set("Accept-Encoding", "identity")
+      .set("If-None-Match", plain.headers.etag)
+      .expect(304)
+    expect(plainNotModified.text).toBe("")
+    expect(plainNotModified.headers.etag).toBe(plain.headers.etag)
+    expect(plainNotModified.headers.vary).toMatch(/accept-encoding/i)
+
+    // Cross-encoding validators must NOT return 304 (RFC 9110 §8.8.3.3).
+    const gzipWithPlainEtag = await get()
+      .set("Accept-Encoding", "gzip")
+      .set("If-None-Match", plain.headers.etag)
+      .expect(200)
+    expect(gzipWithPlainEtag.headers["content-encoding"]).toBe("gzip")
+    expect(gzipWithPlainEtag.headers.etag).toBe(gzipped.headers.etag)
+    expect(gzipWithPlainEtag.text).toBe(gzipped.text)
+
+    const plainWithGzipEtag = await get()
+      .set("Accept-Encoding", "identity")
+      .set("If-None-Match", gzipped.headers.etag)
+      .expect(200)
+    expect(plainWithGzipEtag.headers["content-encoding"]).toBeUndefined()
+    expect(plainWithGzipEtag.headers.etag).toBe(plain.headers.etag)
+    expect(plainWithGzipEtag.text).toBe(plain.text)
+  })
+
+  it.each(["br", "deflate"])(
+    "does not let global compression middleware re-compress identity responses for Accept-Encoding: %s",
+    async (encoding) => {
+      const plain = await get().set("Accept-Encoding", "identity").expect(200)
+      const response = await get().set("Accept-Encoding", encoding).expect(200)
+
+      expect(response.headers["content-encoding"]).toBeUndefined()
+      expect(response.headers.etag).toBe(plain.headers.etag)
+      expect(Number(response.headers["content-length"])).toBe(
+        Buffer.byteLength(plain.text, "utf8"),
+      )
+      expect(response.text).toBe(plain.text)
+    },
+  )
 })
