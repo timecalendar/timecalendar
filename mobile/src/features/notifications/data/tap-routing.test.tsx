@@ -332,7 +332,7 @@ describe("useNotificationTapRouting", () => {
     await mount()
     expect(sync).toHaveBeenCalledTimes(1)
     // Joins a running refresh.
-    expect(sync).toHaveBeenCalledWith()
+    expect(sync).toHaveBeenCalledWith({ staleWhileRevalidate: true })
     expect(push).toHaveBeenCalledWith("/event-details/u-cold")
   })
 
