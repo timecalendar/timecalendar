@@ -171,8 +171,11 @@ describe("SearchScreen", () => {
     const row = screen.getByTestId("search-result-eco-next")
     const [highlight] = within(row).getAllByTestId("list-row-highlight")
     expect(highlight?.props.children).toBe("Économie")
-    // In two days: neither Today nor Tomorrow, so a short weekday + day.
-    expect(row.props.accessibilityValue.text).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/)
+    // In two days: neither Today nor Tomorrow, so a short weekday + day. At the
+    // end of December, that day is in another year, and the row says which one.
+    expect(row.props.accessibilityValue.text).toMatch(
+      /^[A-Z][a-z]{2} \d{1,2}( Jan \d{4})?$/,
+    )
     expect(within(row).getByText("Amphi Érasme, Mme Dupré")).toBeTruthy()
   })
 

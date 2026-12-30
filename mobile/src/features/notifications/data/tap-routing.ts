@@ -163,10 +163,11 @@ export function useNotificationTapRouting(): void {
     }
 
     // The tap that launched the app joins the launch refresh, which began after
-    // it and so already holds its change.
+    // it: the classes that the server had saved already hold its change. It asks
+    // in the same way as that refresh, or a second request would follow.
     function handleLaunchTap(message: RemoteMessage): void {
       if (isSecondOfPair(message, "launch")) return
-      void sync()
+      void sync({ staleWhileRevalidate: true })
       routeTap(message)
     }
 
