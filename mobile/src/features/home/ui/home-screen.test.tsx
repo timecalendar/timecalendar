@@ -11,6 +11,7 @@ import {
   STATES,
 } from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
+import { HeaderHeightContext } from "expo-router/react-navigation"
 import { Platform, ScrollView, Share, StyleSheet } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 
@@ -303,6 +304,30 @@ describe("HomeScreen", () => {
       pathname: "/onboarding/school",
       params: { source: "home" },
     })
+  })
+
+  it("centers the setup view between the header and the tab bar on iOS", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue(noCalendars)
+    const view = await render(
+      <HeaderHeightContext.Provider value={177}>
+        <HomeScreen />
+      </HeaderHeightContext.Provider>,
+    )
+    expect(screen.getByTestId("home-responsive-owner")).toHaveStyle({
+      paddingTop: 177,
+    })
+    expect(screen.getByTestId("home-scroll")).toHaveProp(
+      "contentInsetAdjustmentBehavior",
+      "never",
+    )
+    await view.unmount()
+
+    mockUseUserCalendarsSnapshot.mockReturnValue(heldCalendars)
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-scroll")).toHaveProp(
+      "contentInsetAdjustmentBehavior",
+      "automatic",
+    )
   })
 
   it("says that a calendar is no longer updated", async () => {
