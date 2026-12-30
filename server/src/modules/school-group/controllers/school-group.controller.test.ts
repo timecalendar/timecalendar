@@ -28,6 +28,35 @@ describe("CalendarSyncController", () => {
       expect(body).toBeDefined()
       expect(body.groups[0].text).toBe("Group 1")
     })
+
+    it("negotiates br, gzip, and identity per Accept-Encoding q values", async () => {
+      const schoolGroup = await schoolGroupFactory().create({
+        groups: [
+          { text: "Licence Informatique Étoile", value: "1", children: [] },
+        ],
+      })
+
+      const plain = await request(app)
+        .get(`/schools/${schoolGroup.school.id}/school-group`)
+        .set("Accept-Encoding", "identity")
+        .expect(200)
+      const brotli = await request(app)
+        .get(`/schools/${schoolGroup.school.id}/school-group`)
+        .set("Accept-Encoding", "br, gzip")
+        .expect(200)
+      const brDisabled = await request(app)
+        .get(`/schools/${schoolGroup.school.id}/school-group`)
+        .set("Accept-Encoding", "br;q=0, gzip;q=1")
+        .expect(200)
+
+      expect(plain.headers["content-encoding"]).toBeUndefined()
+      expect(plain.headers["vary"]).toMatch(/Accept-Encoding/i)
+      expect(brotli.headers["content-encoding"]).toBe("br")
+      expect(brotli.headers["vary"]).toMatch(/Accept-Encoding/i)
+      expect(brotli.body).toEqual(plain.body)
+      expect(brDisabled.headers["content-encoding"]).toBe("gzip")
+      expect(brDisabled.body).toEqual(plain.body)
+    })
   })
 
   describe("PUT /schools/:schoolId/school-group", () => {

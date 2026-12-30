@@ -6,8 +6,10 @@ import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import {
   CALENDAR_NOT_FOUND_MESSAGE,
   findSchoolGroupsFn,
+  findSchoolGroupsRawFn,
   INVALID_TOKENS_MESSAGE,
   refreshCalendarsFn,
+  refreshCalendarsRawFn,
   renameCalendarFn,
 } from "./calendarServerFns"
 
@@ -173,7 +175,51 @@ describe("renameCalendarFn", () => {
   })
 })
 
-describe("refreshCalendarsFn", () => {
+describe("refreshCalendarsFn (legacy)", () => {
+  it("returns the parsed CalendarRefresh JSON contract for already-open tabs", async () => {
+    server.use(
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json({
+          calendars: [
+            {
+              calendar: {
+                id: "cal-1",
+                token: TOKEN,
+                name: "L3 Info",
+                schoolId: null,
+                schoolName: null,
+                lastUpdatedAt: "2026-12-11T10:00:00.000Z",
+              },
+              events: [],
+            },
+          ],
+          statuses: [{ token: TOKEN, status: "found" }],
+        }),
+      ),
+    )
+
+    const result = await refreshCalendarsFn({ data: { tokens: [TOKEN] } })
+    expect(result).not.toBeInstanceOf(Response)
+    expect(result).toEqual({
+      calendars: [
+        {
+          calendar: {
+            id: "cal-1",
+            token: TOKEN,
+            name: "L3 Info",
+            schoolId: null,
+            schoolName: null,
+            lastUpdatedAt: "2026-12-11T10:00:00.000Z",
+          },
+          events: [],
+        },
+      ],
+      missing: [],
+    })
+  })
+})
+
+describe("refreshCalendarsRawFn", () => {
   it("passes through raw JSON and ETag, and forwards If-None-Match for 304 responses", async () => {
     const ETAG = '"abc123def456"'
     const seenIfNoneMatch: (string | null)[] = []
@@ -197,7 +243,7 @@ describe("refreshCalendarsFn", () => {
       }),
     )
 
-    const first = await refreshCalendarsFn({ data: { tokens: [TOKEN] } })
+    const first = await refreshCalendarsRawFn({ data: { tokens: [TOKEN] } })
     expect(first).toBeInstanceOf(Response)
     expect(first.status).toBe(200)
     expect(first.headers.get("etag")).toBe(ETAG)
@@ -207,7 +253,7 @@ describe("refreshCalendarsFn", () => {
       statuses: [{ token: TOKEN, status: "found" }],
     })
 
-    const second = await refreshCalendarsFn({
+    const second = await refreshCalendarsRawFn({
       data: { tokens: [TOKEN], etag: ETAG },
     })
     expect(second).toBeInstanceOf(Response)
@@ -223,7 +269,7 @@ describe("refreshCalendarsFn", () => {
     server.use(http.post(`${TEST_API_URL}/v1/calendars/sync`, handler))
 
     await expect(
-      refreshCalendarsFn({
+      refreshCalendarsRawFn({
         data: { tokens: [TOKEN], etag: '"abc"\r\nX-Injected: 1' },
       }),
     ).rejects.toThrow(INVALID_TOKENS_MESSAGE)
@@ -231,8 +277,8 @@ describe("refreshCalendarsFn", () => {
   })
 })
 
-describe("findSchoolGroupsFn", () => {
-  it("passes through raw JSON and falls back to an empty group list on backend error", async () => {
+describe("findSchoolGroupsFn (legacy)", () => {
+  it("returns mapped SchoolGroup[] and falls back to [] on backend error for already-open tabs", async () => {
     server.use(
       http.get(`${TEST_API_URL}/schools/school-1/school-group`, () =>
         HttpResponse.json({
@@ -242,6 +288,34 @@ describe("findSchoolGroupsFn", () => {
     )
 
     const ok = await findSchoolGroupsFn({ data: { schoolId: "school-1" } })
+    expect(ok).not.toBeInstanceOf(Response)
+    expect(ok).toEqual([{ text: "L3", value: "l3", children: [] }])
+
+    server.use(
+      http.get(
+        `${TEST_API_URL}/schools/school-1/school-group`,
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+    )
+
+    const fallback = await findSchoolGroupsFn({
+      data: { schoolId: "school-1" },
+    })
+    expect(fallback).toEqual([])
+  })
+})
+
+describe("findSchoolGroupsRawFn", () => {
+  it("passes through raw JSON and falls back to an empty group list on backend error", async () => {
+    server.use(
+      http.get(`${TEST_API_URL}/schools/school-1/school-group`, () =>
+        HttpResponse.json({
+          groups: [{ text: "L3", value: "l3", children: [] }],
+        }),
+      ),
+    )
+
+    const ok = await findSchoolGroupsRawFn({ data: { schoolId: "school-1" } })
     expect(ok).toBeInstanceOf(Response)
     expect(ok.status).toBe(200)
     expect(await ok.json()).toEqual({
@@ -255,7 +329,7 @@ describe("findSchoolGroupsFn", () => {
       ),
     )
 
-    const fallback = await findSchoolGroupsFn({
+    const fallback = await findSchoolGroupsRawFn({
       data: { schoolId: "school-1" },
     })
     expect(fallback).toBeInstanceOf(Response)

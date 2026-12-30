@@ -1,6 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo } from "react"
 import {
   type CalendarSyncHistory,
+  clearAppliedSyncEtag,
+  recordAppliedSyncEtag,
   useCalendarSyncQuery,
 } from "../data/queries/calendars"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
@@ -33,24 +36,40 @@ const refreshesOnReturn = (history: CalendarSyncHistory) =>
  * does when the timetable is old enough (see `calendarFreshness.ts`).
  */
 export function useCalendarSync() {
+  const queryClient = useQueryClient()
   const calendars = useWorkspaceStore((state) => state.calendars)
   const eventCache = useWorkspaceStore((state) => state.eventCache)
+  // One that the server no longer has can be without a token. Stabilize the
+  // array reference by value so calendar metadata updates (e.g. `lastSyncedAt`)
+  // do not re-trigger the apply effect or cancel its completion handler.
+  const tokensKey = [...new Set(calendars.flatMap((c) => c.token || []))]
+    .sort()
+    .join("\0")
   const tokens = useMemo(
-    // One that the server no longer has can be without a token.
-    () => [...new Set(calendars.flatMap((c) => c.token || []))].sort(),
-    [calendars],
+    () => (tokensKey ? tokensKey.split("\0") : []),
+    [tokensKey],
   )
 
   const query = useCalendarSyncQuery(tokens, refreshesOnReturn)
 
   useEffect(() => {
-    if (query.data && !query.data.unchanged)
-      void workspaceActions.applySyncResults(
-        query.data.calendars,
-        query.data.syncedAt,
-        query.data.missing,
-      )
-  }, [query.data])
+    const data = query.data
+    if (!data || data.unchanged) return
+    let cancelled = false
+    void workspaceActions
+      .applySyncResults(data.calendars, data.syncedAt, data.missing)
+      .then((applied) => {
+        if (cancelled) return
+        if (applied && data.responseEtag) {
+          recordAppliedSyncEtag(queryClient, tokens, data)
+        } else {
+          clearAppliedSyncEtag(queryClient, tokens)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [query.data, queryClient, tokens])
 
   const unchangedSyncedAt = query.data?.unchanged ? query.data.syncedAt : null
   const lastSyncedAt = useMemo(() => {

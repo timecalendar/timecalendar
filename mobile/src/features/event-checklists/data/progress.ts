@@ -1,4 +1,11 @@
-import { loadTasksOfNow, readTasks, type Task, useTasks } from "./tasks"
+import {
+  loadTasksOfNow,
+  readTasks,
+  type Task,
+  type TaskBook,
+  useTasks,
+} from "./tasks"
+import type { StudentTimetable } from "./timetable"
 
 export interface ChecklistProgress {
   completed: number
@@ -40,8 +47,13 @@ export function readChecklistProgress(
 /** The same from the database itself, for a read without a screen. */
 export function loadChecklistProgress(
   dateKeys: readonly string[],
+  options?: {
+    getTimetable?: (() => StudentTimetable) | undefined
+    tasks?: TaskBook | undefined
+  },
 ): ChecklistProgressMap {
-  return progressOf(loadTasksOfNow().byDate, dateKeys)
+  const book = options?.tasks ?? loadTasksOfNow(options?.getTimetable)
+  return progressOf(book.byDate, dateKeys)
 }
 
 /** One reactive, set-oriented checklist read for a whole summary screen. */

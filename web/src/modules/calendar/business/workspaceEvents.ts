@@ -2,6 +2,7 @@ import type { ExamMark } from "@timecalendar/client-core/classes"
 import {
   type ExamOverridesLookup,
   type ExamOverridesSet,
+  type ExamResolution,
   getSubjectExamOverride,
   resolveExamStatus,
   toExamOverridesLookup,
@@ -22,6 +23,17 @@ import {
 // calendars, restyled by the student's local subject rules.
 
 const NO_CLASS: ReadonlySet<string> = new Set()
+const MAX_SUBJECT_KEY_CACHE = 4096
+const subjectKeyCache = new Map<string, SubjectKey>()
+
+const cachedSubjectKey = (rawTitle: string): SubjectKey => {
+  let key = subjectKeyCache.get(rawTitle)
+  if (key !== undefined) return key
+  key = subjectKeyOf(rawTitle)
+  if (subjectKeyCache.size >= MAX_SUBJECT_KEY_CACHE) subjectKeyCache.clear()
+  subjectKeyCache.set(rawTitle, key)
+  return key
+}
 
 /** The mark of the class itself, a cleared one too, replaces those of its id. */
 const withExamOfClass = (
@@ -37,6 +49,8 @@ const withExamOfClass = (
         dismissedUids: exam === "dismissed" ? new Set([uid]) : NO_CLASS,
       }
 
+const EMPTY_TAGS: readonly string[] = []
+
 /**
  * Applies local subject rules (custom title, OKLCH color, emoji, note) and
  * tri-state exam overrides onto merged workspace events. Pure and instant.
@@ -48,24 +62,70 @@ export function applyWorkspaceOverrides(
   examOfClass: ExamOfClass = () => undefined,
 ): WorkspaceEvent[] {
   const lookup = toExamOverridesLookup(examOverrides)
+  const hasUidOverrides =
+    lookup.forcedUids.size > 0 || lookup.dismissedUids.size > 0
+  const examCache = new Map<string, ExamResolution>()
+
   return events.map((event) => {
     const rawTitle = event.originalTitle ?? event.title
-    const key = subjectKeyOf(rawTitle)
+    const key = cachedSubjectKey(rawTitle)
     const rule = key ? subjects[key] : undefined
     const displayTitle = formatSubjectDisplayTitle(cutTitle(rawTitle), rule)
-    // Looked up in what the student saved, which is cut.
-    const uid = cutClassId(event.uid)
-    const exam = examOfClass({ ...event, title: rawTitle })
-    const resolution = resolveExamStatus(
-      {
-        uid,
-        originalTitle: rawTitle,
-        type: event.type,
-        title: rule?.customTitle ?? rawTitle,
-        tags: event.tags.map((tag) => tag.name),
-      },
-      withExamOfClass(lookup, exam, uid),
+    const exam = examOfClass(
+      event.originalTitle === undefined ? event : { ...event, title: rawTitle },
     )
+    const uid =
+      exam !== undefined || hasUidOverrides ? cutClassId(event.uid) : ""
+    const hasPerUidOverride =
+      exam !== undefined ||
+      (hasUidOverrides &&
+        (lookup.forcedUids.has(uid) || lookup.dismissedUids.has(uid)))
+
+    let resolution: ExamResolution
+    if (!hasPerUidOverride) {
+      const tagsKey =
+        event.tags.length === 0
+          ? ""
+          : event.tags.length === 1
+            ? event.tags[0]!.name
+            : event.tags.map((tag) => tag.name).join("\0")
+      const cacheKey = `${event.type}\0${rawTitle}\0${rule?.customTitle ?? ""}\0${tagsKey}`
+      const cached = examCache.get(cacheKey)
+      if (cached) {
+        resolution = cached
+      } else {
+        const tagNames =
+          event.tags.length === 0
+            ? EMPTY_TAGS
+            : event.tags.map((tag) => tag.name)
+        resolution = resolveExamStatus(
+          {
+            uid: "",
+            originalTitle: rawTitle,
+            type: event.type,
+            title: rule?.customTitle ?? rawTitle,
+            tags: tagNames,
+          },
+          lookup,
+        )
+        examCache.set(cacheKey, resolution)
+      }
+    } else {
+      resolution = resolveExamStatus(
+        {
+          uid,
+          originalTitle: rawTitle,
+          type: event.type,
+          title: rule?.customTitle ?? rawTitle,
+          tags:
+            event.tags.length === 0
+              ? EMPTY_TAGS
+              : event.tags.map((tag) => tag.name),
+        },
+        withExamOfClass(lookup, exam, uid),
+      )
+    }
+
     const effectiveType = resolution.isExam
       ? "exam"
       : event.type === "exam"
@@ -99,7 +159,7 @@ export function collectDistinctSubjects(
   >()
   for (const event of rawEvents) {
     const rawTitle = event.originalTitle ?? event.title
-    const key = subjectKeyOf(rawTitle)
+    const key = cachedSubjectKey(rawTitle)
     if (!key) continue
     const existing = byKey.get(key)
     if (existing) {
@@ -166,12 +226,7 @@ export function mergeVisibleEvents(
   for (const calendar of calendars) {
     if (!calendar.visible) continue
     for (const event of eventsFor(calendar)) {
-      const key = [
-        calendar.id,
-        event.uid,
-        event.start,
-        subjectKeyOf(event.title),
-      ].join(":")
+      const key = `${calendar.id}:${event.uid}:${event.start}:${cachedSubjectKey(event.title)}`
       if (seen.has(key)) continue
       seen.add(key)
       merged.push({
@@ -183,10 +238,15 @@ export function mergeVisibleEvents(
       })
     }
   }
-  return merged.sort(
-    (a, b) =>
-      a.start.localeCompare(b.start) ||
-      a.end.localeCompare(b.end) ||
-      a.title.localeCompare(b.title),
+  return merged.sort((a, b) =>
+    a.start < b.start
+      ? -1
+      : a.start > b.start
+        ? 1
+        : a.end < b.end
+          ? -1
+          : a.end > b.end
+            ? 1
+            : a.title.localeCompare(b.title),
   )
 }

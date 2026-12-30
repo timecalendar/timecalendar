@@ -86,6 +86,13 @@ const ERROR = { state: "error" } as const
 const RETRY_DELAYS = [1_000, 5_000, 30_000] as const
 const SANITIZED_SYNC_ERROR = "Notification subscription synchronization failed"
 
+function calendarIdsKey(items: readonly { id: string }[]): string {
+  return items
+    .map((calendar) => calendar.id)
+    .sort()
+    .join("\n")
+}
+
 export function createNotificationSyncRuntime(
   dependencies: NotificationSyncRuntimeDependencies,
 ): NotificationSyncRuntime {
@@ -111,6 +118,7 @@ export function createNotificationSyncRuntime(
     ready: false,
     revision: "pending",
   }
+  let calendarsKey = ""
   let locale: NotificationSubscriptionCreateLocale = "fr"
   let timezone = "Europe/Paris"
 
@@ -502,12 +510,11 @@ export function createNotificationSyncRuntime(
       if (live && permission === "authorized") markAndAccept()
     },
     updateCalendars(nextCalendars) {
-      if (
-        calendars.ready === nextCalendars.ready &&
-        calendars.revision === nextCalendars.revision
-      ) {
+      const nextKey = calendarIdsKey(nextCalendars.calendars)
+      if (calendars.ready === nextCalendars.ready && calendarsKey === nextKey) {
         return
       }
+      calendarsKey = nextKey
       calendars = {
         calendars: [...nextCalendars.calendars],
         ready: nextCalendars.ready,
@@ -531,6 +538,7 @@ export function createNotificationSyncRuntime(
       permission = "unknown"
       token = undefined
       calendars = { calendars: [], ready: false, revision: "pending" }
+      calendarsKey = ""
       dependencies.clearRegisteredTokens?.()
       dependencies.setPendingNativeDelete?.(false)
       dependencies.resetIntent()

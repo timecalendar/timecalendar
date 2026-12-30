@@ -23,6 +23,8 @@ import {
   hasTextBeside,
   isOtherText,
   joinTasks,
+  OfferIndex,
+  type OfferLookup,
   offerOver,
 } from "./earlierOffers"
 import { getOwnerEvent } from "./items"
@@ -245,13 +247,8 @@ function offerEvent(
   tasks: readonly Lost[],
 ): void {
   const { ref, fields, isDeletedHere } = event
-  const alone = draft.offers.filter(
-    (offer) =>
-      !offer.closed &&
-      offer.kind === "task" &&
-      getOwnerEvent(offer.fields) === ref.record,
-  )
-  const present = draft.offers.find((offer) => keyOf(offer) === keyOf(ref))
+  const alone = draft.offerIndex.openTaskOffersOfEvent(ref.record)
+  const present = draft.findOffer(ref)
   const isMissed = [event, ...tasks].some((lost) => lost.isMissed)
   if (!fields || !(isMissed || alone.length > 0)) return
   const offeredTasks = [
@@ -278,7 +275,6 @@ function offerEvent(
     ]),
   }
   offerOver(draft, {
-    offers: draft.offers,
     next,
     joined: alone,
     held: [event, ...tasks].flatMap(({ held }) => held ?? []),
@@ -321,19 +317,17 @@ function offerTask(deletions: Deletions, task: Lost): void {
   const offerAlone = (item: LocalRecord, earlier: readonly LocalRecord[]) => {
     const line = { ...item, tasks: [], deletedHere: isDeletedHere }
     const next = { ...line, offeredAt: now, closed: false, restored: false }
-    offerOver(draft, { offers: draft.offers, next, held: earlier, now })
+    offerOver(draft, { next, held: earlier, now })
   }
   const event = getOwnerEvent(fields)
   if (event !== null && !find(eventRef(event))) {
-    const present = draft.offers.find(
-      (offer) => keyOf(offer) === keyOf(eventRef(event)),
-    )
+    const present = draft.findOffer(eventRef(event))
     if (present) {
       const isOffered = present.tasks.some((one) => keyOf(one) === keyOf(ref))
       if (isOffered && !isMissed) return
       const tasks = joinTasks([...present.tasks, { ...ref, fields }])
       const next = { ...present, tasks }
-      offerOver(draft, { offers: draft.offers, next, held, now })
+      offerOver(draft, { next, held, now })
       return
     }
     // The student already brought the event back: the task joins it.
@@ -403,31 +397,39 @@ export function applyDeletions(deletions: Deletions): void {
     )
   }
   // The tasks that the server never knew have no deletion of their own.
-  const orphans = draft.records
-    .filter(
-      (one) =>
-        one.kind === "task" &&
-        isEvent.has(getOwnerEvent(one.fields) ?? "") &&
-        !isElsewhere(one),
-    )
-    .map(({ kind, record }) =>
-      lose(draft, { kind, record }, isLeft({ kind, record })),
-    )
+  const orphans =
+    isEvent.size === 0
+      ? []
+      : draft.records
+          .filter(
+            (one) =>
+              one.kind === "task" &&
+              isEvent.has(getOwnerEvent(one.fields) ?? "") &&
+              !isElsewhere(one),
+          )
+          .map(({ kind, record }) =>
+            lose(draft, { kind, record }, isLeft({ kind, record })),
+          )
 
   const isOver = new Set(over.map(({ id }) => id))
   const living = [...new Map(over.map((ref) => [keyOf(ref), ref])).values()]
     .map((ref) => loseChanges(draft, ref, isOver, find))
     .filter(({ isMissed }) => isMissed)
   const all = [...lost, ...orphans, ...living]
+  const tasksByEvent = new Map<string, Lost[]>()
+  for (const item of all) {
+    const owner = ownerOf(item)
+    if (owner === null) continue
+    const list = tasksByEvent.get(owner)
+    if (list) list.push(item)
+    else tasksByEvent.set(owner, [item])
+  }
+  const eventSet = new Set(events)
   for (const event of events)
-    offerEvent(
-      deletions,
-      event,
-      all.filter((task) => ownerOf(task) === event.ref.record),
-    )
+    offerEvent(deletions, event, tasksByEvent.get(event.ref.record) ?? [])
   // An event that the account still has keeps its tasks, and is offered alone too.
   for (const item of all)
-    if (!events.includes(item) && !isKnown.has(ownerOf(item) ?? ""))
+    if (!eventSet.has(item) && !isKnown.has(ownerOf(item) ?? ""))
       offerTask(deletions, item)
 }
 
@@ -494,9 +496,6 @@ const isAwaited = (
   items.some((item) =>
     [restoredRef, besideRef].some((getRef) => sending.has(keyOf(getRef(item)))),
   )
-
-const getSendingFields = (queue: readonly QueueRow[], find: Find): Sending =>
-  new Map([...getSending(queue)].map(([key, ref]) => [key, find(ref)]))
 
 const getFieldsOf = (
   records: readonly LocalRecord[],
@@ -603,13 +602,17 @@ function getIsRead({
  * Returns what is left of the line.
  */
 function moveUnread(
-  draft: Pick<Draft, "offers" | "offer" | "dropOffer">,
+  draft: Pick<Draft, "offers" | "offer" | "dropOffer" | "offerIndex">,
   offer: OfferedText,
   unread: readonly LocalRecord[],
   find: Find,
-  { offers, now }: Pick<Before, "offers" | "now">,
+  {
+    getOffers,
+    now,
+  }: { readonly getOffers: () => OfferLookup; readonly now: Instant },
 ): OfferedText {
   if (unread.length === 0) return offer
+  const offers = getOffers()
   // Its item is back with another text: a line there would close.
   const isTaken = (line: LocalRecord) => {
     const shown = find(restoredRef(line))
@@ -644,7 +647,7 @@ function moveUnread(
       closed: false,
       restored: false,
     }
-    offerOver(draft, { offers: draft.offers, next, isLost: true, now })
+    offerOver(draft, { next, isLost: true, now })
   }
   return left
 }
@@ -735,29 +738,39 @@ function getIsLost(
  * about each of its items. A text that lost meanwhile has a line of its own.
  */
 export function closeRestored(
-  draft: Pick<Draft, "offers" | "offer" | "dropOffer" | "queue">,
+  draft: Pick<
+    Draft,
+    "offers" | "offer" | "dropOffer" | "findOffer" | "offerIndex" | "queue"
+  >,
   find: Find,
   before: Closing,
 ): void {
   const { offers, queue } = draft
   if (offers.length === 0) return
-  const sending = getSendingFields(queue, find)
+  const sendingRows = getSending(queue)
+  const sending: Sending = new Map(
+    [...sendingRows].map(([key, ref]) => [key, find(ref)]),
+  )
   // Few pages ask it.
   let isRead: ReturnType<typeof getIsRead> | null = null
   let isLost: ReturnType<typeof getIsLost> | null = null
+  let pageOffers: OfferIndex | null = null
   let hasMoved = false
   // As they were before the first one closed: their order changes nothing.
-  const page = { offers, now: before.now }
+  const page = {
+    getOffers: () => (pageOffers ??= new OfferIndex(offers)),
+    now: before.now,
+  }
   for (const offer of offers) {
     // A text of a line before this one is in it now, or took it along.
-    if (hasMoved && !draft.offers.includes(offer)) continue
+    if (hasMoved && draft.findOffer(offer) !== offer) continue
     const items = getItems(offer)
     if (offer.restored) {
       isLost ??= getIsLost(before, find, offers)
       const lost = items.filter(isLost)
       const left = moveUnread(draft, offer, lost, find, page)
       hasMoved ||= lost.length > 0
-      if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)
+      if (!isAwaited(items, sendingRows)) draft.dropOffer(offer)
       else if (left !== offer)
         draft.offer({ ...left, closed: true, restored: true })
       continue

@@ -1,4 +1,5 @@
 import {
+  type QueryClient,
   useMutation,
   useQuery,
   useQueryClient,
@@ -10,11 +11,11 @@ import { getSchools } from "@/modules/school/data/queries/schools"
 import { openWorkspace, useWorkspaceStore } from "../../store/calendarStore"
 import type { CalendarRefresh, SchoolGroup } from "../../types"
 import {
-  findSchoolGroupsFn,
+  findSchoolGroupsRawFn,
   getSchoolGroupsIcalUrlFn,
   importCalendarFn,
   renameCalendarFn,
-  refreshCalendarsFn,
+  refreshCalendarsRawFn,
 } from "../calendarServerFns"
 import { parseCalendarRefresh } from "../mappers/calendarRefresh"
 import { mapSchoolGroups, mapSchoolOptions } from "../mappers/schools"
@@ -28,26 +29,139 @@ export const calendarKeys = {
   schoolGroups: (schoolId: string) => ["school-groups", schoolId] as const,
 }
 
-type SyncQueryData = CalendarRefresh & {
+export type SyncQueryData = CalendarRefresh & {
   syncedAt: string
-  etag?: string
+  /** Server ETag for this response; only becomes reusable after workspace apply succeeds. */
+  responseEtag?: string
   unchanged?: boolean
+}
+
+type AppliedSyncEtag = {
+  etag: string
+  appliedAt: string
+  calendars: readonly { id: string; token: string }[]
+  missing: readonly { id: string; token: string }[]
+}
+
+const appliedSyncEtags = new WeakMap<
+  QueryClient,
+  Map<string, AppliedSyncEtag>
+>()
+
+const tokensSignature = (tokens: readonly string[]) => JSON.stringify(tokens)
+
+const getClientEtagMap = (queryClient: QueryClient) => {
+  let map = appliedSyncEtags.get(queryClient)
+  if (!map) {
+    map = new Map()
+    appliedSyncEtags.set(queryClient, map)
+  }
+  return map
+}
+
+/**
+ * Records an ETag ONLY after `applySyncResults` has committed `data` to the
+ * workspace store, binding it to the applied calendar IDs and timestamp.
+ */
+export function recordAppliedSyncEtag(
+  queryClient: QueryClient,
+  tokens: readonly string[],
+  data: SyncQueryData,
+): void {
+  const key = tokensSignature(tokens)
+  if (
+    !data.responseEtag ||
+    queryClient.getQueryData<SyncQueryData>(calendarKeys.sync(tokens)) !== data
+  ) {
+    return
+  }
+  const { calendars } = useWorkspaceStore.getState()
+  const byToken = new Map(
+    calendars.map((calendar) => [calendar.token, calendar]),
+  )
+  const appliedCalendars: { id: string; token: string }[] = []
+  for (const { calendar } of data.calendars) {
+    const saved = byToken.get(calendar.token)
+    if (!saved) {
+      clearAppliedSyncEtag(queryClient, tokens)
+      return
+    }
+    appliedCalendars.push({ id: saved.id, token: saved.token })
+  }
+  const appliedMissing: { id: string; token: string }[] = []
+  for (const token of data.missing) {
+    const saved = byToken.get(token)
+    if (!saved) {
+      clearAppliedSyncEtag(queryClient, tokens)
+      return
+    }
+    appliedMissing.push({ id: saved.id, token: saved.token })
+  }
+  // Only cache an ETag when every requested token is accounted for (present in
+  // calendars or missing); an unsaved server calendar must keep fetching full.
+  const covered = new Set([
+    ...appliedCalendars.map((entry) => entry.token),
+    ...appliedMissing.map((entry) => entry.token),
+  ])
+  if (!tokens.every((token) => covered.has(token))) {
+    clearAppliedSyncEtag(queryClient, tokens)
+    return
+  }
+  getClientEtagMap(queryClient).set(key, {
+    etag: data.responseEtag,
+    appliedAt: data.syncedAt,
+    calendars: appliedCalendars,
+    missing: appliedMissing,
+  })
+}
+
+export function clearAppliedSyncEtag(
+  queryClient: QueryClient,
+  tokens: readonly string[],
+): void {
+  appliedSyncEtags.get(queryClient)?.delete(tokensSignature(tokens))
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-const canSendEtag = (
-  previous: SyncQueryData | undefined,
+const readReusableAppliedEtag = (
+  queryClient: QueryClient,
   tokens: readonly string[],
-): previous is SyncQueryData & { etag: string } => {
-  if (!previous?.etag) return false
-  const missing = new Set(previous.missing)
-  const { eventCache } = useWorkspaceStore.getState()
-  return (
-    previous.calendars.every(({ calendar }) => calendar.token in eventCache) &&
-    tokens.every((token) => missing.has(token) || token in eventCache)
+  previous: SyncQueryData | undefined,
+): AppliedSyncEtag | undefined => {
+  if (!previous) return undefined
+  const key = tokensSignature(tokens)
+  const map = appliedSyncEtags.get(queryClient)
+  const entry = map?.get(key)
+  if (!entry) return undefined
+
+  const { calendars, eventCache } = useWorkspaceStore.getState()
+  const byToken = new Map(
+    calendars.map((calendar) => [calendar.token, calendar]),
   )
+
+  const matchesApplied =
+    entry.calendars.every(({ id, token }) => {
+      const saved = byToken.get(token)
+      return (
+        saved !== undefined &&
+        saved.id === id &&
+        !saved.missingAt &&
+        saved.lastSyncedAt === entry.appliedAt &&
+        eventCache[token]?.syncedAt === entry.appliedAt
+      )
+    }) &&
+    entry.missing.every(({ id, token }) => {
+      const saved = byToken.get(token)
+      return saved !== undefined && saved.id === id && Boolean(saved.missingAt)
+    })
+
+  if (!matchesApplied) {
+    map?.delete(key)
+    return undefined
+  }
+  return entry
 }
 
 /** What this tab's requests for the current calendars gave so far. */
@@ -77,6 +191,7 @@ export function useCalendarSyncQuery(
   const queryClient = useQueryClient()
   const activeKey = calendarKeys.sync(tokens)
   const activeKeySignature = JSON.stringify(activeKey)
+  const activeTokensSignature = tokensSignature(tokens)
 
   useEffect(() => {
     // Discard any in-flight or cached sync for a previous token set so a late
@@ -91,15 +206,22 @@ export function useCalendarSyncQuery(
       queryKey: calendarKeys.syncRoot(),
       predicate: isSuperseded,
     })
-  }, [queryClient, activeKeySignature])
+    const etagMap = appliedSyncEtags.get(queryClient)
+    if (etagMap) {
+      for (const key of etagMap.keys()) {
+        if (key !== activeTokensSignature) etagMap.delete(key)
+      }
+    }
+  }, [queryClient, activeKeySignature, activeTokensSignature])
 
   return useQuery({
     queryKey: activeKey,
-    queryFn: async ({ queryKey }): Promise<SyncQueryData> => {
+    queryFn: async ({ queryKey, client }): Promise<SyncQueryData> => {
       const syncedAt = new Date().toISOString()
-      const previous = queryClient.getQueryData<SyncQueryData>(queryKey)
-      const etag = canSendEtag(previous, tokens) ? previous.etag : undefined
-      const answer = await refreshCalendarsFn({
+      const previous = client.getQueryData<SyncQueryData>(queryKey)
+      const reusable = readReusableAppliedEtag(client, tokens, previous)
+      const etag = reusable?.etag
+      const answer = await refreshCalendarsRawFn({
         data: { tokens: [...tokens], ...(etag ? { etag } : {}) },
       })
       if (answer instanceof Response) {
@@ -110,23 +232,29 @@ export function useCalendarSyncQuery(
           isNotModified ||
           (isRecord(payload) && payload.unchanged === true)
         ) {
-          if (!previous || !etag)
+          if (!previous || !reusable)
             throw new Error("Unexpected 304 without cached timetable")
+          if (responseEtag && responseEtag !== reusable.etag) {
+            reusable.etag = responseEtag
+          }
           return {
             ...previous,
             syncedAt,
             unchanged: true,
-            etag: responseEtag ?? etag,
+            responseEtag: responseEtag ?? reusable.etag,
           }
         }
+        // A fresh 200 supersedes any previously applied ETag until applied.
+        clearAppliedSyncEtag(client, tokens)
         const refresh = parseCalendarRefresh(payload, tokens)
         return {
           ...refresh,
           syncedAt,
           unchanged: false,
-          ...(responseEtag ? { etag: responseEtag } : {}),
+          ...(responseEtag ? { responseEtag } : {}),
         }
       }
+      clearAppliedSyncEtag(client, tokens)
       return {
         ...(answer as CalendarRefresh),
         syncedAt,
@@ -175,7 +303,7 @@ export function useSchoolGroupsQuery(schoolId: string) {
   return useSuspenseQuery({
     queryKey: calendarKeys.schoolGroups(schoolId),
     queryFn: async (): Promise<SchoolGroup[]> => {
-      const answer = await findSchoolGroupsFn({ data: { schoolId } })
+      const answer = await findSchoolGroupsRawFn({ data: { schoolId } })
       if (!(answer instanceof Response)) return answer
       const payload: unknown = await answer.json()
       return mapSchoolGroups(isRecord(payload) ? payload.groups : undefined)
@@ -241,13 +369,14 @@ export function useRenameCalendarMutation() {
       // Cancel any sync that started before this rename committed so a late
       // response carrying the previous name cannot overwrite the cache.
       await queryClient.cancelQueries({ queryKey: calendarKeys.syncRoot() })
+      appliedSyncEtags.delete(queryClient)
       queryClient.setQueriesData<SyncQueryData>(
         { queryKey: calendarKeys.syncRoot() },
         (cached) =>
           cached
             ? {
                 ...cached,
-                etag: undefined,
+                responseEtag: undefined,
                 unchanged: false,
                 calendars: cached.calendars.map((entry) =>
                   entry.calendar.token === token

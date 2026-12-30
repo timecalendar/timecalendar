@@ -4,7 +4,10 @@ import {
   getTimezonePreference,
   resolveTimezone,
 } from "@/features/settings/prefs"
-import { readShownEvents } from "@/features/widgets/data"
+import {
+  readShownEvents,
+  type SharedTimetableSnapshot,
+} from "@/features/widgets/data"
 import i18n from "@/i18n"
 
 import { watchRange, type WatchTimetable } from "./build-document"
@@ -19,11 +22,15 @@ export const readLanguageAndZone = () => ({
  * What the document is made of, from the database as it is now: the reading of the widgets,
  * for more days. It throws when the database cannot be read: the watch keeps what it has.
  */
-export function readWatchTimetable(now: Date): WatchTimetable {
+export function readWatchTimetable(
+  now: Date,
+  snapshot?: SharedTimetableSnapshot,
+): WatchTimetable {
   const languageAndZone = readLanguageAndZone()
   return {
     ...readShownEvents(watchRange(now, languageAndZone.timeZone), {
       withWrongHours: true,
+      snapshot,
     }),
     ...languageAndZone,
     now,

@@ -13,42 +13,75 @@ import { isBackendResetCut } from "@/features/environment/data/reset-cut"
 import { isLegacyImportSettled } from "@/features/legacy-migration/data/runtime"
 import { updateWatchForMessage } from "@/features/watch/data"
 import {
+  createSharedTimetableSnapshot,
   readWidgetSnapshot,
   setWidgetSnapshot,
+  type SharedTimetableSnapshot,
+  widgetSnapshotContentKey,
   type WidgetSnapshotV1,
 } from "@/features/widgets/data"
 import { initializeSchema } from "@/startup"
+import { getString, setString, STORAGE_KEYS } from "@/storage"
 
 import { reportFailure } from "./failures"
 import { type MessageResult, recordBackgroundStep } from "./native-bridge"
 
-type Receiver = (summary: WidgetSnapshotV1, end: number) => Promise<void>
+type Receiver = (
+  summary: WidgetSnapshotV1,
+  end: number,
+  snapshot: SharedTimetableSnapshot,
+) => Promise<boolean>
+
+async function publishWidgetSnapshotIfChanged(
+  summary: WidgetSnapshotV1,
+): Promise<boolean> {
+  const key = widgetSnapshotContentKey(summary)
+  if (getString(STORAGE_KEYS.widgetLastPublishedKey) === key) {
+    return false
+  }
+  await setWidgetSnapshot(JSON.stringify(summary))
+  try {
+    setString(STORAGE_KEYS.widgetLastPublishedKey, key)
+  } catch {
+    // Best-effort dedupe key; never fails snapshot publication.
+  }
+  return true
+}
 
 /** Who gets the next classes after a refresh in the background. None waits for another. */
 const RECEIVERS: Readonly<Record<string, Receiver>> = {
-  widgets: (summary) => setWidgetSnapshot(JSON.stringify(summary)),
-  // It reads its own 14 days, only for a student who has a watch.
-  watch: (_, end) => updateWatchForMessage(end),
+  widgets: (summary) => publishWidgetSnapshotIfChanged(summary),
+  // It reads its own 14 days, only for a student who has a watch, reusing the
+  // timetable/marks/tasks snapshot already read for widgets.
+  watch: async (_, end, snapshot) => {
+    const before = getString(STORAGE_KEYS.watchLastSent)
+    await updateWatchForMessage(end, snapshot)
+    return getString(STORAGE_KEYS.watchLastSent) !== before
+  },
 }
 
 async function giveToAll(
   summary: WidgetSnapshotV1,
   end: number,
-): Promise<void> {
+  snapshot: SharedTimetableSnapshot,
+): Promise<boolean> {
+  let publishedAny = false
   await Promise.all(
     Object.entries(RECEIVERS).map(async ([name, give]) => {
       try {
-        await give(summary, end)
+        const published = await give(summary, end, snapshot)
+        if (published) publishedAny = true
         recordBackgroundStep(`${name} done`)
       } catch {
         reportFailure(name)
       }
     }),
   )
+  return publishedAny
 }
 
 let lastGiven:
-  | { refresh: Promise<CalendarSyncOutcome>; done: Promise<void> }
+  | { refresh: Promise<CalendarSyncOutcome>; done: Promise<boolean> }
   | undefined
 
 /**
@@ -58,16 +91,16 @@ let lastGiven:
 async function giveSummaryOnce(
   refresh: Promise<CalendarSyncOutcome>,
   end: number,
-): Promise<"given" | "too late"> {
+): Promise<"published" | "unchanged" | "too late"> {
   if (lastGiven?.refresh !== refresh) {
     if (Date.now() >= end) return "too late"
-    const summary = readWidgetSnapshot()
+    const snapshot = createSharedTimetableSnapshot()
+    const summary = readWidgetSnapshot(new Date(), snapshot)
     recordBackgroundStep("summary read")
     if (Date.now() >= end) return "too late"
-    lastGiven = { refresh, done: giveToAll(summary, end) }
+    lastGiven = { refresh, done: giveToAll(summary, end, snapshot) }
   }
-  await lastGiven.done
-  return "given"
+  return (await lastGiven.done) ? "published" : "unchanged"
 }
 
 /** Something else comes first on this phone. The next opening ends it. */
@@ -157,8 +190,9 @@ export async function refreshInBackground({
     if ((outcome.savedAt ?? Date.now()) >= saveUntil) return failed("deadline")
 
     part = "summary"
-    if ((await waitUntil(end, giveSummaryOnce(refresh, end))) === "too late")
-      reportFailure("deadline")
+    const summaryResult = await waitUntil(end, giveSummaryOnce(refresh, end))
+    if (summaryResult === "too late") reportFailure("deadline")
+    if (outcome.notModified && summaryResult === "unchanged") return "noData"
     return "newData"
   } catch {
     return failed(part)

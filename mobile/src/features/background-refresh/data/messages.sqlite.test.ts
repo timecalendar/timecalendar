@@ -8,7 +8,12 @@ import {
   db,
   legacyMigrationRepository,
   userCalendars,
+  writeSyncOperations,
 } from "@/db"
+import {
+  remove as removeUserCalendar,
+  upsert as upsertUserCalendar,
+} from "@/features/calendar-sources/data/user-calendars"
 import {
   isPassiveRefreshDue,
   resetCalendarSyncCoordinatorForTests,
@@ -98,6 +103,9 @@ jest.mock("@/features/watch/data/native-bridge", () => {
 
 /** A Monday morning. */
 const NOW = Date.parse("2026-10-26T05:00:00.000Z")
+
+const isCalendarEventWrite = (source: string) =>
+  /^(?:insert into|update) "calendar_events"/iu.test(source)
 const SECOND = 1000
 
 /** The answer of a server that never comes, or a request that does not hear its end. */
@@ -210,6 +218,7 @@ beforeEach(() => {
   mockSetSnapshot.mockReset().mockResolvedValue(undefined)
   mockDeliveries.clear()
   resetCalendarSyncCoordinatorForTests()
+  remove(STORAGE_KEYS.widgetLastPublishedKey)
   listenToBackgroundMessages()
   asked = []
   mockSteps = []
@@ -668,7 +677,7 @@ describe("with a timetable", () => {
 
   it("gives them to the widgets when writing them took the last seconds", async () => {
     database.onExecute = (source) => {
-      if (source.startsWith('insert into "calendar_events"')) clockAt(22)
+      if (isCalendarEventWrite(source)) clockAt(22)
     }
     await settle(receive("m-1"))
     expect(roomsInWidgets()).toEqual(["B12"])
@@ -677,7 +686,7 @@ describe("with a timetable", () => {
 
   it("does not read the summary after iOS ended the message", async () => {
     database.onExecute = (source) => {
-      if (source.startsWith('insert into "calendar_events"')) clockAt(24)
+      if (isCalendarEventWrite(source)) clockAt(24)
     }
     await settle(receive("m-1"))
     expect(roomsInDatabase()).toEqual(["B12"])
@@ -702,11 +711,7 @@ describe("with a timetable", () => {
     const messages = [receive("m-1", { late: 3 }), receive("m-2")]
     await pass(0)
     database.onExecute = (source) => {
-      if (
-        asked.length > 1 &&
-        source.startsWith('insert into "calendar_events"')
-      )
-        clockAt(21)
+      if (asked.length > 1 && isCalendarEventWrite(source)) clockAt(21)
     }
     await settle(Promise.all([ofScreen, ...messages]))
     expect(roomsInWidgets()).toEqual(["B12"])
@@ -819,7 +824,7 @@ describe("with a timetable", () => {
   ])("when %s begins", (_, begin) => {
     const beginAtTheFirstClass = () => {
       database.onExecute = (source) => {
-        if (source.startsWith('insert into "calendar_events"')) begin()
+        if (isCalendarEventWrite(source)) begin()
       }
     }
 
@@ -884,12 +889,276 @@ describe("with a timetable", () => {
 
   it("ends the message when the timetable cannot be written, and keeps the old one", async () => {
     database.onExecute = (source) => {
-      if (source.startsWith('insert into "calendar_events"'))
-        throw new Error("disk full")
+      if (isCalendarEventWrite(source)) throw new Error("disk full")
     }
     await receive("m-1")
     expect(steps().slice(-2)).toEqual(["failed: event-write", "m-1 finished"])
     database.onExecute = undefined
     expect(roomsInDatabase()).toEqual(["A01"])
+  })
+
+  describe("conditional ETag 304 safety and rolling background snapshots", () => {
+    it("invalidates ETag when calendar B is removed and re-added while calendar A still has rows", async () => {
+      const etag = '"etag-ab"'
+      const seenIfNoneMatch: (string | null)[] = []
+      const twoCalAnswer = refreshAnswer([
+        {
+          calendar: { id: "cal-1", token: "token-cal-1", name: "cal-1" },
+          events: [
+            {
+              type: "cm",
+              color: "#1E88E5",
+              groupColor: "#0D47A1",
+              uid: "a-class",
+              title: "Algebra",
+              startsAt: "2026-10-26T10:00:00.000Z",
+              endsAt: "2026-10-26T11:00:00.000Z",
+              location: "A01",
+              allDay: false,
+              description: null,
+              teachers: [],
+              tags: [],
+              fields: { canceled: false },
+              exportedAt: "2026-10-26T04:00:00.000Z",
+            },
+          ],
+        },
+        {
+          calendar: { id: "cal-2", token: "token-cal-2", name: "cal-2" },
+          events: [
+            {
+              type: "cm",
+              color: "#1E88E5",
+              groupColor: "#0D47A1",
+              uid: "b-class",
+              title: "Physics",
+              startsAt: "2026-10-26T12:00:00.000Z",
+              endsAt: "2026-10-26T13:00:00.000Z",
+              location: "B02",
+              allDay: false,
+              description: null,
+              teachers: [],
+              tags: [],
+              fields: { canceled: false },
+              exportedAt: "2026-10-26T04:00:00.000Z",
+            },
+          ],
+        },
+      ])
+
+      global.fetch = (async (url: string, init: RequestInit) => {
+        if (new URL(url).pathname !== REFRESH) {
+          return {
+            status: 200,
+            headers: new Headers(),
+            text: () => Promise.resolve(JSON.stringify({ items: [] })),
+          }
+        }
+        const headers = new Headers(init.headers)
+        const inm = headers.get("if-none-match")
+        seenIfNoneMatch.push(inm)
+        if (inm === etag) {
+          return {
+            status: 304,
+            headers: new Headers({ etag }),
+            text: () => Promise.resolve(""),
+          }
+        }
+        return {
+          status: 200,
+          headers: new Headers({ etag }),
+          text: () => Promise.resolve(JSON.stringify(twoCalAnswer)),
+        }
+      }) as never
+
+      insertCalendars("cal-2")
+      await syncCalendars()
+      expect(
+        db
+          .select({ id: calendarEvents.userCalendarId })
+          .from(calendarEvents)
+          .all()
+          .map((row) => row.id)
+          .sort(),
+      ).toEqual(["cal-1", "cal-2"])
+
+      // Remove calendar B (deletes B's rows while A keeps its rows) and re-add B with the same id+token.
+      await removeUserCalendar("cal-2")
+      await upsertUserCalendar({
+        id: "cal-2",
+        token: "token-cal-2",
+        name: "cal-2",
+        schoolName: undefined,
+        schoolId: undefined,
+        lastUpdatedAt: new Date(NOW),
+        createdAt: new Date(NOW),
+        visible: true,
+      })
+
+      // Next sync MUST NOT send If-None-Match (which would get 304 and leave B permanently empty).
+      await syncCalendars()
+      expect(seenIfNoneMatch).toEqual([null, null])
+      expect(
+        db
+          .select({ id: calendarEvents.userCalendarId })
+          .from(calendarEvents)
+          .all()
+          .map((row) => row.id)
+          .sort(),
+      ).toEqual(["cal-1", "cal-2"])
+    })
+
+    it("invalidates ETag on putBack() so restored calendars re-sync unconditionally", async () => {
+      const etag = '"etag-putback"'
+      const seenIfNoneMatch: (string | null)[] = []
+
+      global.fetch = (async (url: string, init: RequestInit) => {
+        if (new URL(url).pathname !== REFRESH) {
+          return {
+            status: 200,
+            headers: new Headers(),
+            text: () => Promise.resolve(JSON.stringify({ items: [] })),
+          }
+        }
+        const headers = new Headers(init.headers)
+        const inm = headers.get("if-none-match")
+        seenIfNoneMatch.push(inm)
+        if (inm === etag) {
+          return {
+            status: 304,
+            headers: new Headers({ etag }),
+            text: () => Promise.resolve(""),
+          }
+        }
+        return {
+          status: 200,
+          headers: new Headers({ etag }),
+          text: () => Promise.resolve(JSON.stringify(algebraIn("B12"))),
+        }
+      }) as never
+
+      // Set aside snapshot with room A01, then sync to B12 (saving ETag).
+      writeSyncOperations([
+        { do: "setAside", savedAt: new Date(NOW).toISOString() },
+      ])
+      await syncCalendars()
+      expect(roomsInDatabase()).toEqual(["B12"])
+
+      // Restore the older set-aside copy (room A01).
+      writeSyncOperations([{ do: "putBack" }])
+      expect(roomsInDatabase()).toEqual(["A01"])
+
+      // Next sync MUST omit If-None-Match and fetch B12 instead of keeping A01 via 304.
+      await syncCalendars()
+      expect(seenIfNoneMatch).toEqual([null, null])
+      expect(roomsInDatabase()).toEqual(["B12"])
+    })
+
+    it("rebuilds 7-day widget and watch snapshots on background 304 when the date rolls forward, and suppresses identical ones", async () => {
+      const etag = '"etag-rolling"'
+      const rollingAnswer = refreshAnswer([
+        {
+          calendar: { id: "cal-1", token: "token-cal-1", name: "cal-1" },
+          events: [
+            {
+              type: "cm",
+              color: "#1E88E5",
+              groupColor: "#0D47A1",
+              uid: "day-1-class",
+              title: "Day 1",
+              startsAt: "2026-10-26T10:00:00.000Z",
+              endsAt: "2026-10-26T11:00:00.000Z",
+              location: "R1",
+              allDay: false,
+              description: null,
+              teachers: [],
+              tags: [],
+              fields: { canceled: false },
+              exportedAt: "2026-10-26T04:00:00.000Z",
+            },
+            {
+              type: "cm",
+              color: "#1E88E5",
+              groupColor: "#0D47A1",
+              uid: "day-8-class",
+              title: "Day 8",
+              // 7 days + 5 hours after NOW (outside Day 1's 7-day widget horizon, inside Day 2's).
+              startsAt: "2026-11-02T10:00:00.000Z",
+              endsAt: "2026-11-02T11:00:00.000Z",
+              location: "R8",
+              allDay: false,
+              description: null,
+              teachers: [],
+              tags: [],
+              fields: { canceled: false },
+              exportedAt: "2026-10-26T04:00:00.000Z",
+            },
+          ],
+        },
+      ])
+
+      const seenStatuses: number[] = []
+      global.fetch = (async (url: string, init: RequestInit) => {
+        if (new URL(url).pathname !== REFRESH) {
+          return {
+            status: 200,
+            headers: new Headers(),
+            text: () => Promise.resolve(JSON.stringify({ items: [] })),
+          }
+        }
+        const headers = new Headers(init.headers)
+        if (headers.get("if-none-match") === etag) {
+          seenStatuses.push(304)
+          return {
+            status: 304,
+            headers: new Headers({ etag }),
+            text: () => Promise.resolve(""),
+          }
+        }
+        seenStatuses.push(200)
+        return {
+          status: 200,
+          headers: new Headers({ etag }),
+          text: () => Promise.resolve(JSON.stringify(rollingAnswer)),
+        }
+      }) as never
+
+      falseWatch.tell({ isAppInstalled: true })
+      // Seed SQLite + ETag with Day 1 and Day 8 classes.
+      await syncCalendars()
+
+      // 1. Background push on Day 1 gets 304 -> builds initial Day 1 widget & watch snapshot.
+      await receive("m-day1-a")
+      expect(seenStatuses).toEqual([200, 304])
+      expect(mockSetSnapshot).toHaveBeenCalledTimes(1)
+      expect(
+        (
+          JSON.parse(mockSetSnapshot.mock.calls[0]![0]) as WidgetSnapshotV1
+        ).events.map((e) => e.uid),
+      ).toEqual(["day-1-class"])
+      expect(falseWatch.sent).toHaveLength(1)
+      expect(mockResults["m-day1-a"]).toBe("newData")
+
+      // 2. Second background push 1 hour later on Day 1 gets 304 -> identical widget & watch content -> suppressed!
+      jest.setSystemTime(NOW + 60 * 60 * 1000)
+      await receive("m-day1-b")
+      expect(seenStatuses).toEqual([200, 304, 304])
+      expect(mockSetSnapshot).toHaveBeenCalledTimes(1)
+      expect(falseWatch.sent).toHaveLength(1)
+      expect(mockResults["m-day1-b"]).toBe("noData")
+
+      // 3. Next day (Day 2, +24h): server STILL returns 304, but rolling 7-day window now includes Day 8!
+      jest.setSystemTime(NOW + 24 * 60 * 60 * 1000)
+      await receive("m-day2")
+      expect(seenStatuses).toEqual([200, 304, 304, 304])
+      expect(mockSetSnapshot).toHaveBeenCalledTimes(2)
+      expect(
+        (
+          JSON.parse(mockSetSnapshot.mock.calls[1]![0]) as WidgetSnapshotV1
+        ).events.map((e) => e.uid),
+      ).toEqual(["day-8-class"])
+      expect(falseWatch.sent).toHaveLength(2)
+      expect(mockResults["m-day2"]).toBe("newData")
+    })
   })
 })

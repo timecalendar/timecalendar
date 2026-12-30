@@ -8,6 +8,7 @@ import {
 import type { CalendarRow } from "./workspaceRows"
 import {
   type EventCache,
+  isLater,
   mergeTimetables,
   toSavedCalendars,
 } from "./workspaceView"
@@ -19,15 +20,31 @@ import type { WorkspaceWork } from "./workspaceWriter"
 /**
  * Saves a refresh: the timetables that came back, and which calendars the
  * server no longer has. An answer older than what is saved changes nothing.
- * Resolves to the timetables that were not too old.
+ * Resolves to the timetables that were not too old and whether every calendar
+ * and missing verdict in `refresh` was applied to the workspace.
  */
 export const applyRefresh =
-  (refresh: Refresh): WorkspaceWork<SyncedCalendar[]> =>
+  (
+    refresh: Refresh,
+  ): WorkspaceWork<{ news: SyncedCalendar[]; applied: boolean }> =>
   async (tx) => {
-    const news = newsOf(refresh, await tx.all("calendars"))
+    const calendars = await tx.all("calendars")
+    const news = newsOf(refresh, calendars)
+    const rejectedMissing = refresh.missing.some((token) => {
+      const row = calendars.find((calendar) => calendar.token === token)
+      return (
+        !row ||
+        (row.lastSyncedAt !== undefined &&
+          !isLater(refresh.syncedAt, row.lastSyncedAt))
+      )
+    })
     await saveMissing(verdictsOf(refresh))(tx)
-    await applySyncResults(news, refresh.syncedAt)(tx)
-    return news
+    const appliedTokens = await applySyncResults(news, refresh.syncedAt)(tx)
+    const applied =
+      !rejectedMissing &&
+      news.length === refresh.calendars.length &&
+      appliedTokens.length === refresh.calendars.length
+    return { news, applied }
   }
 
 /**

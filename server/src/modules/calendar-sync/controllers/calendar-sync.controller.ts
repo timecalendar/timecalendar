@@ -30,7 +30,7 @@ import {
   type ImportOutcome,
   recordImport,
 } from "modules/import-failure/import-metrics"
-import { acceptsGzip } from "modules/shared/http/accept-encoding"
+import { pickEncoding } from "modules/shared/http/accept-encoding"
 
 @Controller("calendars")
 @ApiTags("Calendars")
@@ -103,7 +103,7 @@ export class CalendarSyncController {
           payload,
           { signal },
           {
-            wantsGzip: acceptsGzip(request.headers?.["accept-encoding"]),
+            encoding: pickEncoding(request.headers?.["accept-encoding"]),
             ifNoneMatch: request.headers?.["if-none-match"],
           },
         )

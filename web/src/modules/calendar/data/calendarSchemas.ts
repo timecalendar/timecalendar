@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import { IMPORT_FAILURE_REASONS } from "@timecalendar/client-core/import-recovery"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { z } from "zod"

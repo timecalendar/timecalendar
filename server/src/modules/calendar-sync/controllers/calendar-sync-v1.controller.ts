@@ -16,7 +16,7 @@ import {
 import { SyncCalendarsV1Response } from "modules/calendar-sync/models/dto/sync-calendars-v1-response.dto"
 import { SyncCalendarsDto } from "modules/calendar-sync/models/dto/sync-calendars.dto"
 import { CalendarSyncAllService } from "modules/calendar-sync/services/calendar-sync-all.service"
-import { acceptsGzip } from "modules/shared/http/accept-encoding"
+import { pickEncoding } from "modules/shared/http/accept-encoding"
 
 /**
  * `POST /calendars/sync` answers a bare array, which cannot say that a calendar
@@ -49,7 +49,7 @@ export class CalendarSyncV1Controller {
           payload,
           { signal },
           {
-            wantsGzip: acceptsGzip(request.headers["accept-encoding"]),
+            encoding: pickEncoding(request.headers?.["accept-encoding"]),
             withStatuses: true,
             ifNoneMatch: request.headers["if-none-match"],
           },

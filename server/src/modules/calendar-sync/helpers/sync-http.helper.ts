@@ -50,8 +50,8 @@ export const sendSerializedCalendars = (
     return
   }
   response.setHeader("Content-Type", "application/json; charset=utf-8")
-  if (payload.gzipped) {
-    response.setHeader("Content-Encoding", "gzip")
+  if (payload.encoding !== "identity") {
+    response.setHeader("Content-Encoding", payload.encoding)
   }
   response.setHeader("Content-Length", payload.body.byteLength)
   response.status(status).end(payload.body)

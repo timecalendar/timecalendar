@@ -9,6 +9,7 @@ import {
   upsert as upsertUserCalendar,
 } from "@/features/calendar-sources/data/user-calendars"
 import { recordUnknownError } from "@/firebase"
+import { invalidateCalendarSyncEtag } from "@/storage"
 import { createTestQueryClient } from "@/test-support/query-client"
 import { refreshAnswer } from "@/test-support/refresh-answer"
 
@@ -928,53 +929,105 @@ describe("syncCalendars, without React", () => {
         status: "events-ready",
         metadata: "current",
         received: new Set(["cal-1"]),
+        notModified: true,
       })
       expect(result.current.isError).toBe(false)
       expect(mockReplaceAll).toHaveBeenCalledTimes(1)
       expect(mockUpdateNames).toHaveBeenCalledTimes(1)
     })
 
-    it("omits If-None-Match when token list changes or local events table is empty", async () => {
-      mockFetch.mockResolvedValueOnce(syncResponse)
-      mockReadResponseEtag.mockReturnValueOnce('"etag-1"')
+    it("omits If-None-Match when any non-empty calendar is missing rows in SQLite while another still has rows", async () => {
+      const calB = { ...calendarToken, id: "cal-2", token: "tok_456" }
+      mockFindAll.mockResolvedValue([calendarToken, calB])
+      const twoCalResponse = refreshAnswer([
+        {
+          calendar: { id: "cal-1", token: "tok_123", name: "ENSEEIHT" },
+          events: [dtoEvent],
+        },
+        {
+          calendar: { id: "cal-2", token: "tok_456", name: "TD" },
+          events: [{ ...dtoEvent, uid: "ev-2" }],
+        },
+      ])
+      mockFetch.mockResolvedValueOnce(twoCalResponse)
+      mockReadResponseEtag.mockReturnValueOnce('"etag-ab"')
       await syncCalendars()
 
-      // 1. Local SQLite emptied -> must not send If-None-Match.
-      const hasEventsSpy = jest
-        .spyOn(repository, "hasStoredCalendarEvents")
-        .mockReturnValueOnce(false)
-      mockFetch.mockResolvedValueOnce(syncResponse)
-      mockReadResponseEtag.mockReturnValueOnce('"etag-1"')
+      // Calendar A still has rows in SQLite, but Calendar B lost its rows -> MUST NOT send If-None-Match.
+      const populatedSpy = jest
+        .spyOn(repository, "readPopulatedCalendarIds")
+        .mockReturnValueOnce(new Set(["cal-1"]))
+      mockFetch.mockResolvedValueOnce(twoCalResponse)
+      mockReadResponseEtag.mockReturnValueOnce('"etag-ab"')
       await syncCalendars()
       expect(mockFetch.mock.calls[1]?.[1].headers).not.toHaveProperty(
         "If-None-Match",
       )
       expect(mockReplaceAll).toHaveBeenCalledTimes(2)
-      hasEventsSpy.mockRestore()
+      populatedSpy.mockRestore()
+    })
 
-      // 2. Token added -> must not send If-None-Match.
-      const added = { ...calendarToken, id: "cal-2", token: "tok_456" }
-      mockFindAll.mockResolvedValueOnce([calendarToken, added])
-      mockFetch.mockResolvedValueOnce(
-        refreshAnswer([
-          {
-            calendar: { id: "cal-1", token: "tok_123", name: "ENSEEIHT" },
-            events: [dtoEvent],
-          },
-          {
-            calendar: { id: "cal-2", token: "tok_456", name: "TD" },
-            events: [dtoEvent],
-          },
-        ]),
-      )
+    it("preserves 304 reuse for legitimately empty calendars", async () => {
+      const emptyResponse = refreshAnswer([
+        {
+          calendar: { id: "cal-1", token: "tok_123", name: "ENSEEIHT" },
+          events: [],
+        },
+      ])
+      mockFetch.mockResolvedValueOnce(emptyResponse)
+      mockReadResponseEtag.mockReturnValueOnce('"etag-empty"')
       await syncCalendars()
+
+      const populatedSpy = jest
+        .spyOn(repository, "readPopulatedCalendarIds")
+        .mockReturnValueOnce(new Set())
+      mockFetch.mockRejectedValueOnce(
+        new ApiError(304, undefined, null, '"etag-empty"'),
+      )
+      const outcome = await syncCalendars()
+      expect(mockFetch.mock.calls[1]?.[1].headers).toMatchObject({
+        "If-None-Match": '"etag-empty"',
+      })
+      expect(outcome).toMatchObject({
+        status: "events-ready",
+        metadata: "current",
+        received: new Set(["cal-1"]),
+        notModified: true,
+      })
+      expect(mockReplaceAll).toHaveBeenCalledTimes(1)
+      populatedSpy.mockRestore()
+    })
+
+    it("re-fetches unconditionally if local DB generation bumps while a conditional 304 request is in flight", async () => {
+      mockFetch.mockResolvedValueOnce(syncResponse)
+      mockReadResponseEtag.mockReturnValueOnce('"etag-race"')
+      await syncCalendars()
+
+      mockFetch
+        .mockImplementationOnce(async () => {
+          invalidateCalendarSyncEtag()
+          throw new ApiError(304, undefined, null, '"etag-race"')
+        })
+        .mockResolvedValueOnce(syncResponse)
+      mockReadResponseEtag.mockReturnValueOnce('"etag-race"')
+
+      const outcome = await syncCalendars()
+      expect(mockFetch).toHaveBeenCalledTimes(3)
+      expect(mockFetch.mock.calls[1]?.[1].headers).toMatchObject({
+        "If-None-Match": '"etag-race"',
+      })
       expect(mockFetch.mock.calls[2]?.[1].headers).not.toHaveProperty(
         "If-None-Match",
       )
-      expect(mockReplaceAll).toHaveBeenCalledTimes(3)
+      expect(mockReplaceAll).toHaveBeenCalledTimes(2)
+      expect(outcome).toMatchObject({
+        status: "events-ready",
+        metadata: "current",
+        received: new Set(["cal-1"]),
+      })
     })
 
-    it("returns empty received set on background 304 so iOS skips widget reload", async () => {
+    it("returns received calendar ids and notModified on background 304 so rolling widget/watch snapshots still rebuild", async () => {
       mockFetch.mockResolvedValueOnce(syncResponse)
       mockReadResponseEtag.mockReturnValueOnce('"etag-bg"')
       await syncCalendars()
@@ -989,7 +1042,8 @@ describe("syncCalendars, without React", () => {
       expect(outcome).toMatchObject({
         status: "events-ready",
         metadata: "current",
-        received: new Set(),
+        received: new Set(["cal-1"]),
+        notModified: true,
         hasNameError: false,
       })
       expect(mockReplaceAll).toHaveBeenCalledTimes(1)

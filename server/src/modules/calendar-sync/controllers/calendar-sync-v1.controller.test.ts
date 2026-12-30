@@ -225,7 +225,7 @@ describe("CalendarSyncV1Controller", () => {
     })
   })
 
-  it("compresses the answer like the first route", async () => {
+  it("compresses the answer like the first route and negotiates br vs gzip per RFC 9110", async () => {
     const calendar = await createCalendar()
 
     const plain = await sync([calendar.token])
@@ -234,10 +234,23 @@ describe("CalendarSyncV1Controller", () => {
     const gzipped = await sync([calendar.token])
       .set("Accept-Encoding", "gzip")
       .expect(200)
+    const brotli = await sync([calendar.token])
+      .set("Accept-Encoding", "br, gzip")
+      .expect(200)
+    const brDisallowed = await sync([calendar.token])
+      .set("Accept-Encoding", "br;q=0, gzip;q=1")
+      .expect(200)
 
     expect(plain.headers["content-encoding"]).toBeUndefined()
+    expect(plain.headers["vary"]).toMatch(/Accept-Encoding/i)
     expect(gzipped.headers["content-encoding"]).toBe("gzip")
+    expect(gzipped.headers["vary"]).toMatch(/Accept-Encoding/i)
     expect(gzipped.body).toEqual(plain.body)
+    expect(brotli.headers["content-encoding"]).toBe("br")
+    expect(brotli.headers["vary"]).toMatch(/Accept-Encoding/i)
+    expect(brotli.body).toEqual(plain.body)
+    expect(brDisallowed.headers["content-encoding"]).toBe("gzip")
+    expect(brDisallowed.body).toEqual(plain.body)
   })
 
   it("keeps the two routes apart in the cache", async () => {

@@ -78,7 +78,9 @@ test("creates an event without a calendar, edits, removes and undoes, after a re
   await expect(tile(page, "Dentiste")).toBeVisible()
   // The welcome screen that opened the form is gone.
   await expect(timetable(page)).toBeFocused()
+  await page.emulateMedia({ media: "print" })
   await expect(page.getByTestId("print-schedule")).toContainText("Dentiste")
+  await page.emulateMedia({ media: "screen" })
   // The import of a school calendar stays at hand.
   const notice = page.getByRole("note")
   await notice.getByRole("button", { name: "Ajouter un calendrier" }).click()
@@ -143,9 +145,11 @@ test("keeps the edits of two tabs, and what is typed in an open form", async ({
 
   // Read by this tab behind its form, which keeps the title that was typed and
   // shows the place of now, where nothing was typed.
-  await expect(page.getByTestId("print-schedule")).toContainText("Hôpital")
-  await expect(page.getByLabel("Titre")).toHaveValue("Orthodontiste")
   await expect(placeField(page)).toHaveValue("Hôpital")
+  await expect(page.getByLabel("Titre")).toHaveValue("Orthodontiste")
+  await page.emulateMedia({ media: "print" })
+  await expect(page.getByTestId("print-schedule")).toContainText("Hôpital")
+  await page.emulateMedia({ media: "screen" })
   await page.getByRole("button", { name: "Enregistrer" }).click()
   for (const tab of [page, other]) {
     await expect(details(tab, "Orthodontiste")).toContainText("Hôpital")
@@ -161,8 +165,10 @@ test("keeps the edits of two tabs, and what is typed in an open form", async ({
     .click()
   for (const tab of [page, other]) {
     await expect(tile(tab, "Orthodontiste")).toBeVisible()
-    await expect(tab.getByTestId("print-schedule")).toContainText("Hôpital")
     await expect(tab.getByRole("dialog")).toHaveCount(0)
+    await tab.emulateMedia({ media: "print" })
+    await expect(tab.getByTestId("print-schedule")).toContainText("Hôpital")
+    await tab.emulateMedia({ media: "screen" })
   }
 })
 

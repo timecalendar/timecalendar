@@ -1,6 +1,7 @@
 import { Logger } from "@nestjs/common"
 import eventTags from "modules/fetch/data/tags"
 import {
+  EventSource,
   EventTag,
   EventType,
   FetcherCalendarEvent,
@@ -49,7 +50,15 @@ export interface Reading {
  * too. When a line is doubtful, leave it in the notes: a missing teacher is
  * better than a room shown as a teacher.
  */
-export type SchoolReader = (event: FetcherCalendarEvent) => Reading
+export type SchoolReader = ((event: FetcherCalendarEvent) => Reading) & {
+  /**
+   * Extra per-event discriminator for per-batch template memoization when a
+   * reader inspects fields beyond title, location, description, allDay,
+   * duration, uid kind, type, and teachers (for example `event.start`).
+   * Return `null` to skip memoization for that event.
+   */
+  memoKey?: (event: FetcherCalendarEvent) => string | null
+}
 
 const LABEL_ICONS: Partial<Record<ReadingLabel, string>> = {
   "À distance": "link",
@@ -225,76 +234,125 @@ export const withoutPrivateLines = (description: string): string => {
 const isPrivateTitle = (title: string): boolean =>
   title.split(" - ").some(isPrivateNote)
 
-/** Puts what a reader found in the event, the same way for every school. */
-export const readWith =
-  (reader: SchoolReader): EventTransformPipe =>
-  (event) => {
-    const safeReading = readSafely(reader, event)
-    const reading = safeReading ?? {}
-    // Not an event of the school: a personal calendar stays as it is.
-    const isPersonal =
-      safeReading !== undefined && Object.keys(reading).length === 0
+export interface ReadTemplate {
+  title: string
+  location: string
+  type: EventType
+  /** `undefined` keeps `event.teachers` untouched. */
+  teachers: string[] | undefined
+  addedTags: EventTag[]
+  description: string
+  canceled: boolean
+  source: EventSource | undefined
+}
 
-    const readTitle = squeeze(reading.title ?? "")
-    const saysPrivateNote =
-      isPrivateTitle(readTitle) && !isPrivateTitle(event.title)
-    const title =
-      namesSomething(readTitle) && !saysPrivateNote ? readTitle : event.title
-    const location =
-      reading.location === undefined
-        ? event.location
-        : squeeze(reading.location)
-    const isRenamed = title !== event.title || location !== event.location
+export interface ComputedReadTemplate {
+  template: ReadTemplate
+  cacheable: boolean
+}
 
-    const writtenTitle = fold(event.title)
-    const type =
-      reading.type === EventType.EXAM &&
-      NOT_A_TEST.some((about) => about.test(writtenTitle))
-        ? typeWithoutTest(writtenTitle)
-        : (reading.type ?? event.type)
-    const typeTag = TYPE_TAGS[type]
-    const labels = unique(reading.labels ?? []).map(labelTag)
+export const computeReadTemplate = (
+  reader: SchoolReader,
+  event: FetcherCalendarEvent,
+): ComputedReadTemplate => {
+  const safeReading = readSafely(reader, event)
+  const reading = safeReading ?? {}
+  // Not an event of the school: a personal calendar stays as it is.
+  const isPersonal =
+    safeReading !== undefined && Object.keys(reading).length === 0
 
-    const teachers = reading.teachers
-      ? unique(reading.teachers.map(squeeze)).filter(canBeTeacher)
-      : event.teachers
+  const readTitle = squeeze(reading.title ?? "")
+  const saysPrivateNote =
+    isPrivateTitle(readTitle) && !isPrivateTitle(event.title)
+  const title =
+    namesSomething(readTitle) && !saysPrivateNote ? readTitle : event.title
+  const location =
+    reading.location === undefined ? event.location : squeeze(reading.location)
+  const isRenamed = title !== event.title || location !== event.location
 
-    const titleWords = wordsOf(title).join(" ")
-    const groups = uniqueByWords(
-      (reading.groups ?? []).map(squeeze).filter(Boolean),
-    ).filter((group) => wordsOf(group).join(" ") !== titleWords)
-    const notes = reading.notes?.filter((note) => !isPrivateNote(note))
-    const examDetails =
-      type === EventType.EXAM && notes
-        ? lostExamDetails(
-            event.title,
-            [title, ...teachers, ...notes, ...groups].join(" "),
-            reading.labels ?? [],
-          )
-        : []
+  const writtenTitle = fold(event.title)
+  const type =
+    reading.type === EventType.EXAM &&
+    NOT_A_TEST.some((about) => about.test(writtenTitle))
+      ? typeWithoutTest(writtenTitle)
+      : (reading.type ?? event.type)
+  const typeTag = TYPE_TAGS[type]
+  const labels = unique(reading.labels ?? []).map(labelTag)
 
-    return {
-      ...event,
+  const teachersFromReading = reading.teachers
+    ? unique(reading.teachers.map(squeeze)).filter(canBeTeacher)
+    : undefined
+  const effectiveTeachers = teachersFromReading ?? event.teachers
+
+  const titleWords = wordsOf(title).join(" ")
+  const groups = uniqueByWords(
+    (reading.groups ?? []).map(squeeze).filter(Boolean),
+  ).filter((group) => wordsOf(group).join(" ") !== titleWords)
+  const notes = reading.notes?.filter((note) => !isPrivateNote(note))
+  const examDetails =
+    type === EventType.EXAM && notes
+      ? lostExamDetails(
+          event.title,
+          [title, ...effectiveTeachers, ...notes, ...groups].join(" "),
+          reading.labels ?? [],
+        )
+      : []
+
+  const description = notes
+    ? describe(
+        groups,
+        [...examDetails, ...notes],
+        { title, location, teachers: effectiveTeachers },
+        type,
+      )
+    : isPersonal
+      ? event.description
+      : withoutPrivateLines(event.description)
+
+  const addedTags = [...(typeTag ? [typeTag] : []), ...labels]
+
+  return {
+    cacheable: safeReading !== undefined,
+    template: {
       title,
       location,
       type,
-      teachers,
-      tags: [...event.tags, ...(typeTag ? [typeTag] : []), ...labels],
-      description: notes
-        ? describe(
-            groups,
-            [...examDetails, ...notes],
-            { title, location, teachers },
-            type,
-          )
-        : isPersonal
-          ? event.description
-          : withoutPrivateLines(event.description),
-      fields: reading.canceled
-        ? { ...event.fields, canceled: true }
-        : event.fields,
-      ...(isRenamed
-        ? { source: { title: event.title, location: event.location } }
-        : {}),
-    }
+      teachers: teachersFromReading,
+      addedTags,
+      description,
+      canceled: Boolean(reading.canceled),
+      source: isRenamed
+        ? { title: event.title, location: event.location }
+        : undefined,
+    },
   }
+}
+
+export const applyReadTemplate = (
+  event: FetcherCalendarEvent,
+  template: ReadTemplate,
+): FetcherCalendarEvent => ({
+  ...event,
+  title: template.title,
+  location: template.location,
+  type: template.type,
+  teachers:
+    template.teachers !== undefined
+      ? template.teachers.slice()
+      : event.teachers,
+  tags:
+    event.tags.length === 0
+      ? template.addedTags.slice()
+      : [...event.tags, ...template.addedTags],
+  description: template.description,
+  fields: template.canceled
+    ? { ...event.fields, canceled: true }
+    : event.fields,
+  ...(template.source ? { source: { ...template.source } } : {}),
+})
+
+/** Puts what a reader found in the event, the same way for every school. */
+export const readWith =
+  (reader: SchoolReader): EventTransformPipe =>
+  (event) =>
+    applyReadTemplate(event, computeReadTemplate(reader, event).template)

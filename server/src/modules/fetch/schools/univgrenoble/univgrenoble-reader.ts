@@ -437,3 +437,9 @@ export const univgrenobleReader: SchoolReader = (event): Reading => {
     ]),
   }
 }
+
+const HAS_SLASH_DATE = /\d{1,2}\/\d{1,2}/
+univgrenobleReader.memoKey = (event) =>
+  HAS_SLASH_DATE.test(event.description)
+    ? `${event.start.getUTCMonth()}-${event.start.getUTCDate()}`
+    : ""

@@ -15,6 +15,7 @@ import {
   validateWith,
 } from "./calendarSchemas"
 import { parseCalendarRefresh } from "./mappers/calendarRefresh"
+import { mapSchoolGroups } from "./mappers/schools"
 
 // The workspace talks to the backend through these server functions: the
 // browser never needs CORS access to the API, and calendar tokens and iCal URLs
@@ -122,7 +123,22 @@ const syncTokens = async (tokens: string[]) => {
 
 // Not `syncCalendarsFn`: a page opened before this name existed expects a bare
 // list from that one, and must get an error rather than another shape.
+// Kept on its legacy JSON contract for already-open tabs during rolling
+// deployments; new clients call `refreshCalendarsRawFn`.
 export const refreshCalendarsFn = createServerFn({ method: "POST" })
+  .validator(validateWith(syncCalendarsInput, INVALID_TOKENS_MESSAGE))
+  .handler(({ data }) =>
+    syncTokens(data.tokens).catch((error: unknown) => {
+      throw toUserError(
+        error,
+        "L’actualisation a échoué. Vos cours déjà enregistrés restent affichés.",
+      )
+    }),
+  )
+
+// New server-function name so rolling deployments never send raw `Response`
+// payloads to tabs opened before this endpoint existed.
+export const refreshCalendarsRawFn = createServerFn({ method: "POST" })
   .validator(validateWith(syncCalendarsInput, INVALID_TOKENS_MESSAGE))
   .handler(async ({ data }): Promise<Response> => {
     const wantsGzip = clientAcceptsGzip()
@@ -226,7 +242,24 @@ export const renameCalendarFn = createServerFn({ method: "POST" })
     return { name }
   })
 
+// Kept on its legacy JSON contract for already-open tabs during rolling
+// deployments; new clients call `findSchoolGroupsRawFn`.
 export const findSchoolGroupsFn = createServerFn({ method: "POST" })
+  .validator(validateWith(findSchoolGroupsInput, "Invalid school id"))
+  .handler(({ data }) =>
+    createApiInstance(SchoolsApi)
+      .findSchoolGroups(data.schoolId)
+      .then(({ data: response }) =>
+        mapSchoolGroups(isRecord(response) ? response.groups : undefined),
+      )
+      // Schools without an API listing answer with an error: the dialog then
+      // offers the export assistant and an iCal link instead.
+      .catch(() => []),
+  )
+
+// New server-function name so rolling deployments never send raw `Response`
+// payloads to tabs opened before this endpoint existed.
+export const findSchoolGroupsRawFn = createServerFn({ method: "POST" })
   .validator(validateWith(findSchoolGroupsInput, "Invalid school id"))
   .handler(async ({ data }): Promise<Response> => {
     const wantsGzip = clientAcceptsGzip()

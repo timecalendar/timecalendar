@@ -1,13 +1,13 @@
 import { getClassMarkKey } from "@timecalendar/client-core/classes"
 
 import {
+  asc,
   calendarEvents,
   db,
   type DeviceWrite,
   inArray,
-  asc,
   placeLearned,
-  sql,
+  replaceCalendarEvents,
   type Transaction,
   userCalendars,
   writeDeviceData,
@@ -17,6 +17,7 @@ import {
   showMarksOfNewTimetable,
 } from "@/features/class-marks/data"
 import { replaceTimetable } from "@/features/event-checklists/data"
+import { invalidateCalendarSyncEtag } from "@/storage"
 
 type CalendarEventInsert = typeof calendarEvents.$inferInsert
 
@@ -25,14 +26,9 @@ type CalendarEventInsert = typeof calendarEvents.$inferInsert
 // query operators from @/db only; never drizzle-orm/expo-sqlite directly
 // (lint-enforced). The pure mappers convert at the row↔domain boundary.
 //
-// CI proves the query shape + the transactional drop+replace against the mocked
+// CI proves the query shape + the transactional replace against the mocked
 // seam; real table materialization + on-disk atomicity are on-device (the inbox
 // manual pass — there is no list-after-restart Maestro target this ship).
-
-// SQLite caps the number of bound variables per statement (~999); chunk the bulk
-// insert well under that. 17 columns × 50 rows = 850 binds, so 50 rows/chunk is
-// a safe, simple bound that never trips the limit.
-const INSERT_CHUNK_SIZE = 50
 
 // Replace the ENTIRE calendar_events table with the synced set — the Flutter
 // drop+replace strategy (`_store.drop()` then `addAll`). It takes ROWS (the
@@ -56,16 +52,22 @@ export async function replaceAll(rows: CalendarEventInsert[]): Promise<void> {
   db.transaction((tx) => {
     writeRows(tx, rows)
   })
+  invalidateCalendarSyncEtag()
   showMarksOfNewTimetable()
 }
 
-/** Whether SQLite currently holds at least one synced event row. */
-export function hasStoredCalendarEvents(): boolean {
-  if (typeof db.select !== "function") return true
-  return (
-    db.select({ uid: calendarEvents.uid }).from(calendarEvents).limit(1).all()
-      .length > 0
-  )
+/**
+ * Returns the set of `userCalendarId`s that currently hold at least one synced
+ * event row in SQLite, or `null` when the db seam is mocked without `select`.
+ */
+export function readPopulatedCalendarIds(): ReadonlySet<string> | null {
+  if (typeof db.select !== "function") return null
+  const rows = db
+    .select({ userCalendarId: calendarEvents.userCalendarId })
+    .from(calendarEvents)
+    .groupBy(calendarEvents.userCalendarId)
+    .all()
+  return new Set(rows.map((row) => row.userCalendarId))
 }
 
 export interface SyncCommit {
@@ -276,15 +278,7 @@ function writeRows(
       for (const row of kept) next.push(row)
     }
     assignDisplayIds(next)
-    // A WHERE keeps SQLite from skipping the update hook on a truncate.
-    tx.delete(calendarEvents)
-      .where(sql`1 = 1`)
-      .run()
-    for (let i = 0; i < next.length; i += INSERT_CHUNK_SIZE) {
-      tx.insert(calendarEvents)
-        .values(next.slice(i, i + INSERT_CHUNK_SIZE))
-        .run()
-    }
+    replaceCalendarEvents(tx, next)
     return written
   }
   return replaceTimetable(

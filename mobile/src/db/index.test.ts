@@ -4,7 +4,7 @@ import { openDatabaseSync } from "expo-sqlite"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 
-it("opens the one database with a busy timeout so concurrent writers wait instead of failing", () => {
+it("opens the one database with a busy timeout and WAL performance pragmas", () => {
   const handle = (openDatabaseSync as jest.Mock).mock.results[0]?.value as {
     execSync: jest.Mock
   }
@@ -12,6 +12,9 @@ it("opens the one database with a busy timeout so concurrent writers wait instea
     enableChangeListener: true,
   })
   expect(handle.execSync).toHaveBeenCalledWith("PRAGMA busy_timeout = 5000;")
+  expect(handle.execSync).toHaveBeenCalledWith(
+    "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -8000;",
+  )
 })
 
 // The native code of the iPhone looks at the file itself before it accepts a message in the

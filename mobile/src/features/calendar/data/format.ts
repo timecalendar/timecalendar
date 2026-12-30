@@ -11,7 +11,8 @@
 // never the zone.
 
 import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
+import { enUS } from "date-fns/locale/en-US"
+import { fr } from "date-fns/locale/fr"
 
 import { createLruCache } from "./lru-cache"
 
@@ -26,6 +27,7 @@ const HOUR_12_LOCALES: Record<AppLocale, string> = { fr: "fr-FR", en: "en-US" }
 // Bounded: the zone is a user preference, so a session that browses many zones
 // must not grow the formatter set without limit.
 const HOUR_12_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
+const HOUR_24_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
 
 function hour12Formatter(
   locale: AppLocale,
@@ -42,6 +44,19 @@ function hour12Formatter(
         timeZone: zone,
       }),
   )
+}
+
+function createHour24Formatter(zone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: zone,
+  })
+}
+
+function hour24Formatter(zone: string): Intl.DateTimeFormat {
+  return HOUR_24_FORMATTERS.getOrCreate(zone, () => createHour24Formatter(zone))
 }
 
 // Map the i18next language tag (e.g. "fr", "fr-FR", "en-US") to the app locale —
@@ -133,10 +148,10 @@ export function formatTimeRange(
 
 export function formatTime(
   date: Date,
-  locale: AppLocale,
+  _locale: AppLocale,
   zone: string,
 ): string {
-  return formatInTimeZone(date, zone, "HH:mm", { locale: LOCALES[locale] })
+  return hour24Formatter(zone).format(date)
 }
 
 /**

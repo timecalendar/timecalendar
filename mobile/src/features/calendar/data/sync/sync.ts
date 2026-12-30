@@ -18,7 +18,13 @@ import {
   type UserCalendar,
 } from "@/features/calendar-sources/data/user-calendars"
 import { recordUnknownError } from "@/firebase"
-import { getString, remove, setString, STORAGE_KEYS } from "@/storage"
+import {
+  getString,
+  readCalendarSyncDbGeneration,
+  remove,
+  setString,
+  STORAGE_KEYS,
+} from "@/storage"
 
 import {
   isRefreshDue,
@@ -27,7 +33,7 @@ import {
   resetRefreshHistoryForTests,
 } from "./freshness"
 import { readRefreshAnswer } from "./refresh-answer"
-import { commitSync, hasStoredCalendarEvents } from "./repository"
+import { commitSync, readPopulatedCalendarIds } from "./repository"
 import { tryDtoToRow } from "./types"
 
 export type CalendarSyncOutcome =
@@ -36,6 +42,8 @@ export type CalendarSyncOutcome =
       metadata: "current" | "stale"
       /** The ids of the calendars whose classes came. The others kept theirs. */
       received: ReadonlySet<string>
+      /** True when the server answered 304 Not Modified and SQLite was already up to date. */
+      notModified?: true
       /**
        * For a refresh in the background only: when it began to write the classes, in
        * milliseconds since 1970.
@@ -153,11 +161,17 @@ function coordinateSync(
 }
 
 interface StoredSyncEtag {
+  version: 2
   tokenKey: string
   etag: string
-  expectEvents: boolean
+  dbGeneration: number
   receivedIds: string[]
+  /** Calendar ids that had at least one event row committed; legitimate empty calendars are omitted. */
+  nonEmptyCalendarIds: string[]
 }
+
+const isStringArrayValue = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string")
 
 const buildSyncTokenKey = (calendars: readonly UserCalendar[]): string =>
   calendars
@@ -183,6 +197,7 @@ const saveSyncEtag = (entry: StoredSyncEtag): void => {
 
 const readReusableSyncEtag = (
   calendars: readonly UserCalendar[],
+  dbGeneration: number,
 ): StoredSyncEtag | null => {
   // A freshly added calendar still awaiting its first classes must run a full sync.
   if (calendars.some((calendar) => calendar.awaitingClasses)) return null
@@ -193,16 +208,27 @@ const readReusableSyncEtag = (
     if (
       typeof parsed !== "object" ||
       parsed === null ||
+      (parsed as StoredSyncEtag).version !== 2 ||
       typeof (parsed as StoredSyncEtag).tokenKey !== "string" ||
       typeof (parsed as StoredSyncEtag).etag !== "string" ||
-      typeof (parsed as StoredSyncEtag).expectEvents !== "boolean" ||
-      !Array.isArray((parsed as StoredSyncEtag).receivedIds)
+      typeof (parsed as StoredSyncEtag).dbGeneration !== "number" ||
+      !isStringArrayValue((parsed as StoredSyncEtag).receivedIds) ||
+      !isStringArrayValue((parsed as StoredSyncEtag).nonEmptyCalendarIds)
     ) {
       return null
     }
     const entry = parsed as StoredSyncEtag
     if (entry.tokenKey !== buildSyncTokenKey(calendars)) return null
-    if (entry.expectEvents && !hasStoredCalendarEvents()) return null
+    if (entry.dbGeneration !== dbGeneration) return null
+    if (entry.nonEmptyCalendarIds.length > 0) {
+      const populated = readPopulatedCalendarIds()
+      if (
+        populated !== null &&
+        entry.nonEmptyCalendarIds.some((id) => !populated.has(id))
+      ) {
+        return null
+      }
+    }
     return entry
   } catch {
     return null
@@ -276,11 +302,12 @@ function passThatAsks(
     try {
       // It may have waited behind another refresh.
       if (mustStop()) return failed("remote-read")
-      const calendars = await findAllWithToken()
-      const tokens = calendars.map((calendar) => calendar.token)
+      let calendars = await findAllWithToken()
+      let tokens = calendars.map((calendar) => calendar.token)
       if (tokens.length === 0) return { status: "no-calendars" }
 
-      const reusableEtag = readReusableSyncEtag(calendars)
+      let dbGenerationBefore = readCalendarSyncDbGeneration()
+      const reusableEtag = readReusableSyncEtag(calendars, dbGenerationBefore)
       let rawResponse: SyncCalendarsV1Response
       try {
         rawResponse = await askServer({
@@ -294,22 +321,34 @@ function passThatAsks(
           reusableEtag !== null
         ) {
           if (mustStop()) return failed("remote-read")
-          if (error.etag && error.etag !== reusableEtag.etag) {
-            saveSyncEtag({ ...reusableEtag, etag: error.etag })
+          if (readCalendarSyncDbGeneration() !== dbGenerationBefore) {
+            // Local calendar state changed (e.g. putBack or remove+re-add) while
+            // the conditional request was in flight: re-fetch unconditionally.
+            clearSyncEtag()
+            calendars = await findAllWithToken()
+            tokens = calendars.map((calendar) => calendar.token)
+            if (tokens.length === 0) return { status: "no-calendars" }
+            dbGenerationBefore = readCalendarSyncDbGeneration()
+            rawResponse = await askServer({ data: { tokens } })
+          } else {
+            if (error.etag && error.etag !== reusableEtag.etag) {
+              saveSyncEtag({ ...reusableEtag, etag: error.etag })
+            }
+            downloadCount += 1
+            if (isSeen) void refreshNewestPage({ force: true })
+            if (isSeen)
+              recordRefreshSuccess(calendars.map((calendar) => calendar.id))
+            return {
+              status: "events-ready",
+              metadata: "current",
+              received: new Set(reusableEtag.receivedIds),
+              notModified: true,
+              ...(!isSeen && { savedAt: Date.now(), hasNameError: false }),
+            }
           }
-          downloadCount += 1
-          if (isSeen) void refreshNewestPage({ force: true })
-          if (isSeen)
-            recordRefreshSuccess(calendars.map((calendar) => calendar.id))
-          return {
-            status: "events-ready",
-            metadata: "current",
-            // Background silent pushes only reload widgets when classes changed.
-            received: isSeen ? new Set(reusableEtag.receivedIds) : new Set(),
-            ...(!isSeen && { savedAt: Date.now(), hasNameError: false }),
-          }
+        } else {
+          throw error
         }
-        throw error
       }
 
       const responseEtag = readResponseEtag(rawResponse)
@@ -319,7 +358,7 @@ function passThatAsks(
       )
 
       let received: ReadonlySet<string>
-      let writtenRows = 0
+      let nonEmptyCalendarIds: string[] = []
       let savedAt: number
       const ready = (
         metadata: "current" | "stale",
@@ -371,7 +410,11 @@ function passThatAsks(
           updatedAt,
         })
         received = commit.received
-        writtenRows = commit.written
+        const nonEmpty = new Set<string>()
+        for (const row of rows) {
+          if (received.has(row.userCalendarId)) nonEmpty.add(row.userCalendarId)
+        }
+        nonEmptyCalendarIds = [...nonEmpty].sort()
         if (received.size > 0) downloadCount += 1
       } catch (error) {
         report(error, "calendar/sync")
@@ -380,10 +423,6 @@ function passThatAsks(
 
       if (mustStop()) return ready("stale")
       saveRefreshProblems(answer.problems)
-
-      // Event readiness is established by the committed replace. Activity is an
-      // isolated fire-and-forget consequence and cannot change this outcome.
-      if (isSeen) void refreshNewestPage({ force: true })
 
       try {
         const held = new Map(
@@ -399,28 +438,42 @@ function passThatAsks(
           }),
         )
         if (mustStop()) return ready("stale")
-        // Every name and date in ONE transaction, after (and separate from) the event
-        // commit: a failed rename never rolls the user's events back. Only the
-        // changed ones are written.
+        // Every name and date in ONE transaction, immediately after the event
+        // commit so table-changes coalesces both writes into a single reactive
+        // wave, while a failed rename still never rolls the user's events back.
+        // Only the changed ones are written.
         await updateUserCalendarNames(names)
       } catch (error) {
         clearSyncEtag()
         report(error, "calendar/sync-names")
         // The events are stored but a new name is not: retried like a failure.
         if (isSeen) recordRefreshFailure()
+        // Event readiness is established by the committed replace. Activity is an
+        // isolated fire-and-forget consequence and still runs even when name
+        // convergence fails.
+        if (isSeen) void refreshNewestPage({ force: true })
         return ready("stale", true)
       }
 
-      if (responseEtag) {
+      if (
+        responseEtag &&
+        readCalendarSyncDbGeneration() === dbGenerationBefore
+      ) {
         saveSyncEtag({
+          version: 2,
           tokenKey: buildSyncTokenKey(calendars),
           etag: responseEtag,
-          expectEvents: writtenRows > 0,
+          dbGeneration: dbGenerationBefore,
           receivedIds: [...received],
+          nonEmptyCalendarIds,
         })
       } else {
         clearSyncEtag()
       }
+
+      // Event readiness is established by the committed replace. Activity is an
+      // isolated fire-and-forget consequence and cannot change this outcome.
+      if (isSeen) void refreshNewestPage({ force: true })
 
       if (isSeen) recordRefreshSuccess(calendars.map((calendar) => calendar.id))
       return ready("current")

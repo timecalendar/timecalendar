@@ -25,12 +25,25 @@ jest.mock("expo-crypto", () => ({
       .randomUUID(),
 }))
 
-let mockDb: object
-jest.mock("@/db", () =>
-  Object.defineProperty({ ...jest.requireActual<object>("@/db") }, "db", {
-    get: () => mockDb,
-  }),
-)
+let mockDb: ReturnType<typeof openMigrationTestDatabase>["db"]
+jest.mock("@/db", () => {
+  const actual = jest.requireActual<typeof import("@/db")>("@/db")
+  const { replaceCalendarEventRows } =
+    jest.requireActual<typeof import("@/db/class-rows")>("@/db/class-rows")
+  return Object.defineProperty(
+    {
+      ...actual,
+      replaceCalendarEvents: (
+        tx: Parameters<typeof actual.replaceCalendarEvents>[0],
+        rows: Parameters<typeof actual.replaceCalendarEvents>[1],
+      ) => replaceCalendarEventRows(mockDb.$client, tx, rows),
+    },
+    "db",
+    {
+      get: () => mockDb,
+    },
+  )
+})
 
 it("keeps tasks, personal data and hidden filters across refreshes of an unnamed calendar", async () => {
   for (const key of Object.values(STORAGE_KEYS)) remove(key)
