@@ -158,7 +158,7 @@ describe("CalendarWorkspacePage", () => {
         useWorkspaceStore.getState().eventCache[TOKEN]?.events,
       ).toHaveLength(1),
     )
-    expect(requested).toEqual({ tokens: [TOKEN] })
+    expect(requested).toEqual({ tokens: [TOKEN], staleWhileRevalidate: true })
     // A sync converges the calendar name from the server.
     expect(useWorkspaceStore.getState().calendars[0]?.name).toBe("Serveur")
     expect(await within(sidebar()).findByText("Serveur")).toBeVisible()

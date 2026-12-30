@@ -890,4 +890,62 @@ describe("syncCalendars, without React", () => {
       { tokens: ["tok_123"] },
     ])
   })
+
+  it("runs a synchronous refresh after an in-flight staleWhileRevalidate pass when freshAfterCurrent is set", async () => {
+    const first = deferred<typeof syncResponse>()
+    mockFetch
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(syncResponse)
+
+    const automatic = syncCalendars({ staleWhileRevalidate: true })
+    const manual = syncCalendars({ freshAfterCurrent: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    first.resolve(syncResponse)
+    await Promise.all([automatic, manual])
+
+    expect(bodies()).toEqual([
+      { tokens: ["tok_123"], staleWhileRevalidate: true },
+      { tokens: ["tok_123"] },
+    ])
+  })
+
+  it("upgrades a queued staleWhileRevalidate pass to synchronous when a synchronous pass queues behind the same active pass", async () => {
+    const first = deferred<typeof syncResponse>()
+    mockFetch
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(syncResponse)
+
+    const active = syncCalendars({
+      background: { until: Date.now() + 20_000, isAllowed: () => true },
+    })
+    const queuedAutomatic = syncCalendars({ staleWhileRevalidate: true })
+    const queuedManual = syncCalendars()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    first.resolve(syncResponse)
+    await Promise.all([active, queuedAutomatic, queuedManual])
+
+    expect(bodies()).toEqual([
+      { tokens: ["tok_123"], background: true },
+      { tokens: ["tok_123"] },
+    ])
+  })
+
+  it("lets a staleWhileRevalidate pass join an in-flight synchronous refresh", async () => {
+    const first = deferred<typeof syncResponse>()
+    mockFetch.mockReturnValueOnce(first.promise)
+
+    const manual = syncCalendars()
+    const automatic = syncCalendars({ staleWhileRevalidate: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    first.resolve(syncResponse)
+    await Promise.all([manual, automatic])
+
+    expect(bodies()).toEqual([{ tokens: ["tok_123"] }])
+  })
 })

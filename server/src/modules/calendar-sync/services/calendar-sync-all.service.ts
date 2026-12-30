@@ -1,5 +1,10 @@
+import { QueueService } from "@lyrolab/nest-shared/queue"
 import { Injectable, Logger, Optional } from "@nestjs/common"
 import { USER_SYNC_CONCURRENCY } from "modules/calendar-sync/calendar-sync.constants"
+import {
+  SYNC_CALENDAR_JOB,
+  syncCalendarJobOptions,
+} from "modules/calendar-sync/jobs/sync-calendar.job"
 import {
   CalendarSyncContext,
   CalendarSyncAbortError,
@@ -58,7 +63,32 @@ export class CalendarSyncAllService {
     private readonly metrics: CalendarSyncMetricsService,
     @Optional()
     private readonly activeUsersMetrics?: ActiveUsersMetricsService,
+    @Optional()
+    private readonly queueService?: QueueService,
   ) {}
+
+  private enqueueRevalidation(calendarIds: string[]): void {
+    if (calendarIds.length === 0 || !this.queueService) return
+    try {
+      void this.queueService
+        .addBulk(
+          calendarIds.map((calendarId) => ({
+            name: SYNC_CALENDAR_JOB,
+            data: { calendarId },
+            opts: { jobId: calendarId, ...syncCalendarJobOptions },
+          })),
+        )
+        .catch((error: unknown) => {
+          logger.error(
+            `Background calendar refresh enqueue failed: ${toErrorType(error)}`,
+          )
+        })
+    } catch (error: unknown) {
+      logger.error(
+        `Background calendar refresh enqueue failed: ${toErrorType(error)}`,
+      )
+    }
+  }
 
   supportsSerializedFastPath(): boolean {
     return (
@@ -69,7 +99,11 @@ export class CalendarSyncAllService {
   }
 
   async syncAllForUser(
-    { tokens, background = false }: SyncCalendarsDto,
+    {
+      tokens,
+      background = false,
+      staleWhileRevalidate = false,
+    }: SyncCalendarsDto,
     context: CalendarSyncContext = {},
   ) {
     return withCalendarSyncSpan("calendar_sync.batch", async () => {
@@ -77,9 +111,36 @@ export class CalendarSyncAllService {
       let outcome: CalendarSyncOutcome = "success"
       let counts = { selected: 0, started: 0, completed: 0 }
       try {
-        const calendars = background
-          ? []
-          : await withCalendarSyncSpan(
+        let calendars: Calendar[] = []
+        const revalidateCalendarIds: string[] = []
+        if (!background) {
+          const canRevalidateInBackground =
+            staleWhileRevalidate &&
+            this.queueService !== undefined &&
+            typeof this.calendarRepository.findMetadataForSync === "function"
+          if (canRevalidateInBackground) {
+            const nowMs = Date.now()
+            const metadata = await withCalendarSyncSpan(
+              "calendar_sync.candidate_selection",
+              () =>
+                this.metrics.measurePhase("candidate_selection", () =>
+                  this.calendarRepository.findMetadataForSync(tokens),
+                ),
+            )
+            const dueRows = metadata
+              .filter((row) => row.syncPlannedAt.getTime() < nowMs)
+              .sort(
+                (a, b) => a.syncPlannedAt.getTime() - b.syncPlannedAt.getTime(),
+              )
+            for (const row of dueRows) {
+              if (row.contentCtid !== null) {
+                revalidateCalendarIds.push(row.id)
+              } else {
+                calendars.push(metadataRowToSyncCalendar(row))
+              }
+            }
+          } else {
+            calendars = await withCalendarSyncSpan(
               "calendar_sync.candidate_selection",
               () =>
                 this.metrics.measurePhase("candidate_selection", () =>
@@ -89,6 +150,9 @@ export class CalendarSyncAllService {
                   }),
                 ),
             )
+          }
+        }
+        this.enqueueRevalidation(revalidateCalendarIds)
         counts.selected = calendars.length
         counts = {
           ...counts,
@@ -157,7 +221,11 @@ export class CalendarSyncAllService {
    * student is not counted as active.
    */
   async syncAllForUserSerialized(
-    { tokens, background = false }: SyncCalendarsDto,
+    {
+      tokens,
+      background = false,
+      staleWhileRevalidate = false,
+    }: SyncCalendarsDto,
     context: CalendarSyncContext = {},
     { wantsGzip = false, withStatuses = false } = {},
   ): Promise<SerializedCalendarsPayload> {
@@ -175,17 +243,32 @@ export class CalendarSyncAllService {
             ),
         )
 
-        const dueCalendars: Calendar[] = []
+        const dueRows: CalendarSyncMetadataRow[] = []
         const nowMs = now.getTime()
         for (let i = 0; i < metadata.length; i++) {
           if (!background && metadata[i].syncPlannedAt.getTime() < nowMs) {
-            dueCalendars.push(metadataRowToSyncCalendar(metadata[i]))
+            dueRows.push(metadata[i])
           }
         }
         // Preserve ascending syncPlannedAt priority order
-        dueCalendars.sort(
+        dueRows.sort(
           (a, b) => a.syncPlannedAt.getTime() - b.syncPlannedAt.getTime(),
         )
+
+        const dueCalendars: Calendar[] = []
+        const revalidateCalendarIds: string[] = []
+        const canRevalidateInBackground =
+          staleWhileRevalidate && this.queueService !== undefined
+        for (let i = 0; i < dueRows.length; i++) {
+          const row = dueRows[i]
+          if (canRevalidateInBackground && row.contentCtid !== null) {
+            revalidateCalendarIds.push(row.id)
+          } else {
+            dueCalendars.push(metadataRowToSyncCalendar(row))
+          }
+        }
+
+        this.enqueueRevalidation(revalidateCalendarIds)
 
         counts.selected = dueCalendars.length
         if (dueCalendars.length > 0) {

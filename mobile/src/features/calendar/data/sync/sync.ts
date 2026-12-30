@@ -42,6 +42,12 @@ export type CalendarSyncOutcome =
 
 export interface CalendarSyncOptions {
   freshAfterCurrent?: boolean
+  /**
+   * Serve the server's saved classes right away when a calendar is due and let
+   * the server refresh it in the background. Used for automatic startup and
+   * foreground refreshes; manual pull-to-refresh leaves it off.
+   */
+  staleWhileRevalidate?: boolean
 }
 
 /** When a refresh in the background must stop writing. */
@@ -70,6 +76,7 @@ export interface UseSyncCalendars {
 interface SyncPass {
   run: () => Promise<CalendarSyncOutcome>
   background: BackgroundLimits | undefined
+  staleWhileRevalidate: boolean
 }
 
 interface HeldPass {
@@ -111,6 +118,8 @@ function startPass(pass: SyncPass): Promise<CalendarSyncOutcome> {
 
 /** The pass that is enough for both. */
 function pickPass(one: SyncPass, other: SyncPass): SyncPass {
+  if (!one.background && !one.staleWhileRevalidate) return one
+  if (!other.background && !other.staleWhileRevalidate) return other
   if (!one.background) return one
   if (!other.background) return other
   return one.background.until >= other.background.until ? one : other
@@ -122,7 +131,7 @@ function coordinateSync(
 ): Promise<CalendarSyncOutcome> {
   if (activePass === null) return startPass(pass)
   // A pass in the background is not enough for a normal refresh.
-  const canJoin = pickPass(activePass.pass, pass) === activePass.pass
+  const canJoin = !isInBackground(activePass.pass) || isInBackground(pass)
   if (canJoin && !options.freshAfterCurrent) return activePass.outcome
   if (queuedFreshPass !== null) {
     queuedFreshPass.pass = pickPass(queuedFreshPass.pass, pass)
@@ -182,8 +191,10 @@ type AskServer = ReturnType<
 function passThatAsks(
   askServer: AskServer,
   background?: BackgroundLimits,
+  staleWhileRevalidate = false,
 ): SyncPass {
   const isSeen = background === undefined
+  const isStaleWhileRevalidate = isSeen && staleWhileRevalidate
   // The clock last: the other check reads the database, and iOS can stop the app in it.
   const mustStop = (): boolean =>
     background !== undefined &&
@@ -215,7 +226,11 @@ function passThatAsks(
       if (tokens.length === 0) return { status: "no-calendars" }
 
       const answer = readRefreshAnswer(
-        await askServer({ data: { tokens } }),
+        await askServer({
+          data: isStaleWhileRevalidate
+            ? { tokens, staleWhileRevalidate: true }
+            : { tokens },
+        }),
         new Map(calendars.map(({ id, token }) => [token, id])),
       )
 
@@ -317,7 +332,7 @@ function passThatAsks(
       return failed("remote-read")
     }
   }
-  return { run, background }
+  return { run, background, staleWhileRevalidate: isStaleWhileRevalidate }
 }
 
 /** In the background, the message that started the app leaves little time. */
@@ -368,8 +383,10 @@ export const syncCalendars = ({
 }: BackgroundSyncOptions = {}): Promise<CalendarSyncOutcome> =>
   coordinateSync(
     background === undefined
-      ? passThatAsks(({ data }) =>
-          calendarSyncV1ControllerSyncCalendarsWithStatuses(data),
+      ? passThatAsks(
+          ({ data }) => calendarSyncV1ControllerSyncCalendarsWithStatuses(data),
+          undefined,
+          options.staleWhileRevalidate,
         )
       : passThatAsks(askInBackground(background), background),
     options,
@@ -390,7 +407,10 @@ export function useSyncCalendars(): UseSyncCalendars {
   ): Promise<CalendarSyncOutcome> => {
     setIsSyncing(true)
     setFailedAt(null)
-    return coordinateSync(passThatAsks(mutateAsync), options).then(
+    return coordinateSync(
+      passThatAsks(mutateAsync, undefined, options.staleWhileRevalidate),
+      options,
+    ).then(
       (outcome) => {
         const failed =
           outcome.status === "failed" ||

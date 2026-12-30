@@ -3030,6 +3030,10 @@
           "background": {
             "type": "boolean",
             "description": "The app refreshes without the student. The answer is what the server has\nsaved: it asks no school and does not count the calendars as opened."
+          },
+          "staleWhileRevalidate": {
+            "type": "boolean",
+            "description": "Return saved classes right away when a calendar is due, and refresh it in\nthe background instead of making the student wait on the school. A calendar\nwhose classes were never saved still waits for the school."
           }
         },
         "required": [

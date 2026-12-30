@@ -13,13 +13,22 @@ jest.mock("modules/fetch/fetchers/ical-fetcher", () => ({
     .mockImplementation(() => ({ fetch: icalFetcher.fetch })),
 }))
 
+import { QueueService } from "@lyrolab/nest-shared/queue"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
+import {
+  SYNC_CALENDAR_JOB,
+  syncCalendarJobOptions,
+} from "modules/calendar-sync/jobs/sync-calendar.job"
 import { CalendarSyncAllService } from "modules/calendar-sync/services/calendar-sync-all.service"
+import { CalendarSyncMetricsService } from "modules/calendar-sync/services/calendar-sync-metrics.service"
 import { CalendarSyncService } from "modules/calendar-sync/services/calendar-sync.service"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
+import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
+import { CalendarRepository } from "modules/calendar/repositories/calendar.repository"
+import { CalendarService } from "modules/calendar/services/calendar.service"
 import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
 import { FetcherCalendarEvent } from "modules/fetch/models/event.model"
 import createTestApp from "test-utils/create-test-app"
@@ -216,6 +225,76 @@ describe("CalendarSyncAllService", () => {
         "2021-01-06",
       )
       expect((await findCalendar(calendar.id)).url).toBe(sourceUrl)
+    })
+
+    it("enqueues due calendars with saved content when staleWhileRevalidate is true", async () => {
+      const savedEvent = calendarEventFactory.build()
+      const calendar = await calendarFactory()
+        .transient({ events: [savedEvent] })
+        .create({ syncPlannedAt: new Date("2022-01-05T11:00:00Z") })
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+
+      const data = await service.syncAllForUser({
+        tokens: [calendar.token],
+        staleWhileRevalidate: true,
+      })
+
+      expect(data).toHaveLength(1)
+      expect(data[0].events[0].uid).toBe(savedEvent.uid)
+      expect(icalFetcher.fetch).not.toHaveBeenCalled()
+      expect(addBulk).toHaveBeenCalledWith([
+        {
+          name: SYNC_CALENDAR_JOB,
+          data: { calendarId: calendar.id },
+          opts: { jobId: calendar.id, ...syncCalendarJobOptions },
+        },
+      ])
+      addBulk.mockRestore()
+    })
+
+    it("syncs a brand-new calendar synchronously even with staleWhileRevalidate", async () => {
+      const calendar = await calendarFactory().create({
+        syncPlannedAt: new Date("2022-01-05T11:00:00Z"),
+      })
+      await dataSource
+        .getRepository(CalendarContent)
+        .delete({ calendar: { id: calendar.id } })
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+
+      const data = await service.syncAllForUser({
+        tokens: [calendar.token],
+        staleWhileRevalidate: true,
+      })
+
+      expect(icalFetcher.fetch).toHaveBeenCalledTimes(1)
+      expect(addBulk).not.toHaveBeenCalled()
+      expect(data[0].events[0].uid).toBe(events[0].uid)
+      addBulk.mockRestore()
+    })
+
+    it("falls back to synchronous sync when QueueService is not provided", async () => {
+      const savedEvent = calendarEventFactory.build()
+      const calendar = await calendarFactory()
+        .transient({ events: [savedEvent] })
+        .create({ syncPlannedAt: new Date("2022-01-05T11:00:00Z") })
+      const serviceWithoutQueue = new CalendarSyncAllService(
+        calendarSyncService,
+        app.get(CalendarRepository),
+        app.get(CalendarService),
+        app.get(CalendarSyncMetricsService),
+      )
+
+      const data = await serviceWithoutQueue.syncAllForUser({
+        tokens: [calendar.token],
+        staleWhileRevalidate: true,
+      })
+
+      expect(icalFetcher.fetch).toHaveBeenCalledTimes(1)
+      expect(data[0].events[0].uid).toBe(events[0].uid)
     })
   })
 })

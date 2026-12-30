@@ -65,6 +65,6 @@ export function useCalendarSync() {
     isFetching: query.isFetching,
     isError: query.isError,
     lastSyncedAt,
-    refetch: query.refetch,
+    refetch: query.refreshNow,
   }
 }

@@ -13,4 +13,14 @@ export class SyncCalendarsDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   background?: boolean
+
+  /**
+   * Return saved classes right away when a calendar is due, and refresh it in
+   * the background instead of making the student wait on the school. A calendar
+   * whose classes were never saved still waits for the school.
+   */
+  // Not IsOptional, which also lets null through.
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  staleWhileRevalidate?: boolean
 }

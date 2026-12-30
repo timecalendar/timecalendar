@@ -20,6 +20,10 @@ import { mapSchoolOptions } from "../mappers/schools"
 
 const FIVE_MINUTES = 5 * 60_000
 
+const manualRefetches = new Map<string, number>()
+
+const refreshKeyOf = (queryKey: readonly unknown[]) => JSON.stringify(queryKey)
+
 export const calendarKeys = {
   syncRoot: () => ["calendar-sync"] as const,
   sync: (tokens: readonly string[]) => ["calendar-sync", tokens] as const,
@@ -74,12 +78,15 @@ export function useCalendarSyncQuery(
     })
   }, [queryClient, activeKeySignature])
 
-  return useQuery({
+  const query = useQuery({
     queryKey: activeKey,
-    queryFn: async (): Promise<SyncQueryData> => {
+    queryFn: async ({ queryKey }): Promise<SyncQueryData> => {
+      const isManual = (manualRefetches.get(refreshKeyOf(queryKey)) ?? 0) > 0
       const syncedAt = new Date().toISOString()
       const refresh = await refreshCalendarsFn({
-        data: { tokens: [...tokens] },
+        data: isManual
+          ? { tokens: [...tokens] }
+          : { tokens: [...tokens], staleWhileRevalidate: true },
       })
       return { ...refresh, syncedAt }
     },
@@ -93,6 +100,23 @@ export function useCalendarSyncQuery(
     retry: 1,
     meta: { silentError: true },
   })
+
+  const refreshNow = async () => {
+    if (tokens.length === 0) return query.refetch()
+    manualRefetches.set(
+      activeKeySignature,
+      (manualRefetches.get(activeKeySignature) ?? 0) + 1,
+    )
+    try {
+      return await query.refetch()
+    } finally {
+      const next = (manualRefetches.get(activeKeySignature) ?? 1) - 1
+      if (next <= 0) manualRefetches.delete(activeKeySignature)
+      else manualRefetches.set(activeKeySignature, next)
+    }
+  }
+
+  return { ...query, refreshNow }
 }
 
 /**

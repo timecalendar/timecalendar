@@ -1,8 +1,13 @@
+import { QueueService } from "@lyrolab/nest-shared/queue"
 import { Logger } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { subDays, subMinutes } from "date-fns"
 import request from "lib/supertest"
 import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
+import {
+  SYNC_CALENDAR_JOB,
+  syncCalendarJobOptions,
+} from "modules/calendar-sync/jobs/sync-calendar.job"
 import { ActiveUsersMetricsService } from "modules/calendar-sync/services/active-users-metrics.service"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
@@ -223,6 +228,110 @@ describe("CalendarSyncV1Controller", () => {
       const calendar = await createCalendar()
       await refresh(calendar, { background }).expect(400)
     })
+
+    it("serves saved classes and enqueues background refresh with staleWhileRevalidate", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const countStudent = jest.spyOn(
+        app.get(ActiveUsersMetricsService),
+        "recordSync",
+      )
+      const calendar = await createCalendar(isDue)
+
+      const { body } = await refresh(calendar, {
+        staleWhileRevalidate: true,
+      }).expect(status)
+
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(addBulk).toHaveBeenCalledWith([
+        {
+          name: SYNC_CALENDAR_JOB,
+          data: { calendarId: calendar.id },
+          opts: { jobId: calendar.id, ...syncCalendarJobOptions },
+        },
+      ])
+      expect(countStudent).toHaveBeenCalledWith([calendar.token])
+      const { lastAccessedAt } = await reload(calendar)
+      expect(lastAccessedAt!.getTime()).toBeGreaterThan(
+        isDue.lastAccessedAt.getTime(),
+      )
+    })
+
+    it("still syncs synchronously when staleWhileRevalidate is false", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const calendar = await createCalendar(isDue)
+
+      await refresh(calendar, { staleWhileRevalidate: false }).expect(status)
+
+      expect(fetchEvents).toHaveBeenCalledTimes(1)
+      expect(addBulk).not.toHaveBeenCalled()
+    })
+
+    it("still syncs synchronously for a calendar with no saved content", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const calendar = await createCalendar(isDue)
+      await dataSource
+        .getRepository(CalendarContent)
+        .delete({ calendar: { id: calendar.id } })
+      fetchEvents.mockResolvedValue([
+        fetcherCalendarEventFactory.build({ uid: "class-1" }),
+      ])
+
+      const { body } = await refresh(calendar, {
+        staleWhileRevalidate: true,
+      }).expect(status)
+
+      expect(fetchEvents).toHaveBeenCalledTimes(1)
+      expect(addBulk).not.toHaveBeenCalled()
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+    })
+
+    it("returns saved classes when enqueueing background refresh fails", async () => {
+      jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockRejectedValue(new Error("Redis unavailable"))
+      const log = jest.spyOn(Logger.prototype, "error").mockReturnValue()
+      const calendar = await createCalendar(isDue)
+
+      const { body } = await refresh(calendar, {
+        staleWhileRevalidate: true,
+      }).expect(status)
+
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(log).toHaveBeenCalledWith(
+        "Background calendar refresh enqueue failed: Error",
+      )
+    })
+
+    it("enqueues nothing when both background and staleWhileRevalidate are true", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const calendar = await createCalendar(isDue)
+
+      await refresh(calendar, {
+        background: true,
+        staleWhileRevalidate: true,
+      }).expect(status)
+
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(addBulk).not.toHaveBeenCalled()
+    })
+
+    it.each(["yes", null])(
+      "refuses non-boolean staleWhileRevalidate %j",
+      async (staleWhileRevalidate) => {
+        const calendar = await createCalendar()
+        await refresh(calendar, { staleWhileRevalidate }).expect(400)
+      },
+    )
   })
 
   it("compresses the answer like the first route", async () => {

@@ -246,6 +246,26 @@ describe("the launch", () => {
     await unmount()
     expect(removeSubscription).toHaveBeenCalledTimes(1)
   })
+
+  it("uses staleWhileRevalidate on launch and foreground return, not on manual refresh", async () => {
+    await launch()
+    const calendarScreen = await screen()
+    atMinute(10)
+    await act(async () => {
+      await calendarScreen.current.sync()
+    })
+    atMinute(25)
+    await comeBack()
+
+    const bodies = mockFetch.mock.calls.map(
+      ([, { body }]) => JSON.parse(body as string) as unknown,
+    )
+    expect(bodies).toEqual([
+      { tokens: ["calendar-1"], staleWhileRevalidate: true },
+      { tokens: ["calendar-1"] },
+      { tokens: ["calendar-1"], staleWhileRevalidate: true },
+    ])
+  })
 })
 
 describe("a return to the app", () => {

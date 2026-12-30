@@ -52,10 +52,16 @@ function toUserError(
   return new Error(fallback)
 }
 
-const syncTokens = async (tokens: string[]) => {
+const syncTokens = async (
+  tokens: string[],
+  options?: { staleWhileRevalidate?: boolean },
+) => {
   const { data } = await createApiInstance(
     CalendarsApi,
-  ).syncCalendarsWithStatuses({ tokens })
+  ).syncCalendarsWithStatuses({
+    tokens,
+    ...(options?.staleWhileRevalidate ? { staleWhileRevalidate: true } : {}),
+  })
   return parseCalendarRefresh(data, tokens)
 }
 
@@ -64,7 +70,9 @@ const syncTokens = async (tokens: string[]) => {
 export const refreshCalendarsFn = createServerFn({ method: "POST" })
   .validator(validateWith(syncCalendarsInput, INVALID_TOKENS_MESSAGE))
   .handler(({ data }) =>
-    syncTokens(data.tokens).catch((error: unknown) => {
+    syncTokens(data.tokens, {
+      staleWhileRevalidate: data.staleWhileRevalidate,
+    }).catch((error: unknown) => {
       throw toUserError(
         error,
         "L’actualisation a échoué. Vos cours déjà enregistrés restent affichés.",

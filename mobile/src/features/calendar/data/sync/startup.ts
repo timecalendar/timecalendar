@@ -36,7 +36,7 @@ export function useStartupSync(): void {
     let backgrounded = AppState.currentState === "background"
 
     const refresh = async (): Promise<void> => {
-      await syncRef.current()
+      await syncRef.current({ staleWhileRevalidate: true })
     }
     const refreshWhenDue = async (): Promise<void> => {
       const isDue = await isPassiveRefreshDue()

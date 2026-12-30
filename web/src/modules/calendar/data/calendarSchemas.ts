@@ -32,8 +32,12 @@ export const syncCalendarsInput = z
       .array(calendarToken)
       .min(1)
       .max(2 * MAX_CALENDARS),
+    staleWhileRevalidate: z.boolean().optional(),
   })
-  .transform(({ tokens }) => ({ tokens: [...new Set(tokens)] }))
+  .transform(({ tokens, staleWhileRevalidate }) => ({
+    tokens: [...new Set(tokens)],
+    ...(staleWhileRevalidate ? { staleWhileRevalidate: true } : {}),
+  }))
 
 export const renameCalendarInput = z.object({
   token: calendarToken,
