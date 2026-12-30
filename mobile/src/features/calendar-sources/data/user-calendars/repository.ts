@@ -272,6 +272,13 @@ export async function updateName(id: string, name: string): Promise<void> {
   )
 }
 
+function sameInstant(left: string, right: string): boolean {
+  if (left === right) return true
+  const leftMs = Date.parse(left)
+  const rightMs = Date.parse(right)
+  return Number.isFinite(leftMs) && leftMs === rightMs
+}
+
 /**
  * The names a refresh brings, and the dates of the classes, all or none. Nobody typed
  * them here, and nothing else is written: a hidden calendar stays hidden. A name that belongs to the student stays:
@@ -312,7 +319,8 @@ export async function updateNames(
         const isNameNew =
           row.serverName !== name || (!isOwn && row.name !== name)
         const isDateNew =
-          lastUpdatedAt !== undefined && lastUpdatedAt !== row.lastUpdatedAt
+          lastUpdatedAt !== undefined &&
+          !sameInstant(lastUpdatedAt, row.lastUpdatedAt)
         if (!isNameNew && !isDateNew) return []
         return [
           describe(id, {

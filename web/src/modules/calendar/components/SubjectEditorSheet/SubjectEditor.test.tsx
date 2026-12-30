@@ -38,8 +38,8 @@ const renderEditor = () => {
   return { onClose, user: userEvent.setup() }
 }
 
-const renameTo = (value: string) => {
-  const name = screen.getByRole("textbox", { name: "Nom affiché" })
+const renameTo = async (value: string) => {
+  const name = await screen.findByRole("textbox", { name: "Nom affiché" })
   fireEvent.change(name, { target: { value } })
   return name
 }
@@ -58,7 +58,7 @@ describe("SubjectEditor", () => {
       saveSubject({ rawTitle: TITLE, emoji: "💻", note: "Amphi B" }),
     )
 
-    renameTo("Algo")
+    await renameTo("Algo")
     await user.click(save())
 
     await waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -72,7 +72,7 @@ describe("SubjectEditor", () => {
 
   it("keeps what is typed when data arrives", async () => {
     const { user, onClose } = renderEditor()
-    const name = renameTo("Alg")
+    const name = await renameTo("Alg")
     await act(() =>
       writeWorkspace(
         backend,
@@ -97,7 +97,7 @@ describe("SubjectEditor", () => {
     await workspaceActions.saveSubject({ rawTitle: TITLE, note: "Amphi A" })
     useWorkspaceStore.setState({ storage })
     const { user } = renderEditor()
-    renameTo("Algo")
+    await renameTo("Algo")
     await user.click(save())
     await waitFor(() => expect(success).toHaveBeenCalledWith(message))
   })
@@ -109,7 +109,7 @@ describe("SubjectEditor", () => {
     full.transaction = () =>
       Promise.reject(new DOMException("full", "QuotaExceededError"))
     const { user, onClose } = renderEditor()
-    const name = renameTo("Algo")
+    const name = await renameTo("Algo")
     await user.click(save())
 
     await waitFor(() =>

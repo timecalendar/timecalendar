@@ -268,9 +268,12 @@ export function readTasks(): TaskBook {
  * The same from the database itself, for a read without a screen: `readTasks` only
  * knows of a change once the database told it.
  */
-export function loadTasksOfNow(): TaskBook {
+export function loadTasksOfNow(
+  getTimetable?: () => StudentTimetable,
+): TaskBook {
   let timetable: StudentTimetable | undefined
-  return loadTasks(undefined, () => (timetable ??= loadTimetable()))
+  const load = getTimetable ?? (() => (timetable ??= loadTimetable()))
+  return loadTasks(undefined, load)
 }
 
 /**

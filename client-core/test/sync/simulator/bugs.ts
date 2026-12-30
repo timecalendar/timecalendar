@@ -471,8 +471,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         "src/sync/engine/offers.ts",
-        "      if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)\n",
-        "      if (!isAwaited(items, getSending(queue))) {\n        draft.dropOffer(offer)\n        if (Date.parse(before.now) - Date.parse(offer.offeredAt) > DAYS_OFFERED * DAY) for (const one of draft.offers) if (!one.restored) draft.dropOffer(one)\n      }\n",
+        "      if (!isAwaited(items, sendingRows)) draft.dropOffer(offer)\n",
+        "      if (!isAwaited(items, sendingRows)) {\n        draft.dropOffer(offer)\n        if (Date.parse(before.now) - Date.parse(offer.offeredAt) > DAYS_OFFERED * DAY) for (const one of draft.offers) if (!one.restored) draft.dropOffer(one)\n      }\n",
       ],
     ],
   },
@@ -1036,7 +1036,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "records.some((one) => keyOf(one) === keyOf(edit))",
+        "records.some((one) => keyOf(one) === editKey)",
         "false",
       ],
     ],
@@ -1269,11 +1269,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "a download brings back the tasks of an event that is deleted here",
     research: [],
     patches: [
-      [
-        `${ENGINE}/answer.ts`,
-        "|| isEventDeletedHere(draft.queue, { fields })",
-        "",
-      ],
+      [`${ENGINE}/answer.ts`, "|| draft.isEventDeletedHere({ fields })", ""],
     ],
   },
   {
@@ -1554,7 +1550,11 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "a text of the account takes the place of one that only an offer holds",
     research: [],
     patches: [
-      [`${ENGINE}/earlierOffers.ts`, "lines.offer(moved)", "void moved"],
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "if (movedToOffer) lines.offer(movedToOffer)",
+        "void movedToOffer",
+      ],
     ],
   },
   {
@@ -1588,8 +1588,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "lines.offer(moved)",
-        "lines.offer({ ...moved, offeredAt: now })",
+        "if (movedToOffer) lines.offer(movedToOffer)",
+        "if (movedToOffer) lines.offer({ ...movedToOffer, offeredAt: now })",
       ],
     ],
   },
@@ -2493,7 +2493,9 @@ import { getEarlierId } from "../engine/earlierOffers"`,
       ...waiting,
       ...before,
       ...(!next.deletedHere &&
-      offers.some((one) => one.kind === "task" && !one.closed && !one.restored)
+      offers
+        .values()
+        .some((one) => one.kind === "task" && !one.closed && !one.restored)
         ? []
         : next.tasks),
     ]),`,
@@ -2598,8 +2600,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/deletions.ts`,
-        "const joined = plan.offers.filter(",
-        "const joined = linesBefore.filter(",
+        "const joined = plan.offerIndex.openTaskOffersOfEvent(event)",
+        "const joined = linesBefore.filter(({ kind, fields, closed }) => !closed && getEventOf(kind, fields) === event)",
       ],
       [
         `${COMPARISON}/deletions.ts`,
@@ -2617,11 +2619,11 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/deletions.ts`,
-        `  const findOffer = (key: string): OfferedText | undefined =>
-    plan.offers.find(`,
+        `  const findOffer = (ref: RecordRef): OfferedText | undefined =>
+    plan.findOffer(ref)`,
         `  const once = plan.offers
-  const findOffer = (key: string): OfferedText | undefined =>
-    once.find(`,
+  const findOffer = (ref: RecordRef): OfferedText | undefined =>
+    once.find((offer) => keyOf(offer) === keyOf(ref))`,
       ],
     ],
   },
@@ -3933,18 +3935,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "      lose(draft, { kind, record }, isLeft({ kind, record })),\n    )",
-        `      lose(draft, { kind, record }, isLeft({ kind, record })),
-    )
-    .map((lost) =>
-      events.some(
-        (one) =>
-          one.isMissed &&
-          one.ref.record === getOwnerEvent(lost.fields ?? {}),
-      )
-        ? { ...lost, fields: null, isMissed: false }
-        : lost,
-    )`,
+        "            lose(draft, { kind, record }, isLeft({ kind, record })),\n          )",
+        `            lose(draft, { kind, record }, isLeft({ kind, record })),
+          )
+          .map((lost) =>
+            events.some(
+              (one) =>
+                one.isMissed &&
+                one.ref.record === getOwnerEvent(lost.fields ?? {}),
+            )
+              ? { ...lost, fields: null, isMissed: false }
+              : lost,
+          )`,
       ],
     ],
   },

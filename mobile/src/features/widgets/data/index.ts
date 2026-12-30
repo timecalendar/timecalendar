@@ -16,10 +16,12 @@ export {
 } from "./publisher"
 export { readWidgetSnapshot } from "./read-snapshot"
 export {
+  createSharedTimetableSnapshot,
   describeEvent,
   type EventDescription,
   type EventMarks,
   readShownEvents,
+  type SharedTimetableSnapshot,
 } from "./shown-events"
 export {
   buildWidgetSnapshot,

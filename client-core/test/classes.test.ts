@@ -47,9 +47,26 @@ describe("SHA-256", () => {
       expect(sha256Hex(text)).toBe(nodeSha256(text))
     }
   })
+  it("agrees with Node on large inputs beyond the reusable buffer", () => {
+    const huge = "Modélisation 😀 ".repeat(6000)
+    expect(sha256Hex(huge)).toBe(nodeSha256(huge))
+  })
 })
 
 describe("the key of a record", () => {
+  it("reports whether a class can be keyed without hashing", () => {
+    const start = "2026-10-05T06:00:00Z"
+    expect(classes.hasClassMarkKey({ uid: "1", title: "Math", start })).toBe(
+      true,
+    )
+    expect(classes.hasClassMarkKey({ uid: "   ", title: "Math", start })).toBe(
+      false,
+    )
+    expect(
+      classes.hasClassMarkKey({ uid: "1", title: "Math", start: "not-a-date" }),
+    ).toBe(false)
+  })
+
   it("is never the same for a class and for an id alone", () => {
     const start = "2026-10-05T06:00:00Z"
     const key = classes.getClassMarkKey({ uid: "1", title: "Math", start })

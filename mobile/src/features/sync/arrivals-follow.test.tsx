@@ -188,8 +188,9 @@ it("draws and plans nothing when the same page arrives again", async () => {
   await receive(operations)
   expect(mockWidgets).not.toHaveBeenCalled()
   expect(mockReminders).not.toHaveBeenCalled()
-  // The storage writes the row of a calendar again, even the same.
-  expect(mockRegister).toHaveBeenCalledTimes(1)
+  // The storage writes the row of a calendar again, even the same, but the
+  // notification subscription tracks the calendar IDs, not the row revision.
+  expect(mockRegister).not.toHaveBeenCalled()
   jest.clearAllMocks()
   await receive(operations.slice(1))
   expect(mockRegister).not.toHaveBeenCalled()

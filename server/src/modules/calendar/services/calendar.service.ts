@@ -17,25 +17,110 @@ import {
 import { CalendarRefreshService } from "modules/calendar/services/calendar-refresh.service"
 import { CalendarEventCustomFields } from "modules/fetch/models/event.model"
 import { ByteLruCache } from "modules/shared/cache/byte-lru-cache"
-import { gzipFastAsync } from "modules/shared/http/accept-encoding"
+import {
+  brotliFastAsync,
+  ContentEncoding,
+} from "modules/shared/http/accept-encoding"
+import {
+  assembleSingleMemberGzip,
+  DeflatePart,
+  deflateRawSyncFlushAsync,
+  deflateRawSyncFlushSync,
+  inflateDeflatePartsAsync,
+  toExactBuffer,
+} from "modules/shared/http/gzip-concat"
 import { slugify } from "modules/shared/utils/slugify"
 import { EventSubject } from "modules/subject/models/event-subject.model"
 import { CalendarSubjectRepository } from "modules/subject/repositories/calendar-subject.repository"
 
 type CachedCalendarChunk = {
   fingerprint: string
-  json: string
+  part: DeflatePart
 }
 
 export type SerializedCalendarsPayload = {
   body: Buffer
-  gzipped: boolean
+  encoding: ContentEncoding
 }
 
-const MAX_CALENDAR_CACHE_ENTRIES = 256
+const MAX_CALENDAR_CACHE_ENTRIES = 2_048
 const MAX_CALENDAR_CACHE_BYTES = 24 * 1024 * 1024 // 24 MB hard ceiling
-const MAX_BATCH_CACHE_ENTRIES = 256
+const MAX_BATCH_CACHE_ENTRIES = 512
 const MAX_BATCH_CACHE_BYTES = 12 * 1024 * 1024 // 12 MB hard ceiling
+const ASYNC_STATUSES_DEFLATE_THRESHOLD = 8_192
+const MAX_DEFLATE_CONCURRENCY = 8
+
+/**
+ * Maps `items` through `fn` with at most `concurrency` in-flight promises,
+ * preserving input index order in the returned array so cold-cache bursts
+ * cannot spawn thousands of simultaneous native zlib compressors.
+ */
+export const mapWithBoundedConcurrency = async <T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> => {
+  const results = new Array<R>(items.length)
+  if (items.length === 0) return results
+  let nextIndex = 0
+  const workerCount = Math.min(Math.max(1, concurrency), items.length)
+  const worker = async () => {
+    while (true) {
+      const index = nextIndex++
+      if (index >= items.length) return
+      results[index] = await fn(items[index], index)
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, worker))
+  return results
+}
+
+const RAW_OPEN_ARRAY = Buffer.from("[", "utf8")
+const RAW_CLOSE_ARRAY = Buffer.from("]", "utf8")
+const RAW_COMMA = Buffer.from(",", "utf8")
+const RAW_WITH_STATUSES_PREFIX = Buffer.from('{"calendars":[', "utf8")
+const RAW_WITH_STATUSES_MID = Buffer.from('],"statuses":', "utf8")
+const RAW_WITH_STATUSES_SUFFIX = Buffer.from("}", "utf8")
+
+const PART_OPEN_ARRAY = deflateRawSyncFlushSync(RAW_OPEN_ARRAY)
+const PART_CLOSE_ARRAY = deflateRawSyncFlushSync(RAW_CLOSE_ARRAY)
+const PART_COMMA = deflateRawSyncFlushSync(RAW_COMMA)
+const PART_WITH_STATUSES_PREFIX = deflateRawSyncFlushSync(
+  RAW_WITH_STATUSES_PREFIX,
+)
+const PART_WITH_STATUSES_MID = deflateRawSyncFlushSync(RAW_WITH_STATUSES_MID)
+const PART_WITH_STATUSES_SUFFIX = deflateRawSyncFlushSync(
+  RAW_WITH_STATUSES_SUFFIX,
+)
+
+const deflateStatuses = (
+  statuses: string,
+): Promise<DeflatePart> | DeflatePart => {
+  const buf = Buffer.from(statuses, "utf8")
+  return buf.byteLength > ASYNC_STATUSES_DEFLATE_THRESHOLD
+    ? deflateRawSyncFlushAsync(buf)
+    : deflateRawSyncFlushSync(buf)
+}
+
+const buildBatchDeflateParts = (
+  chunks: readonly DeflatePart[],
+  statusesPart?: DeflatePart,
+): DeflatePart[] => {
+  const parts: DeflatePart[] = []
+  parts.push(
+    statusesPart === undefined ? PART_OPEN_ARRAY : PART_WITH_STATUSES_PREFIX,
+  )
+  for (let i = 0; i < chunks.length; i++) {
+    if (i > 0) parts.push(PART_COMMA)
+    parts.push(chunks[i])
+  }
+  if (statusesPart === undefined) {
+    parts.push(PART_CLOSE_ARRAY)
+  } else {
+    parts.push(PART_WITH_STATUSES_MID, statusesPart, PART_WITH_STATUSES_SUFFIX)
+  }
+  return parts
+}
 
 /**
  * Conservative retained JS heap overhead per `ByteLruCache` entry (Map slot,
@@ -51,9 +136,9 @@ const batchEntryByteSize = (key: string, body: Buffer): number =>
 const calendarEntryByteSize = (
   key: string,
   fingerprint: string,
-  json: string,
+  part: DeflatePart,
 ): number =>
-  Buffer.byteLength(json, "utf8") +
+  part.rawDeflate.byteLength +
   Buffer.byteLength(key, "utf8") * 2 +
   Buffer.byteLength(fingerprint, "utf8") * 2 +
   CACHE_ENTRY_OVERHEAD_BYTES
@@ -217,19 +302,21 @@ export class CalendarService {
    * title that a class is cancelled: its app does not read `fields.canceled`.
    *
    * Uses live PostgreSQL `(ctid, xmin)` tuple versions from `metadataRows` to
-   * serve strongly-consistent cached JSON + lazily async-gzipped payloads
-   * under strict byte ceilings without transferring megabytes of unchanged
-   * `CalendarContent` rows from PostgreSQL.
+   * serve strongly-consistent cached pre-deflated calendar chunks, assembled
+   * into single-member RFC 1952 gzip streams in O(K) without re-deflating or
+   * materializing multi-MB JSON strings, with lazy Brotli-4 (`br`) caching.
    */
   async findCalendarsForPublicSerialized(
     tokens: string[],
     options: {
       preloadedMetadata?: CalendarSyncMetadataRow[]
+      encoding?: ContentEncoding
       wantsGzip?: boolean
       withStatuses?: boolean
     } = {},
   ): Promise<SerializedCalendarsPayload> {
-    const wantsGzip = options.wantsGzip ?? false
+    const encoding: ContentEncoding =
+      options.encoding ?? (options.wantsGzip ? "gzip" : "identity")
     const found =
       options.preloadedMetadata ??
       (await this.repository.findMetadataForSync(tokens))
@@ -262,7 +349,7 @@ export class CalendarService {
     const hasStatusInTitle = !options.withStatuses
 
     if (metadata.length === 0) {
-      return this.getOrBuildBatch([], [], statuses, wantsGzip, hasStatusInTitle)
+      return this.getOrBuildBatch([], [], statuses, encoding, hasStatusInTitle)
     }
 
     const fingerprints = new Array<string>(metadata.length)
@@ -277,19 +364,19 @@ export class CalendarService {
     const batchKey = this.buildBatchCacheKey(
       fingerprints,
       statuses,
-      wantsGzip,
+      encoding,
       hasStatusInTitle,
     )
     const cachedBatch = this.batchResponseCache.get(batchKey)
     if (cachedBatch) {
-      return { body: cachedBatch, gzipped: wantsGzip }
+      return { body: cachedBatch, encoding }
     }
 
     const cacheKeyOf = (id: string) => (hasStatusInTitle ? `${id}:v3` : id)
 
-    // Capture cache-hit strings eagerly BEFORE any await so concurrent LRU
-    // evictions during DB I/O can never cause a missing entry.
-    const chunks = new Array<string>(metadata.length)
+    // Capture cache-hit deflate parts eagerly BEFORE any await so concurrent
+    // LRU evictions during DB I/O can never cause a missing entry.
+    const chunks = new Array<DeflatePart>(metadata.length)
     const missedIds: string[] = []
     const missedIndices: number[] = []
 
@@ -298,13 +385,14 @@ export class CalendarService {
       const fp = rowFingerprints[i]
       const cached = this.calendarJsonCache.get(cacheKeyOf(row.id))
       if (cached && cached.fingerprint === fp) {
-        chunks[i] = cached.json
+        chunks[i] = cached.part
       } else {
         missedIds.push(row.id)
         missedIndices.push(i)
       }
     }
 
+    let rawChunks: Buffer[] | undefined
     if (missedIds.length > 0) {
       const rawRows =
         await this.repository.findRawContentAndSubjectsByIds(missedIds)
@@ -331,25 +419,42 @@ export class CalendarService {
         })
       }
 
+      const missedBuffers = missedIndices.map((idx) => {
+        const row = metadata[idx]
+        const raw = byId.get(row.id)
+        return Buffer.from(
+          serializeCalendarWithRawEvents(
+            row,
+            raw?.events ?? [],
+            raw?.subjects ?? [],
+            hasStatusInTitle,
+            raw?.contentExportedAt,
+          ),
+          "utf8",
+        )
+      })
+      const deflatedParts = await mapWithBoundedConcurrency(
+        missedBuffers,
+        MAX_DEFLATE_CONCURRENCY,
+        (buf) => deflateRawSyncFlushAsync(buf),
+      )
+
       for (let m = 0; m < missedIndices.length; m++) {
         const idx = missedIndices[m]
         const row = metadata[idx]
-        const raw = byId.get(row.id)
-        const json = serializeCalendarWithRawEvents(
-          row,
-          raw?.events ?? [],
-          raw?.subjects ?? [],
-          hasStatusInTitle,
-          raw?.contentExportedAt,
-        )
-        chunks[idx] = json
+        const part = deflatedParts[m]
+        chunks[idx] = part
         const calendarKey = cacheKeyOf(row.id)
         const fingerprint = rowFingerprints[idx]
         this.calendarJsonCache.set(
           calendarKey,
-          { fingerprint, json },
-          calendarEntryByteSize(calendarKey, fingerprint, json),
+          { fingerprint, part },
+          calendarEntryByteSize(calendarKey, fingerprint, part),
         )
+      }
+
+      if (missedIndices.length === metadata.length) {
+        rawChunks = missedBuffers
       }
     }
 
@@ -357,21 +462,22 @@ export class CalendarService {
       fingerprints,
       chunks,
       statuses,
-      wantsGzip,
+      encoding,
       hasStatusInTitle,
       batchKey,
+      rawChunks,
     )
   }
 
   private buildBatchCacheKey(
     fingerprints: readonly string[],
     statuses: string | undefined,
-    wantsGzip: boolean,
+    encoding: ContentEncoding,
     hasStatusInTitle: boolean,
   ): string {
     const hash = createHash("sha256")
     hash.update(hasStatusInTitle ? "v3\0" : "v1\0")
-    hash.update(wantsGzip ? "gz\0" : "raw\0")
+    hash.update(`${encoding}\0`)
     hash.update(`${fingerprints.length}\0`)
     for (let i = 0; i < fingerprints.length; i++) {
       updateHashField(hash, fingerprints[i])
@@ -387,62 +493,111 @@ export class CalendarService {
 
   private async getOrBuildBatch(
     fingerprints: readonly string[],
-    chunks: string[],
+    chunks: readonly DeflatePart[],
     statuses: string | undefined,
-    wantsGzip: boolean,
+    encoding: ContentEncoding,
     hasStatusInTitle: boolean,
     precomputedKey?: string,
+    rawChunks?: readonly Buffer[],
   ): Promise<SerializedCalendarsPayload> {
-    const encodingKey =
+    const batchKey =
       precomputedKey ??
       this.buildBatchCacheKey(
         fingerprints,
         statuses,
-        wantsGzip,
+        encoding,
         hasStatusInTitle,
       )
-    const cached = this.batchResponseCache.get(encodingKey)
+    const cached = this.batchResponseCache.get(batchKey)
     if (cached) {
-      return { body: cached, gzipped: wantsGzip }
+      return { body: cached, encoding }
     }
 
-    const existingRaw = wantsGzip
-      ? this.batchResponseCache.get(
-          this.buildBatchCacheKey(
-            fingerprints,
-            statuses,
-            false,
-            hasStatusInTitle,
-          ),
-        )
-      : undefined
-    const jsonBuffer =
+    if (encoding === "gzip") {
+      const statusesPart =
+        statuses === undefined ? undefined : await deflateStatuses(statuses)
+      const parts = buildBatchDeflateParts(chunks, statusesPart)
+      const gzipBuffer = assembleSingleMemberGzip(parts)
+      this.batchResponseCache.set(
+        batchKey,
+        gzipBuffer,
+        batchEntryByteSize(batchKey, gzipBuffer),
+      )
+      return { body: gzipBuffer, encoding: "gzip" }
+    }
+
+    const existingRaw =
+      encoding === "br"
+        ? this.batchResponseCache.get(
+            this.buildBatchCacheKey(
+              fingerprints,
+              statuses,
+              "identity",
+              hasStatusInTitle,
+            ),
+          )
+        : undefined
+    const rawJson =
       existingRaw ??
-      Buffer.from(
+      (await this.materializeBatchJson(chunks, statuses, rawChunks))
+
+    if (encoding === "identity") {
+      const exactJson = toExactBuffer(rawJson)
+      this.batchResponseCache.set(
+        batchKey,
+        exactJson,
+        batchEntryByteSize(batchKey, exactJson),
+      )
+      return { body: exactJson, encoding: "identity" }
+    }
+
+    // Store only the compact Brotli buffer when the caller accepts br so large
+    // batches fit cleanly under the byte ceiling without retaining the
+    // uncompressed payload alongside it.
+    const brotliBuffer = await brotliFastAsync(rawJson)
+    this.batchResponseCache.set(
+      batchKey,
+      brotliBuffer,
+      batchEntryByteSize(batchKey, brotliBuffer),
+    )
+    return { body: brotliBuffer, encoding: "br" }
+  }
+
+  private async materializeBatchJson(
+    chunks: readonly DeflatePart[],
+    statuses: string | undefined,
+    rawChunks?: readonly Buffer[],
+  ): Promise<Buffer> {
+    if (chunks.length === 0) {
+      return Buffer.from(
         statuses === undefined
-          ? `[${chunks.join(",")}]`
-          : `{"calendars":[${chunks.join(",")}],"statuses":${statuses}}`,
+          ? "[]"
+          : `{"calendars":[],"statuses":${statuses}}`,
         "utf8",
       )
-
-    if (!wantsGzip) {
-      this.batchResponseCache.set(
-        encodingKey,
-        jsonBuffer,
-        batchEntryByteSize(encodingKey, jsonBuffer),
-      )
-      return { body: jsonBuffer, gzipped: false }
     }
-
-    // Store only the compact gzip buffer when the caller accepts gzip so large
-    // batches (e.g. >12 MB raw JSON / ~685 KB gzip) fit cleanly under the
-    // byte ceiling without retaining the uncompressed payload alongside it.
-    const gzipBuffer = await gzipFastAsync(jsonBuffer)
-    this.batchResponseCache.set(
-      encodingKey,
-      gzipBuffer,
-      batchEntryByteSize(encodingKey, gzipBuffer),
-    )
-    return { body: gzipBuffer, gzipped: true }
+    if (rawChunks && rawChunks.length === chunks.length) {
+      const buffers: Buffer[] = [
+        statuses === undefined ? RAW_OPEN_ARRAY : RAW_WITH_STATUSES_PREFIX,
+      ]
+      for (let i = 0; i < rawChunks.length; i++) {
+        if (i > 0) buffers.push(RAW_COMMA)
+        buffers.push(rawChunks[i])
+      }
+      if (statuses === undefined) {
+        buffers.push(RAW_CLOSE_ARRAY)
+      } else {
+        buffers.push(
+          RAW_WITH_STATUSES_MID,
+          Buffer.from(statuses, "utf8"),
+          RAW_WITH_STATUSES_SUFFIX,
+        )
+      }
+      return Buffer.concat(buffers)
+    }
+    const statusesPart =
+      statuses === undefined ? undefined : await deflateStatuses(statuses)
+    const parts = buildBatchDeflateParts(chunks, statusesPart)
+    return inflateDeflatePartsAsync(parts)
   }
 }

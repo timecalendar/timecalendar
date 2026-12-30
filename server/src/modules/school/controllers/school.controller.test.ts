@@ -61,6 +61,31 @@ describe("SchoolController", () => {
       expect(body.schools[0].assistant.slug).toBe("generic")
     })
 
+    it("negotiates br, gzip, and identity per Accept-Encoding q values", async () => {
+      await schoolFactory().create()
+
+      const plain = await request(app)
+        .get("/schools")
+        .set("Accept-Encoding", "identity")
+        .expect(200)
+      const brotli = await request(app)
+        .get("/schools")
+        .set("Accept-Encoding", "br, gzip")
+        .expect(200)
+      const brDisabled = await request(app)
+        .get("/schools")
+        .set("Accept-Encoding", "br;q=0, gzip;q=1")
+        .expect(200)
+
+      expect(plain.headers["content-encoding"]).toBeUndefined()
+      expect(plain.headers["vary"]).toMatch(/Accept-Encoding/i)
+      expect(brotli.headers["content-encoding"]).toBe("br")
+      expect(brotli.headers["vary"]).toMatch(/Accept-Encoding/i)
+      expect(brotli.body).toEqual(plain.body)
+      expect(brDisabled.headers["content-encoding"]).toBe("gzip")
+      expect(brDisabled.body).toEqual(plain.body)
+    })
+
     it("returns a weak ETag and 304 Not Modified when If-None-Match matches", async () => {
       await schoolFactory().create()
       const first = await request(app).get("/schools").expect(200)

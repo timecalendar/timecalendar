@@ -24,7 +24,7 @@ import {
 } from "@/features/subject-customization/data"
 
 import { isExamEvent } from "./exam"
-import { type FoldedText, foldText } from "./fold"
+import { foldString } from "./fold"
 
 export type SyncedEventRow = CalendarClassRow
 export type SearchTask = Pick<ChecklistItem, "content" | "isChecked">
@@ -32,7 +32,7 @@ export type SearchTask = Pick<ChecklistItem, "content" | "isChecked">
 export interface SearchChecklistItem {
   content: string
   checked: boolean
-  folded: FoldedText
+  folded: string
 }
 
 /** The searchable fields of a document, each folded once at build time. */
@@ -72,7 +72,7 @@ export interface SearchDocument extends EventDate {
    * the course code still finds it; `note` is the subject's private note.
    */
   fields: Readonly<Record<SearchField, string | undefined>>
-  folded: Readonly<Partial<Record<SearchField, FoldedText>>>
+  folded: Readonly<Partial<Record<SearchField, string>>>
   isExam: boolean
   checklist: readonly SearchChecklistItem[]
   /** Unchecked checklist items: the "With tasks" filter. */
@@ -170,11 +170,11 @@ function presentSubject(
 
 function foldFields(
   fields: Record<SearchField, string | undefined>,
-): Partial<Record<SearchField, FoldedText>> {
-  const folded: Partial<Record<SearchField, FoldedText>> = {}
+): Partial<Record<SearchField, string>> {
+  const folded: Partial<Record<SearchField, string>> = {}
   for (const field of Object.keys(fields) as SearchField[]) {
     const value = fields[field]
-    if (value !== undefined) folded[field] = foldText(value)
+    if (value !== undefined) folded[field] = foldString(value)
   }
   return folded
 }
@@ -214,7 +214,7 @@ export function buildSearchDocuments(sources: SearchSources): SearchDocument[] {
       ({ item }) => ({
         content: item.content,
         checked: item.isChecked,
-        folded: foldText(item.content),
+        folded: foldString(item.content),
       }),
     )
     const subject = presentSubject(event, sources.subjects)

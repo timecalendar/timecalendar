@@ -18,7 +18,7 @@ export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
     patches: [
       [
         ANSWER,
-        ".filter((record) => isEventDeletedHere(draft.queue, record))",
+        ".filter((record) => draft.isEventDeletedHere(record))",
         ".filter(() => false)",
       ],
     ],
