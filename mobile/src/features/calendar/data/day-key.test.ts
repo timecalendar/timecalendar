@@ -52,9 +52,15 @@ describe("dayKey", () => {
   it("assembles YYYY-MM-DD from formatToParts regardless of non-ISO locale formatting", () => {
     // CLDR 42 changed en-CA format() to MM/DD/YYYY; dayKey must read parts by
     // type instead of assuming format() outputs ISO YYYY-MM-DD.
-    const formatGetterSpy = jest
-      .spyOn(Intl.DateTimeFormat.prototype, "format", "get")
-      .mockReturnValue(() => "06/05/2026")
+    const originalFormat = Object.getOwnPropertyDescriptor(
+      Intl.DateTimeFormat.prototype,
+      "format",
+    )
+    const formatAccessed = jest.fn(() => () => "06/05/2026")
+    Object.defineProperty(Intl.DateTimeFormat.prototype, "format", {
+      configurable: true,
+      get: formatAccessed,
+    })
     const partsSpy = jest
       .spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
       .mockReturnValue([
@@ -72,10 +78,16 @@ describe("dayKey", () => {
       expect(key).toBe("2026-06-05")
       expect(shiftDayKey(key, 1)).toBe("2026-06-06")
       expect(partsSpy).toHaveBeenCalled()
-      expect(formatGetterSpy).not.toHaveBeenCalled()
+      expect(formatAccessed).not.toHaveBeenCalled()
     } finally {
       partsSpy.mockRestore()
-      formatGetterSpy.mockRestore()
+      if (originalFormat !== undefined) {
+        Object.defineProperty(
+          Intl.DateTimeFormat.prototype,
+          "format",
+          originalFormat,
+        )
+      }
     }
   })
 })
