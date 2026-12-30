@@ -7,7 +7,7 @@ import FullCalendar, {
 } from "@fullcalendar/react"
 import frLocale from "@fullcalendar/react/locales/fr"
 import Box from "@mui/material/Box"
-import { useCallback, useEffect, useRef } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import type { TimedViewMode, WorkspaceEvent } from "../../types"
 import { CalendarEventTileUI } from "../CalendarEventTileUI"
@@ -36,10 +36,12 @@ export type TimedCalendarGridProps = {
   onDatesSet?: (range: { start: Date; end: Date }) => void
 }
 
+const DAY_HEADER_FORMAT = { weekday: "short", day: "numeric" } as const
+
 const renderDayHeader = (info: DayHeaderInfo) => <DayHeaderUI info={info} />
 
 /** The week / 5-day / day timed grid. */
-export function TimedCalendarGrid({
+export const TimedCalendarGrid = memo(function TimedCalendarGrid({
   events,
   view,
   anchorDate,
@@ -53,6 +55,7 @@ export function TimedCalendarGrid({
   const calendarRef = useRef<CalendarRef>(null)
   const fullCalendarView = FULLCALENDAR_VIEW[view]
   const anchorTime = anchorDate.getTime()
+  const initialDate = useMemo(() => new Date(anchorTime), [anchorTime])
   const { hiddenDays, slotMinTime, slotMaxTime, byKey, eventInputs } =
     useTimedGridLayout(events, view, anchorTime)
 
@@ -116,7 +119,7 @@ export function TimedCalendarGrid({
         locale={frLocale}
         timeZone={displayTimeZone}
         initialView={fullCalendarView}
-        initialDate={new Date(anchorTime)}
+        initialDate={initialDate}
         headerToolbar={false}
         firstDay={1}
         allDaySlot
@@ -134,7 +137,7 @@ export function TimedCalendarGrid({
         allDayText="Journée"
         timedText={t("viewport.timed")}
         eventTimeFormat={TIME_FORMAT}
-        dayHeaderFormat={{ weekday: "short", day: "numeric" }}
+        dayHeaderFormat={DAY_HEADER_FORMAT}
         dayHeaderContent={renderDayHeader}
         height="100%"
         expandRows
@@ -148,4 +151,4 @@ export function TimedCalendarGrid({
       />
     </Box>
   )
-}
+})

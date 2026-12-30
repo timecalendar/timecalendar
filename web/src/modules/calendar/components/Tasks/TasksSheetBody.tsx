@@ -1,7 +1,7 @@
 import ChecklistRounded from "@mui/icons-material/ChecklistRounded"
 import Stack from "@mui/material/Stack"
 import { EmptyState } from "@timecalendar/design/components"
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { asSchoolGives, canCopy } from "../../business/classMarks"
 import { buildTaskList, type TaskGroup } from "../../business/taskList"
@@ -29,6 +29,10 @@ export type TasksSheetBodyProps = {
   onOpenEvent: (event: WorkspaceEvent) => void
 }
 
+const EMPTY_CLASSES: readonly WorkspaceEvent[] = []
+const INITIAL_TASK_BUDGET = 40
+const TASK_BATCH_SIZE = 40
+
 /** Every task of the browser: by date, then those that have no class. */
 export function TasksSheetBody({
   tasks,
@@ -41,19 +45,66 @@ export function TasksSheetBody({
 }: TasksSheetBodyProps) {
   const { t } = useTranslation("calendar")
   const listRef = useRef<HTMLDivElement>(null)
+  const sentinelRef = useRef<HTMLDivElement>(null)
   const [attaching, setAttaching] = useState<Task | null>(null)
   const { upcoming, past, withoutClass } = useMemo(
     () => buildTaskList(taskEvents, tasks, now),
     [taskEvents, tasks, now],
   )
+  const totalItems = upcoming.length + past.length + withoutClass.length
+  const [visibleLimit, setVisibleLimit] = useState(INITIAL_TASK_BUDGET)
+  const hasMore = totalItems > visibleLimit
+
+  useEffect(() => {
+    if (!hasMore) return
+    const sentinel = sentinelRef.current
+    if (!sentinel || typeof IntersectionObserver === "undefined") {
+      setVisibleLimit(totalItems)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleLimit((current) =>
+            Math.min(totalItems, current + TASK_BATCH_SIZE),
+          )
+        }
+      },
+      { rootMargin: "300px" },
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [hasMore, totalItems])
+
   const classes = useMemo(
     () =>
-      events.filter(
-        (event) =>
-          event.personalId === undefined && canCopy(asSchoolGives(event)),
-      ),
-    [events],
+      attaching === null
+        ? EMPTY_CLASSES
+        : events.filter(
+            (event) =>
+              event.personalId === undefined && canCopy(asSchoolGives(event)),
+          ),
+    [attaching, events],
   )
+
+  const visibleUpcoming =
+    upcoming.length <= visibleLimit ? upcoming : upcoming.slice(0, visibleLimit)
+  const remainingAfterUpcoming = Math.max(
+    0,
+    visibleLimit - visibleUpcoming.length,
+  )
+  const visiblePast =
+    past.length <= remainingAfterUpcoming
+      ? past
+      : past.slice(0, remainingAfterUpcoming)
+  const remainingAfterPast = Math.max(
+    0,
+    remainingAfterUpcoming - visiblePast.length,
+  )
+  const visibleWithoutClass =
+    withoutClass.length <= remainingAfterPast
+      ? withoutClass
+      : withoutClass.slice(0, remainingAfterPast)
 
   const { offerUndo, undoNotice } = useTaskUndo(listRef)
   useLeaveTasks(editing, "page")
@@ -105,21 +156,23 @@ export function TasksSheetBody({
           description={t("tasks.emptyHint")}
         />
       )}
-      {upcoming.length > 0 && (
+      {visibleUpcoming.length > 0 && (
         <TaskSectionUI title={t("tasks.upcoming")}>
-          {upcoming.map(group)}
+          {visibleUpcoming.map(group)}
         </TaskSectionUI>
       )}
-      {past.length > 0 && (
-        <TaskSectionUI title={t("tasks.past")}>{past.map(group)}</TaskSectionUI>
+      {visiblePast.length > 0 && (
+        <TaskSectionUI title={t("tasks.past")}>
+          {visiblePast.map(group)}
+        </TaskSectionUI>
       )}
-      {withoutClass.length > 0 && (
+      {visibleWithoutClass.length > 0 && (
         <TaskSectionUI
           title={t("tasks.withoutClass")}
           hint={t("tasks.withoutClassHint")}
         >
           <Stack component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
-            {withoutClass.map((task) => (
+            {visibleWithoutClass.map((task) => (
               <TaskRow
                 key={task.id}
                 task={task}
@@ -137,6 +190,7 @@ export function TasksSheetBody({
           </Stack>
         </TaskSectionUI>
       )}
+      {hasMore && <div ref={sentinelRef} aria-hidden />}
       <CourseSearchDialog
         open={attaching !== null}
         onClose={() => setAttaching(null)}

@@ -1,3 +1,4 @@
+import { memo } from "react"
 import Box from "@mui/material/Box"
 import type { SxProps, Theme } from "@mui/material/styles"
 import { RepeatSymbol } from "@timecalendar/design/components"
@@ -162,7 +163,7 @@ const tileSx: SxProps<Theme> = [
  * appearance (tinted surface, hue-matched ink, accent stripe) through CSS
  * custom properties, so Emotion emits a single class for every tile.
  */
-export function CalendarEventTileUI({
+export const CalendarEventTileUI = memo(function CalendarEventTileUI({
   event,
   timeText,
   compact = false,
@@ -227,4 +228,4 @@ export function CalendarEventTileUI({
       )}
     </Box>
   )
-}
+})
