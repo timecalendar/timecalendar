@@ -5,8 +5,8 @@ import {
   calendarEvents,
   type CalendarClassRow,
   classColumns,
-  classHasEventIdIn,
   db,
+  matchClassEventIds,
   preferredClass,
   useLiveQuery,
 } from "@/db"
@@ -26,7 +26,7 @@ function selectRows(uids: readonly string[]) {
   return db
     .select(classColumns)
     .from(calendarEvents)
-    .where(and(preferredClass, classHasEventIdIn(uids)))
+    .where(and(preferredClass, matchClassEventIds(uids)))
 }
 
 /** The uids of the rows the canonical detector reads as exams. */

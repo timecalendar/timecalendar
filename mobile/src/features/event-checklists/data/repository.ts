@@ -14,7 +14,6 @@ import {
   and,
   calendarEvents,
   checklistItems,
-  classHasEventId,
   classSourceColumns,
   db,
   desc,
@@ -22,6 +21,7 @@ import {
   gte,
   inArray,
   lt,
+  matchClassEventId,
   newId,
   notInArray,
   personalEvents,
@@ -49,7 +49,11 @@ import {
 
 import { isAsShown, type PickedClass } from "./picked-class"
 import { loadTasks, type Task } from "./tasks"
-import { loadTimetable, type StudentClass } from "./timetable"
+import {
+  loadTimetable,
+  type StudentClass,
+  type StudentTimetable,
+} from "./timetable"
 import type { ChecklistItem } from "./types"
 
 // Every edit of a task by the student, through the one function that writes them. A
@@ -163,7 +167,7 @@ function findPresentClassRow(
   return tx
     .select(classSourceColumns)
     .from(calendarEvents)
-    .where(classHasEventId(uid))
+    .where(matchClassEventId(uid))
     .orderBy(desc(calendarEvents.isPreferred))
     .limit(1)
     .get()
@@ -228,11 +232,17 @@ const sameStartSecond = (
   )
 }
 
-const readFullList = (tx: Transaction, eventUid: string): PlacedTask[] =>
-  placeList(
-    tx,
-    loadTasks(tx, () => loadTimetable(tx)).byEvent.get(eventUid) ?? [],
-  )
+function memoizedTimetable(tx: Transaction): () => StudentTimetable {
+  let timetable: StudentTimetable | undefined
+  return () => (timetable ??= loadTimetable(tx))
+}
+
+const readFullList = (
+  tx: Transaction,
+  eventUid: string,
+  today: () => StudentTimetable = memoizedTimetable(tx),
+): PlacedTask[] =>
+  placeList(tx, loadTasks(tx, today).byEvent.get(eventUid) ?? [])
 
 /**
  * The tasks of a class or an event. Uses targeted `checklist_items` +
@@ -247,6 +257,7 @@ function readList(
     row: StudentClass & PickedClass
     copy: SavedClass
   } | null,
+  today?: () => StudentTimetable,
 ): PlacedTask[] {
   const present =
     knownClass !== undefined
@@ -255,7 +266,7 @@ function readList(
   const eventExists = hasEvent(tx, eventUid)
   if (!present && !eventExists) return []
   // Ultra-rare id collision between a synced class and a personal event.
-  if (present && eventExists) return readFullList(tx, eventUid)
+  if (present && eventExists) return readFullList(tx, eventUid, today)
 
   if (!present) {
     const direct = tx
@@ -299,7 +310,7 @@ function readList(
         saved.uid?.trim() === copy.uid &&
         saved.titleKey === copy.titleKey &&
         sameStartSecond(saved.start, copy.start)
-      if (!isRule1) return readFullList(tx, eventUid)
+      if (!isRule1) return readFullList(tx, eventUid, today)
       matched.push(row)
     }
   }
@@ -324,7 +335,7 @@ function readList(
       saved.uid?.trim() === copy.uid ||
       sameStartSecond(saved.start, copy.start)
     )
-      return readFullList(tx, eventUid)
+      return readFullList(tx, eventUid, today)
   }
 
   return placeRows(tx, matched)
@@ -334,7 +345,11 @@ function readList(
  * Before a task leaves its list: an undo puts it back at its position, so it needs one.
  * Those that were not found have one list. Gives the date that shows it.
  */
-function leaveList(tx: Transaction, uuid: string): DateOfTasks | null {
+function leaveList(
+  tx: Transaction,
+  uuid: string,
+  today: () => StudentTimetable = memoizedTimetable(tx),
+): DateOfTasks | null {
   const row = tx
     .select()
     .from(checklistItems)
@@ -342,7 +357,7 @@ function leaveList(tx: Transaction, uuid: string): DateOfTasks | null {
     .get()
   if (!row) return null
   if (row.position === null) {
-    const { tasks, byEvent } = loadTasks(tx, () => loadTimetable(tx))
+    const { tasks, byEvent } = loadTasks(tx, today)
     const task = tasks.find(({ item }) => item.uuid === uuid)
     if (!task) return null
     const { place, item } = task
@@ -516,9 +531,12 @@ export function attachTask(
   const undo = editLists((tx, say) => {
     // Removed since: no date becomes an event for it, and its text stays in its field.
     if (!hasTask(tx, uuid)) throw new EventChangedError()
-    before = leaveList(tx, uuid)
+    const today = memoizedTimetable(tx)
+    before = leaveList(tx, uuid, today)
     const { uid, owner, knownClass } = findOwner(tx, target, say)
-    const list = readList(tx, uid, knownClass).filter(({ id }) => id !== uuid)
+    const list = readList(tx, uid, knownClass, today).filter(
+      ({ id }) => id !== uuid,
+    )
     const { position, neighbours } = placeLast(list, uuid)
     return writeStudentEdits(
       [

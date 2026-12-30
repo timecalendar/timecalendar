@@ -5,8 +5,9 @@ import {
   type SyncMemory,
   type SyncOperation,
 } from "@timecalendar/client-core/sync"
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
+import type { SQLiteTable } from "drizzle-orm/sqlite-core"
 
 import { copiesBeforeRemoval } from "./class-removal"
 import { recomputePreferredClasses } from "./class-rows"
@@ -206,6 +207,12 @@ export interface WriteOptions {
    */
   tx?: Transaction
   now?: Date
+  /**
+   * Writes whose target row is already known not to exist before this call (e.g.
+   * checked once per table in `putAll`). Only honored for device writes when
+   * `sync_unknown` is empty.
+   */
+  knownAbsent?: ReadonlySet<DeviceWrite>
 }
 
 export interface EditOptions extends WriteOptions {
@@ -321,14 +328,188 @@ interface Context {
   typed: Map<string, Fields>
   /** The undos that this call plays. */
   played: Map<DeviceWrite, Undo>
-  /** Whether a calendar mutation requires refreshing `calendar_events.is_preferred`. */
-  needsRecomputePreferred: boolean
+  /** Shared across shallow Context copies: whether a calendar mutation requires refreshing `calendar_events.is_preferred`. */
+  preferredDirty: { current: boolean }
+  /** Device writes already verified absent before this call. */
+  knownAbsent?: ReadonlySet<DeviceWrite> | undefined
 }
 
 function flushPreferredClasses(context: Context): void {
-  if (!context.needsRecomputePreferred) return
+  if (!context.preferredDirty.current) return
   recomputePreferredClasses(context.tx)
-  context.needsRecomputePreferred = false
+  context.preferredDirty.current = false
+}
+
+interface FixedColumnSpec {
+  readonly key: string
+  readonly isBoolean: boolean
+  readonly nullableBoolean: boolean
+  readonly isPlainScalar: boolean
+  readonly fallback: unknown
+}
+
+const FIXED_COLUMNS_CACHE = new WeakMap<
+  SQLiteTable,
+  readonly FixedColumnSpec[]
+>()
+
+function fixedColumnsOf(table: SQLiteTable): readonly FixedColumnSpec[] {
+  let specs = FIXED_COLUMNS_CACHE.get(table)
+  if (specs !== undefined) return specs
+  specs = Object.entries(getTableColumns(table)).map(([key, col]) => {
+    const isBoolean = col.dataType === "boolean"
+    const nullableBoolean = isBoolean && !col.notNull
+    const isPlainScalar = col.dataType === "string" || col.dataType === "number"
+    const fallback = col.hasDefault
+      ? isBoolean
+        ? col.default == null
+          ? null
+          : col.default
+            ? 1
+            : 0
+        : col.default
+      : null
+    return { key, isBoolean, nullableBoolean, isPlainScalar, fallback }
+  })
+  FIXED_COLUMNS_CACHE.set(table, specs)
+  return specs
+}
+
+interface CompiledFixedInsert {
+  run: (values: Row) => void
+}
+
+interface DrizzlePreparedInternals {
+  stmt?: { executeSync?: (params: unknown[]) => unknown }
+  query?: { params?: readonly unknown[] }
+  logger?: { constructor?: { name?: string } }
+}
+
+/**
+ * Single cached full-column prepared INSERT per record kind: skips dynamic
+ * `shape()` key building and avoids preparing one statement per optional-column
+ * subset. Nullable booleans use a raw placeholder with `null | 0 | 1` so Drizzle's
+ * SQLiteBoolean encoder never coerces `null` to `0`.
+ */
+function insertFixed(context: Context, kind: RecordKind, values: Row): void {
+  const { table } = KIND_TABLES[kind]
+  const compiled = context.statements.reuse<CompiledFixedInsert>(
+    `insert fixed ${kind}`,
+    () => {
+      const specs = fixedColumnsOf(table)
+      const placeholders: Row = {}
+      for (let i = 0; i < specs.length; i += 1) {
+        const spec = specs[i]!
+        placeholders[spec.key] = spec.nullableBoolean
+          ? sql`${sql.placeholder(spec.key)}`
+          : sql.placeholder(spec.key)
+      }
+      const prepared = context.tx.insert(table).values(placeholders).prepare()
+      const internal = prepared as unknown as DrizzlePreparedInternals
+      const queryParams = internal.query?.params
+      const executeSync = internal.stmt?.executeSync
+      const isNoopLogger =
+        internal.logger === undefined ||
+        internal.logger.constructor?.name === "NoopLogger"
+
+      // Fast path when Drizzle's ExpoSQLitePreparedQuery exposes the underlying
+      // native statement and placeholder order: resolve encoders once per
+      // transaction instead of walking Drizzle's entity prototype chain per
+      // column per row. Falls back to `prepared.run()` if internals differ.
+      if (
+        isNoopLogger &&
+        typeof executeSync === "function" &&
+        Array.isArray(queryParams) &&
+        queryParams.length === specs.length
+      ) {
+        const byKey = new Map(specs.map((spec) => [spec.key, spec]))
+        const compiledParams: {
+          key: string
+          isBoolean: boolean
+          fallback: unknown
+          encode: ((value: unknown) => unknown) | undefined
+        }[] = []
+        let allResolved = true
+        for (let i = 0; i < queryParams.length; i += 1) {
+          const entry = queryParams[i] as {
+            name?: unknown
+            value?: { name?: unknown }
+            encoder?: { mapToDriverValue?: (value: unknown) => unknown }
+          }
+          const name =
+            typeof entry?.name === "string"
+              ? entry.name
+              : typeof entry?.value?.name === "string"
+                ? entry.value.name
+                : undefined
+          const spec = name !== undefined ? byKey.get(name) : undefined
+          if (spec === undefined) {
+            allResolved = false
+            break
+          }
+          const encoder = entry?.encoder
+          const encode =
+            !spec.isBoolean &&
+            !spec.isPlainScalar &&
+            typeof encoder?.mapToDriverValue === "function"
+              ? (value: unknown) =>
+                  value === null ? null : encoder.mapToDriverValue!(value)
+              : undefined
+          compiledParams.push({
+            key: spec.key,
+            isBoolean: spec.isBoolean,
+            fallback: spec.fallback,
+            encode,
+          })
+        }
+        if (allResolved) {
+          const stmt = internal.stmt!
+          const len = compiledParams.length
+          const bound = Array.from<unknown>({ length: len })
+          return {
+            run(row: Row) {
+              for (let i = 0; i < len; i += 1) {
+                const param = compiledParams[i]!
+                const raw = row[param.key]
+                if (raw === undefined) {
+                  bound[i] = param.fallback
+                } else if (param.isBoolean) {
+                  bound[i] = raw === null ? null : raw ? 1 : 0
+                } else if (param.encode !== undefined) {
+                  bound[i] = param.encode(raw)
+                } else {
+                  bound[i] = raw
+                }
+              }
+              stmt.executeSync!(bound)
+            },
+          }
+        }
+      }
+
+      return {
+        run(row: Row) {
+          const params: Row = {}
+          for (let i = 0; i < specs.length; i += 1) {
+            const spec = specs[i]!
+            const raw = row[spec.key]
+            if (raw === undefined) params[spec.key] = spec.fallback
+            else if (spec.nullableBoolean)
+              params[spec.key] = raw === null ? null : raw ? 1 : 0
+            else params[spec.key] = raw
+          }
+          prepared.run(params)
+        },
+      }
+    },
+  )
+  compiled.run(values)
+}
+
+function initialFieldStates(kind: RecordKind): Record<string, FieldState> {
+  if (kind === "task") return { done: "unset" }
+  if (kind === "subject") return { rawTitle: "unset" }
+  return {}
 }
 
 /** An app writes these with a meaning of their own, also when they are empty. */
@@ -413,7 +594,10 @@ function diff(
   const before: Fields = {}
   const isNewItem = !row && !NATURAL_KINDS.has(kind)
 
-  for (const [name, value] of Object.entries(fields)) {
+  const fieldNames = Object.keys(fields)
+  for (let i = 0; i < fieldNames.length; i += 1) {
+    const name = fieldNames[i]!
+    const value = fields[name]
     if (value === undefined) continue
     const column = columns[name]
     if (!column) throw new TypeError(`Unknown field ${kind}.${name}`)
@@ -434,45 +618,47 @@ function diff(
       nextStates[name] = "cleared"
     } else {
       const stored = column.write(value)
-      // As it will be read: one instant can be written in two ways.
-      const next = column.read(stored, () => false)
-      if (canonicalJson(next) === canonicalJson(known[name])) {
-        // Until now it was a guess, that a new event with this id would change.
-        // Kept here, and nothing to tell: the owner is the same.
-        // But an account that names the id alone knows no more than this phone.
+      if (row !== undefined) {
+        // As it will be read: one instant can be written in two ways.
+        const next = column.read(stored, () => false)
+        if (canonicalJson(next) === canonicalJson(known[name])) {
+          // Until now it was a guess, that a new event with this id would change.
+          // Kept here, and nothing to tell: the owner is the same.
+          // But an account that names the id alone knows no more than this phone.
+          if (
+            name === "owner" &&
+            row.owner === null &&
+            (context.byStudent || !("classId" in (value as Row)))
+          )
+            Object.assign(patch, stored)
+          continue
+        }
+        // A reply (even the one that removed a calendar) can still have
+        // just the old id. It cannot improve a usable copy of that class.
         if (
           name === "owner" &&
-          row?.owner === null &&
-          (context.byStudent || !("classId" in (value as Row)))
-        )
-          Object.assign(patch, stored)
-        continue
-      }
-      // A reply (even the one that removed a calendar) can still have
-      // just the old id. It cannot improve a usable copy of that class.
-      if (
-        name === "owner" &&
-        !context.byStudent &&
-        known.owner &&
-        "classId" in (value as Row)
-      ) {
-        const saved = known.owner as RecordFields["task"]["owner"]
+          !context.byStudent &&
+          known.owner &&
+          "classId" in (value as Row)
+        ) {
+          const saved = known.owner as RecordFields["task"]["owner"]
+          if (
+            "class" in saved &&
+            isUsableCopy(saved.class) &&
+            saved.class.uid?.trim() === (value as Row).classId
+          )
+            continue
+        }
+        // Written once, except over a damaged one: marking the class again repairs it.
         if (
-          "class" in saved &&
-          isUsableCopy(saved.class) &&
-          saved.class.uid?.trim() === (value as Row).classId
+          name === "class" &&
+          known.class !== undefined &&
+          (isUsableCopy(known.class) || !isUsableCopy(value))
         )
           continue
+        // The id of a mark is computed from its date.
+        if (name === "date" && known.date !== undefined) continue
       }
-      // Written once, except over a damaged one: marking the class again repairs it.
-      if (
-        name === "class" &&
-        known.class !== undefined &&
-        (isUsableCopy(known.class) || !isUsableCopy(value))
-      )
-        continue
-      // The id of a mark is computed from its date.
-      if (name === "date" && known.date !== undefined) continue
       Object.assign(patch, stored)
       delete nextStates[name]
     }
@@ -485,9 +671,15 @@ function diff(
 
   const changed = Object.keys(before).length > 0
   // Always written: the row can hold a state that is no longer true.
-  if (changed)
+  if (changed) {
+    const keys = Object.keys(nextStates)
     patch.fieldStates =
-      Object.keys(nextStates).length > 0 ? canonicalJson(nextStates) : null
+      keys.length === 0
+        ? null
+        : keys.length === 1
+          ? JSON.stringify(nextStates)
+          : canonicalJson(nextStates)
+  }
   return { changed, patch, before }
 }
 
@@ -528,10 +720,14 @@ function newRow(kind: RecordKind, id: string, now: string): Row {
   }
 }
 
+const EMPTY_ROW: Readonly<Row> = Object.freeze({})
+
 /** The columns beside the fields: what the server says, then what we know. */
 function besideFields(edit: Save, row: Row | undefined, now: string): Row {
   const { calendar } = edit
   const isFilled = row !== undefined && edit.do === "create" && edit.isRepair
+  if (calendar === undefined && (isFilled || edit.details === undefined))
+    return EMPTY_ROW
   return withoutUndefined({
     ...(calendar && { ...serverColumns(calendar), unavailableSince: null }),
     ...(calendar === null && {
@@ -652,7 +848,15 @@ function bringBack(
 }
 
 /** The id of the item, and the fields, after an undo that needed new ids. */
-function resolveRestored(context: Context, edit: Save) {
+function resolveRestored(
+  context: Context,
+  edit: Save,
+): { id: string; fields: Fields } {
+  if (context.restored.size === 0)
+    return {
+      id: idOf(edit.kind, edit.record),
+      fields: edit.fields as Fields,
+    }
   const fields: Fields = { ...edit.fields }
   if (edit.kind === "task" && edit.fields.owner) {
     const { owner } = edit.fields
@@ -741,7 +945,7 @@ function fillMissing(context: Context, edit: CreateEdit): Outcome {
   return { record: ref.record, outcome: "saved", undo: [] }
 }
 
-function save(context: Context, edit: Save): Outcome {
+function save(context: Context, edit: Save, noUnknown = false): Outcome {
   const { tx, statements, now, byStudent } = context
   const { kind, isRepair } = edit
   const back =
@@ -752,8 +956,18 @@ function save(context: Context, edit: Save): Outcome {
   const { id, fields } = resolveRestored(context, edit)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
 
-  let row = back ? undefined : findRow(context, kind, id)
-  if (!row && edit.do === "create" && edit.kind === "calendar" && edit.calendar)
+  const isKnownAbsent =
+    !byStudent &&
+    (noUnknown || !hasUnknown(context)) &&
+    context.knownAbsent?.has(edit) === true
+  let row = back || isKnownAbsent ? undefined : findRow(context, kind, id)
+  if (
+    !row &&
+    !isKnownAbsent &&
+    edit.do === "create" &&
+    edit.kind === "calendar" &&
+    edit.calendar
+  )
     // The same school calendar added again is the subscription already here.
     row = tx
       .select()
@@ -785,7 +999,7 @@ function save(context: Context, edit: Save): Outcome {
     if (edit.do === "change" && !(NATURAL_KINDS.has(kind) && isWhole))
       return { record: id, outcome: "missing" }
     const base = newRow(kind, id, now)
-    const states = readFieldStates(kind, base)
+    const states = initialFieldStates(kind)
     const { changed, patch, before } = diff(
       context,
       kind,
@@ -793,18 +1007,24 @@ function save(context: Context, edit: Save): Outcome {
       fields,
       edit,
     )
-    if (!changed && Object.keys(beside).length === 0)
+    if (!changed && (beside === EMPTY_ROW || Object.keys(beside).length === 0))
       return { record: id, outcome: "unchanged" }
     // The date and its mark leave together, as from the website: with the date alone, an
     // account would show it in the middle of an edit.
     const action = kind === "dateMark" ? "create" : edit.do
-    if (changed && !back?.isAsBefore)
+    if (byStudent && changed && !back?.isAsBefore)
       announce(context, { ...reduce(action, id, before), unknown }, [])
-    noteTyped(context, edit, id, before)
-    statements.insert(table, { ...base, ...patch, ...beside })
-    if (kind === "calendar") context.needsRecomputePreferred = true
+    if (byStudent) noteTyped(context, edit, id, before)
+    if (isKnownAbsent) {
+      Object.assign(base, patch, beside)
+      insertFixed(context, kind, base)
+    } else {
+      statements.insert(table, { ...base, ...patch, ...beside })
+    }
+    if (kind === "calendar") context.preferredDirty.current = true
     // Before the copy of an undo: what a column refused stays in it.
-    takeFromUnknown(context, { kind, record: id }, Object.keys(before))
+    if (!noUnknown && hasUnknown(context))
+      takeFromUnknown(context, { kind, record: id }, Object.keys(before))
     if (unknown) keepUnknown(context, { kind, record: id }, unknown, false)
     return {
       record: id,
@@ -847,7 +1067,7 @@ function save(context: Context, edit: Save): Outcome {
   noteTyped(context, edit, record, before)
   if (kind === "calendar" && beside.id !== undefined && beside.id !== row.id) {
     replaceServerCalendar(tx, row.id as string, beside.id as string)
-    context.needsRecomputePreferred = true
+    context.preferredDirty.current = true
   }
 
   const update = {
@@ -865,7 +1085,7 @@ function save(context: Context, edit: Save): Outcome {
         : ([idColumn, row[idName]] as const)),
     )
   if (kind === "calendar" && "visible" in patch)
-    context.needsRecomputePreferred = true
+    context.preferredDirty.current = true
   takeFromUnknown(context, { kind, record }, Object.keys(before))
   return {
     record,
@@ -988,7 +1208,7 @@ function remove(
       .where(eq(calendarEvents.userCalendarId, row.id as string))
       .run()
   tx.delete(table).where(eq(idColumn, id)).run()
-  if (kind === "calendar") context.needsRecomputePreferred = true
+  if (kind === "calendar") context.preferredDirty.current = true
   // Another item under this id would be typed by nobody yet.
   typed.delete(`${kind} ${id}`)
   for (const { uuid } of tasks) typed.delete(`task ${uuid}`)
@@ -1118,7 +1338,13 @@ function place(context: Context, waiting: Waiting): void {
   takeFromUnknown(context, waiting, names)
   // An account names the events by the ids that they have there, not those of an undo.
   save(
-    { ...context, byStudent: false, restored: new Map(), typed: new Map() },
+    {
+      ...context,
+      byStudent: false,
+      restored: new Map(),
+      typed: new Map(),
+      knownAbsent: undefined,
+    },
     {
       do: isHere || NATURAL_KINDS.has(kind) ? "change" : "create",
       kind,
@@ -1131,12 +1357,13 @@ function place(context: Context, waiting: Waiting): void {
 
 function write(context: Context, change: DeviceWrite): Outcome {
   // Then the columns are the whole truth, for the edit, its undo and the account.
-  if (hasUnknown(context))
+  const anyUnknown = hasUnknown(context)
+  if (anyUnknown)
     for (const one of waitingFor(context, change)) place(context, one)
   switch (change.do) {
     case "create":
     case "change":
-      return save(context, change)
+      return save(context, change, !anyUnknown)
     case "delete":
       return remove(context, change)
     case "describeCalendar":
@@ -1145,7 +1372,7 @@ function write(context: Context, change: DeviceWrite): Outcome {
       return { record: "", outcome: "saved" }
     case "empty":
       emptyEveryTable(context.tx)
-      context.needsRecomputePreferred = false
+      context.preferredDirty.current = false
       return { record: "", outcome: "saved" }
   }
 }
@@ -1202,7 +1429,7 @@ export function createRecordWriter(
   const run = (
     changes: readonly DeviceWrite[],
     byStudent: boolean,
-    { tx, check, now = new Date() }: EditOptions = {},
+    { tx, check, now = new Date(), knownAbsent }: EditOptions = {},
   ): WriteResult => {
     // The database has the same methods, and would save each write on its own.
     if (tx && typeof tx.rollback !== "function")
@@ -1219,7 +1446,8 @@ export function createRecordWriter(
         restored: new Map(),
         typed: new Map(),
         played,
-        needsRecomputePreferred: false,
+        preferredDirty: { current: false },
+        knownAbsent: byStudent ? undefined : knownAbsent,
       }
       const outcomes = changes.map((change) => play(context, change))
       flushPreferredClasses(context)

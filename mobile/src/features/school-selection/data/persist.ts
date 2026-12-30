@@ -1,6 +1,10 @@
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister"
-import type { Query } from "@tanstack/react-query"
-import type { PersistQueryClientOptions } from "@tanstack/react-query-persist-client"
+import type { Query, QueryClient } from "@tanstack/react-query"
+import {
+  type PersistQueryClientOptions,
+  persistQueryClientRestore,
+  persistQueryClientSubscribe,
+} from "@tanstack/react-query-persist-client"
 
 import {
   getSchoolControllerFindSchoolsQueryKey,
@@ -11,8 +15,9 @@ import { mmkvQueryStorage } from "@/storage"
 
 // The offline query persister (ADR 013 / design D1) — a SYNC persister backed by
 // the @/storage MMKV seam (via the seam's mmkvQueryStorage adapter, never the
-// backend directly). MMKV is synchronous, so restore is inline — no async gate.
-// Pure JS, no native link.
+// backend directly). Attached lazily when onboarding mounts so onboarded cold
+// starts never pay the synchronous MMKV read / JSON.parse or a root isRestoring
+// re-render. Pure JS, no native link.
 
 // Bump this on ANY persisted-shape change so old caches are discarded rather
 // than rehydrating an incompatible blob (the buster — design D1).
@@ -50,4 +55,44 @@ export const persistOptions: Omit<PersistQueryClientOptions, "queryClient"> = {
   maxAge: QUERY_MAX_AGE_MS,
   buster: PERSIST_BUSTER,
   dehydrateOptions: { shouldDehydrateQuery },
+}
+
+// Track per-client restore state so onboarding restores from MMKV at most once
+// per QueryClient lifetime instead of re-parsing the blob on every re-entry.
+const restoredClients = new WeakSet<QueryClient>()
+const restoringClients = new WeakMap<QueryClient, Promise<void>>()
+
+export function hasRestoredSchoolSelectionCache(client: QueryClient): boolean {
+  return restoredClients.has(client)
+}
+
+export function restoreSchoolSelectionCache(
+  client: QueryClient,
+): Promise<void> {
+  if (restoredClients.has(client)) return Promise.resolve()
+  const pending = restoringClients.get(client)
+  if (pending) return pending
+
+  const restore = persistQueryClientRestore({
+    ...persistOptions,
+    queryClient: client,
+  })
+    .catch(() => {
+      // persistQueryClientRestore already clears corrupt persisted blobs;
+      // release the restore gate so school queries can fall back to network.
+    })
+    .finally(() => {
+      restoredClients.add(client)
+      restoringClients.delete(client)
+    })
+
+  restoringClients.set(client, restore)
+  return restore
+}
+
+export function subscribeSchoolSelectionCache(client: QueryClient): () => void {
+  return persistQueryClientSubscribe({
+    ...persistOptions,
+    queryClient: client,
+  })
 }

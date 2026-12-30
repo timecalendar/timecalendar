@@ -5,13 +5,14 @@ import {
   calendarEvents,
   classColumns,
   classEventId,
-  classHasEventId,
-  classHasEventIdIn,
   db,
   eq,
   examClass,
   gt,
   lt,
+  matchClassEventId,
+  matchClassEventIds,
+  placeLearnedFields,
   preferredClass,
   setAsideRows,
   sql,
@@ -381,6 +382,63 @@ describe("materialized is_preferred equivalence against correlated NOT EXISTS", 
     writeSyncOperations([{ do: "putBack" }])
     expectExactPreferredParity()
   })
+
+  it("recomputes is_preferred when placeLearnedFields applies a deferred calendar visibility change", async () => {
+    await upsertCalendar(makeCalendar("cal-1", true))
+    await upsertCalendar(makeCalendar("cal-2", true))
+    await commitSync([
+      classRow({ uid: "shared", calendarId: "cal-1", location: "Room 1" }),
+      classRow({ uid: "shared", calendarId: "cal-2", location: "Room 2" }),
+    ])
+    expectExactPreferredParity()
+
+    const preferredBefore = db
+      .select({ calendarId: calendarEvents.userCalendarId })
+      .from(calendarEvents)
+      .where(and(preferredClass, eq(calendarEvents.uid, "shared")))
+      .all()
+    expect(preferredBefore).toEqual([{ calendarId: "cal-1" }])
+
+    // Incomplete calendar put (missing required `name`) parks `{ visible: false }`
+    // in `sync_unknown` under the target subscription id.
+    const sub1 = subscriptionOf("cal-1")
+    writeSyncOperations([
+      {
+        do: "put",
+        kind: "calendar",
+        record: "sub-deferred",
+        fields: { visible: false },
+      },
+      { do: "moveCalendar", from: sub1, to: "sub-deferred" },
+    ])
+
+    // Applying the deferred visibility field via `placeLearnedFields` hides `cal-1`
+    // and must promote visible `cal-2` to `is_preferred = 1`.
+    placeLearnedFields(new Date("2026-09-03T00:00:00.000Z"))
+
+    expect(
+      db
+        .select({ visible: userCalendars.visible })
+        .from(userCalendars)
+        .where(eq(userCalendars.id, "cal-1"))
+        .get(),
+    ).toEqual({ visible: false })
+    expect(
+      db
+        .select({
+          calendarId: calendarEvents.userCalendarId,
+          isPreferred: calendarEvents.isPreferred,
+        })
+        .from(calendarEvents)
+        .where(eq(calendarEvents.uid, "shared"))
+        .all()
+        .sort((a, b) => a.calendarId.localeCompare(b.calendarId)),
+    ).toEqual([
+      { calendarId: "cal-1", isPreferred: false },
+      { calendarId: "cal-2", isPreferred: true },
+    ])
+    expectExactPreferredParity()
+  })
 })
 
 describe("EXPLAIN QUERY PLAN verification for new partial indexes and sargable lookups", () => {
@@ -389,7 +447,7 @@ describe("EXPLAIN QUERY PLAN verification for new partial indexes and sargable l
       db
         .select(classColumns)
         .from(calendarEvents)
-        .where(and(preferredClass, classHasEventId("ev-1"))),
+        .where(and(preferredClass, matchClassEventId("ev-1"))),
     )
     expect(detailsPlan).toContain("MULTI-INDEX OR")
     expect(detailsPlan).toContain("calendar_events_display_uid_idx")
@@ -399,7 +457,7 @@ describe("EXPLAIN QUERY PLAN verification for new partial indexes and sargable l
       db
         .select(classColumns)
         .from(calendarEvents)
-        .where(and(preferredClass, classHasEventIdIn(["ev-1", "ev-2"]))),
+        .where(and(preferredClass, matchClassEventIds(["ev-1", "ev-2"]))),
     )
     expect(batchPlan).toContain("MULTI-INDEX OR")
     expect(batchPlan).toContain("calendar_events_display_uid_idx")

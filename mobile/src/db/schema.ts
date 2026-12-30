@@ -242,12 +242,17 @@ export const calendarEvents = sqliteTable(
     index("calendar_events_display_uid_idx")
       .on(t.displayUid)
       .where(sql`${t.displayUid} is not null`),
+    index("calendar_events_exam_idx")
+      .on(t.endsAt, t.startsAt)
+      .where(sql`${t.type} = 'exam'`),
+    index("calendar_events_title_idx").on(t.title),
+    index("calendar_events_calendar_order_idx").on(
+      t.userCalendarId,
+      t.sourceOrder,
+    ),
     index("calendar_events_preferred_title_idx")
       .on(t.title, t.color)
       .where(sql`${t.isPreferred} = 1`),
-    index("calendar_events_exam_idx")
-      .on(t.endsAt, t.startsAt)
-      .where(sql`${t.type} = 'exam' and ${t.isPreferred} = 1`),
     index("calendar_events_preferred_range_idx")
       .on(t.allDay, t.startsAt, t.endsAt)
       .where(sql`${t.isPreferred} = 1`),
@@ -359,6 +364,7 @@ export const activityLogs = sqliteTable(
   (t) => [
     index("activity_logs_created_at_idx").on(t.createdAt),
     index("activity_logs_calendar_id_idx").on(t.calendarId),
+    index("activity_logs_created_at_id_idx").on(t.createdAt, t.id),
   ],
 )
 

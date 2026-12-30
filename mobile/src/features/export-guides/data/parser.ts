@@ -67,12 +67,24 @@ const asInteger = (value: unknown, min: number, max: number): number => {
 
 const utf8ByteLength = (value: string): number => {
   let bytes = 0
-  for (const character of value) {
-    const codePoint = character.codePointAt(0)!
-    if (codePoint <= 0x7f) bytes += 1
-    else if (codePoint <= 0x7ff) bytes += 2
-    else if (codePoint <= 0xffff) bytes += 3
-    else bytes += 4
+  const len = value.length
+  for (let i = 0; i < len; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x7f) {
+      bytes += 1
+    } else if (code <= 0x7ff) {
+      bytes += 2
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < len) {
+      const next = value.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4
+        i += 1
+      } else {
+        bytes += 3
+      }
+    } else {
+      bytes += 3
+    }
   }
   return bytes
 }
@@ -247,7 +259,12 @@ export function parseExportGuideCatalogue(
     } catch {
       return { ok: false, failure: "invalid_envelope" }
     }
-    if (utf8ByteLength(serialized ?? "") > EXPORT_GUIDE_MAX_BODY_BYTES) {
+    const text = serialized ?? ""
+    if (
+      text.length > EXPORT_GUIDE_MAX_BODY_BYTES ||
+      (text.length * 3 > EXPORT_GUIDE_MAX_BODY_BYTES &&
+        utf8ByteLength(text) > EXPORT_GUIDE_MAX_BODY_BYTES)
+    ) {
       return { ok: false, failure: "oversized" }
     }
 

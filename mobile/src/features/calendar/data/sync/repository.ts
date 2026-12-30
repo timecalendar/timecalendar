@@ -7,8 +7,7 @@ import {
   type DeviceWrite,
   inArray,
   placeLearned,
-  recomputePreferredClasses,
-  sql,
+  replaceCalendarEvents,
   type Transaction,
   userCalendars,
   writeDeviceData,
@@ -26,14 +25,9 @@ type CalendarEventInsert = typeof calendarEvents.$inferInsert
 // query operators from @/db only; never drizzle-orm/expo-sqlite directly
 // (lint-enforced). The pure mappers convert at the row↔domain boundary.
 //
-// CI proves the query shape + the transactional drop+replace against the mocked
+// CI proves the query shape + the transactional replace against the mocked
 // seam; real table materialization + on-disk atomicity are on-device (the inbox
 // manual pass — there is no list-after-restart Maestro target this ship).
-
-// SQLite caps the number of bound variables per statement (~999); chunk the bulk
-// insert well under that. 17 columns × 50 rows = 850 binds, so 50 rows/chunk is
-// a safe, simple bound that never trips the limit.
-const INSERT_CHUNK_SIZE = 50
 
 // Replace the ENTIRE calendar_events table with the synced set — the Flutter
 // drop+replace strategy (`_store.drop()` then `addAll`). It takes ROWS (the
@@ -268,16 +262,7 @@ function writeRows(
       for (const row of kept) next.push(row)
     }
     assignDisplayIds(next)
-    // A WHERE keeps SQLite from skipping the update hook on a truncate.
-    tx.delete(calendarEvents)
-      .where(sql`1 = 1`)
-      .run()
-    for (let i = 0; i < next.length; i += INSERT_CHUNK_SIZE) {
-      tx.insert(calendarEvents)
-        .values(next.slice(i, i + INSERT_CHUNK_SIZE))
-        .run()
-    }
-    recomputePreferredClasses(tx)
+    replaceCalendarEvents(tx, next)
     return written
   }
   return replaceTimetable(

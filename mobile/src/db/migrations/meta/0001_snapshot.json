@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "59be8775-9a67-4fd2-9b5e-987b9447acd1",
+  "id": "88bc3980-1e61-41f2-8eda-6beeb76914ed",
   "prevId": "fee9079e-d672-408c-a1da-ffc785194cef",
   "tables": {
     "activity_logs": {
@@ -62,6 +62,14 @@
           "name": "activity_logs_calendar_id_idx",
           "columns": [
             "calendar_id"
+          ],
+          "isUnique": false
+        },
+        "activity_logs_created_at_id_idx": {
+          "name": "activity_logs_created_at_id_idx",
+          "columns": [
+            "created_at",
+            "id"
           ],
           "isUnique": false
         }
@@ -247,14 +255,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "is_preferred": {
-          "name": "is_preferred",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": true
         }
       },
       "indexes": {
@@ -275,15 +275,6 @@
           "isUnique": false,
           "where": "\"calendar_events\".\"display_uid\" is not null"
         },
-        "calendar_events_preferred_title_idx": {
-          "name": "calendar_events_preferred_title_idx",
-          "columns": [
-            "title",
-            "color"
-          ],
-          "isUnique": false,
-          "where": "\"calendar_events\".\"is_preferred\" = 1"
-        },
         "calendar_events_exam_idx": {
           "name": "calendar_events_exam_idx",
           "columns": [
@@ -291,17 +282,22 @@
             "starts_at"
           ],
           "isUnique": false,
-          "where": "\"calendar_events\".\"type\" = 'exam' and \"calendar_events\".\"is_preferred\" = 1"
+          "where": "\"calendar_events\".\"type\" = 'exam'"
         },
-        "calendar_events_preferred_range_idx": {
-          "name": "calendar_events_preferred_range_idx",
+        "calendar_events_title_idx": {
+          "name": "calendar_events_title_idx",
           "columns": [
-            "all_day",
-            "starts_at",
-            "ends_at"
+            "title"
           ],
-          "isUnique": false,
-          "where": "\"calendar_events\".\"is_preferred\" = 1"
+          "isUnique": false
+        },
+        "calendar_events_calendar_order_idx": {
+          "name": "calendar_events_calendar_order_idx",
+          "columns": [
+            "user_calendar_id",
+            "source_order"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},

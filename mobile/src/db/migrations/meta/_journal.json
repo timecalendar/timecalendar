@@ -12,8 +12,15 @@
     {
       "idx": 1,
       "version": "6",
-      "when": 1798612570932,
-      "tag": "0001_preferred_classes",
+      "when": 1798591049270,
+      "tag": "0001_calm_captain_universe",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798623711162,
+      "tag": "0002_preferred_classes",
       "breakpoints": true
     }
   ]

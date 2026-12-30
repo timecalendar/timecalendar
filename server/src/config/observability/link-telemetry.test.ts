@@ -147,9 +147,10 @@ describe("telemetry of a student's link", () => {
     ])
   })
 
-  it("keeps the automatic spans of every other request", () => {
+  it("keeps the automatic HTTP spans of every other request and omits DNS spans", () => {
     const scopes = proof.control.map(({ scope }) => scope)
-    expect(scopes).toEqual(expect.arrayContaining([DNS, HTTP]))
+    expect(scopes).toEqual(expect.arrayContaining([HTTP]))
+    expect(scopes).not.toContain(DNS)
     // The trace context goes with them, and never to the host of a link.
     expect(traceHeadersOf("127.0.0.1")).toEqual([expect.any(String)])
     // One direct link, then the two hops of the redirect.

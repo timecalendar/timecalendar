@@ -41,6 +41,7 @@ import {
 import { createStatements, type Statements } from "./statements"
 import {
   findUnknown,
+  hasUnknown,
   isKnown,
   isUnknown,
   keepUnknown,
@@ -270,18 +271,48 @@ export function createSyncOperationWriter({
       )
     }
     const idsHere = new Map<RecordKind, Set<string>>()
+    const seenCleanIds = new Map<RecordKind, Set<string>>()
+    let calendarServerIds: Set<string> | undefined
     const listIds = (kind: RecordKind) => {
+      const existing = idsHere.get(kind)
+      if (existing !== undefined) return existing
+      if (kind === "calendar") {
+        const rows = tx
+          .select({
+            subscriptionId: userCalendars.subscriptionId,
+            id: userCalendars.id,
+          })
+          .from(userCalendars)
+          .all()
+        const ids = new Set<string>()
+        calendarServerIds = new Set<string>()
+        for (const row of rows) {
+          ids.add(row.subscriptionId)
+          calendarServerIds.add(row.id)
+        }
+        idsHere.set(kind, ids)
+        return ids
+      }
       const { table, id } = KIND_TABLES[kind]
-      const ids = idsHere.get(kind) ?? new Set(readIds(tx, table, id))
+      const ids = new Set(readIds(tx, table, id))
       idsHere.set(kind, ids)
       return ids
     }
+    const listCleanIds = (kind: RecordKind) => {
+      let seen = seenCleanIds.get(kind)
+      if (seen === undefined) {
+        seen = new Set<string>()
+        seenCleanIds.set(kind, seen)
+      }
+      return seen
+    }
 
     const writes: DeviceWrite[] = []
+    const knownAbsent = new Set<DeviceWrite>()
     for (const item of items) {
       const { kind, record, calendar } = item
-      const unknown = unknowns.get(keyOf(item))
-      const kept = readJsonObject(unknown?.fields) ?? {}
+      const unknown = unknowns.size > 0 ? unknowns.get(keyOf(item)) : undefined
+      const kept = unknown ? (readJsonObject(unknown.fields) ?? {}) : undefined
       if (!isKnown(kind)) {
         keep(item, { ...kept, ...item.fields }, true)
         continue
@@ -298,24 +329,51 @@ export function createSyncOperationWriter({
       }
       ids.add(record)
 
-      const others: Fields = { ...kept, ...received }
-      // What comes is newer than what waits.
-      for (const name of Object.keys(known)) delete others[name]
-      writes.push({
+      const cleanRecord = kind === "task" ? record : record.trim()
+      const seenClean = listCleanIds(kind)
+      let isNewRow =
+        !isHere && cleanRecord === record && !seenClean.has(cleanRecord)
+      seenClean.add(cleanRecord)
+      if (kind === "calendar") {
+        const serverId = calendar?.id ?? cleanRecord
+        if (calendarServerIds?.has(serverId)) isNewRow = false
+        calendarServerIds?.add(serverId)
+      }
+
+      const write = {
         do: isHere || NATURAL_KINDS.has(kind) ? "change" : "create",
         kind,
         record,
         fields: known,
         ...(calendar !== undefined && { calendar }),
-      } as DeviceWrite)
-      if (Object.keys(others).length > 0) keep(item, others, false)
-      else if (unknown) {
-        tx.delete(syncUnknown).where(isUnknown(item)).run()
-        unknowns.delete(keyOf(item))
+      } as DeviceWrite
+      writes.push(write)
+      if (isNewRow) knownAbsent.add(write)
+
+      let hasReceivedOthers = false
+      for (const name in received) {
+        if (Object.hasOwn(received, name)) {
+          hasReceivedOthers = true
+          break
+        }
+      }
+      if (unknown !== undefined || hasReceivedOthers) {
+        const others: Fields = { ...kept, ...received }
+        // What comes is newer than what waits.
+        for (const name of Object.keys(known)) delete others[name]
+        if (Object.keys(others).length > 0) keep(item, others, false)
+        else if (unknown) {
+          tx.delete(syncUnknown).where(isUnknown(item)).run()
+          unknowns.delete(keyOf(item))
+        }
       }
     }
     if (writes.length === 0) return
-    const { records } = writeDeviceData(writes, { tx, now })
+    const { records } = writeDeviceData(writes, {
+      tx,
+      now,
+      ...(knownAbsent.size > 0 && { knownAbsent }),
+    })
     // Nothing is lost without a word: the whole list is undone.
     if (records.some(({ outcome }) => outcome === "missing"))
       throw new Error("An item of the account could not be written")
@@ -343,7 +401,12 @@ export function createSyncOperationWriter({
     return [...new Set(refused)]
   }
 
-  function remove(tx: Transaction, ref: RecordRef, now: Date): void {
+  function remove(
+    tx: Transaction,
+    ref: RecordRef,
+    now: Date,
+    statements: Statements,
+  ): void {
     const { kind, record } = ref
     if (kind === "calendar" || kind === "task")
       // A calendar goes with its classes.
@@ -354,7 +417,8 @@ export function createSyncOperationWriter({
       const { table, id } = KIND_TABLES[kind]
       tx.delete(table).where(eq(id, record)).run()
     }
-    tx.delete(syncUnknown).where(isUnknown(ref)).run()
+    if (hasUnknown({ tx, statements }))
+      tx.delete(syncUnknown).where(isUnknown(ref)).run()
   }
 
   function moveCalendar(
@@ -417,7 +481,7 @@ export function createSyncOperationWriter({
   ): void {
     switch (operation.do) {
       case "remove":
-        return remove(tx, operation, now)
+        return remove(tx, operation, now, statements)
       case "moveCalendar":
         return moveCalendar(tx, operation.from, operation.to, now)
       case "queue": {
@@ -448,20 +512,28 @@ export function createSyncOperationWriter({
         return
       case "remember":
         return setState(tx, { memory: toText(operation.memory) })
-      case "hold":
+      case "hold": {
         setState(tx, { download: toText(operation.download) })
-        for (const item of operation.records) {
-          const { kind, record } = item
-          const content = toText(item)
-          tx.insert(syncDownloadRecords)
-            .values({ kind, record, content })
+        const holdRecord = statements.reuse("hold", () =>
+          tx
+            .insert(syncDownloadRecords)
+            .values({
+              kind: sql.placeholder("kind"),
+              record: sql.placeholder("record"),
+              content: sql.placeholder("content"),
+            })
             .onConflictDoUpdate({
               target: [syncDownloadRecords.kind, syncDownloadRecords.record],
-              set: { content },
+              set: { content: sql`excluded.content` },
             })
-            .run()
+            .prepare(),
+        )
+        for (const item of operation.records) {
+          const { kind, record } = item
+          holdRecord.run({ kind, record, content: toText(item) })
         }
         return
+      }
       case "offer": {
         const { kind, record, fields, tasks, ...rest } = operation.offer
         const set = { ...rest, fields: toText(fields), tasks: toText(tasks) }

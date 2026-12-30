@@ -68,15 +68,106 @@ it("creates the indexes that the screens read with", () => {
     expect.arrayContaining([
       "activity_logs_calendar_id_idx",
       "activity_logs_created_at_idx",
-      "calendar_events_range_idx",
+      "activity_logs_created_at_id_idx",
+      "calendar_events_calendar_order_idx",
       "calendar_events_display_uid_idx",
-      "calendar_events_preferred_title_idx",
       "calendar_events_exam_idx",
       "calendar_events_preferred_range_idx",
+      "calendar_events_preferred_title_idx",
+      "calendar_events_range_idx",
+      "calendar_events_title_idx",
       "checklist_items_event_uid_idx",
       "personal_events_range_idx",
     ]),
   )
+})
+
+it("applies migration 0001 to a populated first-release database without altering rows", () => {
+  const populated = new DatabaseSync(":memory:")
+  try {
+    populated.exec(
+      readFileSync(join(MIGRATIONS_DIR, "0000_first_release.sql"), "utf8"),
+    )
+    populated.exec(`
+      INSERT INTO calendar_events (
+        uid, display_uid, source_order, title, color, group_color,
+        starts_at, ends_at, exported_at, location, description, all_day,
+        teachers, tags, fields, type, user_calendar_id
+      ) VALUES
+        ('ev-1', NULL, 0, 'Maths', '#1E88E5', '#0D47A1',
+         '2026-06-16T08:00:00.000Z', '2026-06-16T10:00:00.000Z',
+         '2026-06-15T08:00:00.000Z', 'A1', NULL, 0, '[]', '[]', NULL, 'exam', 'cal-1'),
+        ('ev-2', 'class-alias', 1, 'Physics', '#1E88E5', '#0D47A1',
+         '2026-06-16T10:00:00.000Z', '2026-06-16T12:00:00.000Z',
+         '2026-06-15T08:00:00.000Z', 'B2', NULL, 0, '[]', '[]', NULL, 'class', 'cal-1');
+      INSERT INTO activity_logs (
+        id, calendar_id, calendar_name, change_json, created_at, updated_at
+      ) VALUES
+        ('log-1', 'cal-1', 'L3', '{}', '2026-06-16T08:00:00.000Z', '2026-06-16T08:00:00.000Z');
+    `)
+    const beforeEvents = populated
+      .prepare("SELECT * FROM calendar_events ORDER BY uid")
+      .all()
+    const beforeLogs = populated
+      .prepare("SELECT * FROM activity_logs ORDER BY id")
+      .all()
+
+    populated.exec(
+      readFileSync(
+        join(MIGRATIONS_DIR, "0001_calm_captain_universe.sql"),
+        "utf8",
+      ),
+    )
+
+    expect(
+      populated.prepare("SELECT * FROM calendar_events ORDER BY uid").all(),
+    ).toEqual(beforeEvents)
+    expect(
+      populated.prepare("SELECT * FROM activity_logs ORDER BY id").all(),
+    ).toEqual(beforeLogs)
+  } finally {
+    populated.close()
+  }
+})
+
+it("serves hot queries from indexes without full table scans or temp sorts", () => {
+  const planOf = (sqlText: string) =>
+    (db.prepare(`EXPLAIN QUERY PLAN ${sqlText}`).all() as { detail: string }[])
+      .map((row) => row.detail)
+      .join(" | ")
+
+  const eventLookup = planOf(
+    `SELECT * FROM calendar_events
+     WHERE (display_uid IS NULL AND uid = 'ev-1') OR display_uid = 'ev-1'`,
+  )
+  expect(eventLookup).toContain("calendar_events_display_uid_idx")
+  expect(eventLookup).not.toContain("SCAN calendar_events")
+
+  const examPlan = planOf(
+    `SELECT uid FROM calendar_events
+     WHERE type = 'exam' AND ends_at > '2026-06-01' AND starts_at < '2026-07-01'`,
+  )
+  expect(examPlan).toContain("calendar_events_exam_idx")
+  expect(examPlan).not.toContain("SCAN calendar_events")
+
+  const titlePlan = planOf(
+    `SELECT uid FROM calendar_events WHERE title = 'Maths'`,
+  )
+  expect(titlePlan).toContain("calendar_events_title_idx")
+  expect(titlePlan).not.toContain("SCAN calendar_events")
+
+  const calendarOrderPlan = planOf(
+    `SELECT * FROM calendar_events
+     WHERE user_calendar_id = 'cal-1' ORDER BY source_order ASC`,
+  )
+  expect(calendarOrderPlan).toContain("calendar_events_calendar_order_idx")
+  expect(calendarOrderPlan).not.toContain("TEMP B-TREE")
+
+  const activityPlan = planOf(
+    `SELECT * FROM activity_logs ORDER BY created_at DESC, id DESC`,
+  )
+  expect(activityPlan).toContain("activity_logs_created_at_id_idx")
+  expect(activityPlan).not.toContain("TEMP B-TREE")
 })
 
 it("serves the window range scan from the calendar_events index", () => {
@@ -109,7 +200,7 @@ it("rejects a calendar without the id that its account knows it by", () => {
   expect(() => insert("c", "'one'")).toThrow(/UNIQUE/)
 })
 
-it("migration 0001_preferred_classes backfills existing rows and preserves all data", () => {
+it("migrates 0000 -> 0001 -> 0002, backfilling is_preferred and preserving all data", () => {
   const pre = new DatabaseSync(":memory:")
   try {
     pre.exec(
@@ -129,15 +220,47 @@ it("migration 0001_preferred_classes backfills existing rows and preserves all d
         ('hidden-vs-orphan', NULL, 5, 'Fallback', '#111111', '#222222', '2026-10-02T08:00:00.000Z', '2026-10-02T10:00:00.000Z', '2026-09-01T00:00:00.000Z', 'Room H', NULL, 0, '[]', '[]', NULL, 'cm', 'cal-hidden'),
         ('reused', 'class-a', 0, 'Bio', '#111111', '#222222', '2026-10-03T08:00:00.000Z', '2026-10-03T10:00:00.000Z', '2026-09-01T00:00:00.000Z', 'R1', NULL, 0, '[]', '[]', NULL, 'exam', 'cal-visible-1'),
         ('reused', 'class-b', 1, 'Chem', '#111111', '#222222', '2026-10-03T10:00:00.000Z', '2026-10-03T12:00:00.000Z', '2026-09-01T00:00:00.000Z', 'R2', NULL, 0, '[]', '[]', NULL, 'exam', 'cal-visible-2');
-    `)
 
-    const migrationSql = readFileSync(
-      join(MIGRATIONS_DIR, "0001_preferred_classes.sql"),
-      "utf8",
-    )
-    for (const statement of migrationSql.split("--> statement-breakpoint")) {
-      if (statement.trim() !== "") pre.exec(statement)
+      INSERT INTO activity_logs (id, calendar_id, calendar_name, change_json, created_at, updated_at) VALUES
+        ('log-1', 'cal-visible-1', 'Vis1', '{}', '2026-09-01T00:00:00.000Z', '2026-09-01T00:00:00.000Z');
+    `)
+    const beforeEvents = pre
+      .prepare(
+        `SELECT uid, display_uid, source_order, title, color, group_color,
+                starts_at, ends_at, exported_at, location, description, all_day,
+                teachers, tags, fields, type, user_calendar_id
+         FROM calendar_events
+         ORDER BY uid, user_calendar_id`,
+      )
+      .all()
+    const beforeLogs = pre
+      .prepare("SELECT * FROM activity_logs ORDER BY id")
+      .all()
+
+    for (const { tag } of [...entries].sort((a, b) => a.idx - b.idx).slice(1)) {
+      const migrationSql = readFileSync(
+        join(MIGRATIONS_DIR, `${tag}.sql`),
+        "utf8",
+      )
+      for (const statement of migrationSql.split("--> statement-breakpoint")) {
+        if (statement.trim() !== "") pre.exec(statement)
+      }
     }
+
+    expect(
+      pre
+        .prepare(
+          `SELECT uid, display_uid, source_order, title, color, group_color,
+                  starts_at, ends_at, exported_at, location, description, all_day,
+                  teachers, tags, fields, type, user_calendar_id
+           FROM calendar_events
+           ORDER BY uid, user_calendar_id`,
+        )
+        .all(),
+    ).toEqual(beforeEvents)
+    expect(
+      pre.prepare("SELECT * FROM activity_logs ORDER BY id").all(),
+    ).toEqual(beforeLogs)
 
     const rows = pre
       .prepare(
