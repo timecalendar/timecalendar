@@ -134,7 +134,55 @@ describe("SchoolStrategy", () => {
       ])
     })
 
-    it("memoizes repeated templates within one call while preserving per-occurrence fields and isolation", () => {
+    it("transformEventsAsync matches transformEvents and keeps timeout protection", async () => {
+      expect(await strategy.transformEventsAsync([event])).toEqual(
+        strategy.transformEvents([event]),
+      )
+
+      const slowStrategy = new SchoolStrategy({
+        school: "generic",
+        reader: ({ title }) => ({
+          title: /^(?:a+)+$/.test(title) ? "" : "Algèbre",
+        }),
+      })
+      const events = ["one", `${"a".repeat(60)}!`, "three"].map((title) =>
+        fetcherCalendarEventFactory.build({
+          title,
+          description: "TEST est malade\nL1",
+        }),
+      )
+
+      const shown = await slowStrategy.transformEventsAsync(events)
+      expect(shown.map(({ title }) => title)).toEqual([
+        "Algèbre",
+        events[1].title,
+        "three",
+      ])
+      expect(shown.map(({ description }) => description)).toEqual([
+        "L1",
+        "L1",
+        "L1",
+      ])
+    })
+
+    it("transformEventsAsync completes cleanly even under fake timers with large batches", async () => {
+      jest.useFakeTimers({ now: new Date("2026-09-01T08:00:00Z") })
+      try {
+        const batch = Array.from({ length: 200 }, (_, i) =>
+          fetcherCalendarEventFactory.build({
+            uid: `evt-${i}`,
+            title: `MATH101 Algèbre ${i}`,
+          }),
+        )
+        const result = await strategy.transformEventsAsync(batch)
+        expect(result).toHaveLength(200)
+        expect(result[0].title).toBe("Algèbre 0")
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    it("memoizes repeated templates within one call while preserving per-occurrence fields and isolation", async () => {
       const reader = jest.fn(({ title }: FetcherCalendarEvent) => ({
         title: title.replace("MATH101 ", ""),
         teachers: ["M. DUPONT Jean"],
@@ -167,6 +215,26 @@ describe("SchoolStrategy", () => {
       // No cross-call state: a second call invokes the reader again.
       memoStrategy.transformEvents(batch)
       expect(reader).toHaveBeenCalledTimes(4)
+
+      // Async path also memoizes large (>64) batches identically.
+      const largeBatch = Array.from({ length: 100 }, (_, i) => {
+        const start = new Date(Date.UTC(2026, 8, 1 + i, 8, 0, 0))
+        const end = new Date(start.getTime() + 7_200_000)
+        return fetcherCalendarEventFactory.build({
+          uid: `large-evt-${i}`,
+          title: i % 2 === 0 ? "MATH101 Algèbre" : "MATH101 Analyse",
+          location: i % 2 === 0 ? "Salle 1" : "Salle 2",
+          start,
+          end,
+        })
+      })
+      reader.mockClear()
+      const asyncResult =
+        await memoStrategy.transformEventsWithMetaAsync(largeBatch)
+      expect(reader).toHaveBeenCalledTimes(2)
+      expect(asyncResult).toEqual(
+        memoStrategy.transformEventsWithMeta(largeBatch),
+      )
     })
 
     it("keeps date-sensitive cancellations accurate for Grenoble, Strasbourg, and Montpellier 3", () => {

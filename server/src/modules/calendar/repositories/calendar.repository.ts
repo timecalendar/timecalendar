@@ -62,6 +62,7 @@ export type CalendarSyncMetadataRow = {
 export type CalendarRawContentAndSubjectsRow = {
   calendarId: string
   events: Record<string, unknown>[] | null
+  contentExportedAt?: Date | string | null
   subjects: EventSubject[] | null
 }
 
@@ -449,7 +450,7 @@ export class CalendarRepository {
   ): Promise<CalendarRawContentAndSubjectsRow[]> {
     if (calendarIds.length === 0) return []
     return this.repository.query(
-      `SELECT cc."calendarId", cc."events", cs."subjects"
+      `SELECT cc."calendarId", cc."events", cc."exportedAt" AS "contentExportedAt", cs."subjects"
        FROM "calendar_content" cc
        LEFT JOIN "calendar_subject" cs
          ON cs."calendarId" = cc."calendarId" AND cs."deletedAt" IS NULL

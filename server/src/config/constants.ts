@@ -33,8 +33,18 @@ export const APP_STAGE = env.APP_STAGE ?? "development"
 export const PORT = +(env.PORT ?? 80)
 export const CLIENT_URL = env.CLIENT_URL ?? ""
 
+const parsePositiveInt = (value: string | undefined, fallback: number) => {
+  if (value === undefined || value.trim() === "") return fallback
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+
 export const QUEUE_CONCURRENCY = +(env.QUEUE_CONCURRENCY ?? 100)
 export const SYNC_QUEUE_CONCURRENCY = +(env.SYNC_QUEUE_CONCURRENCY ?? 10)
+export const NOTIFICATIONS_QUEUE_CONCURRENCY = parsePositiveInt(
+  env.NOTIFICATIONS_QUEUE_CONCURRENCY,
+  50,
+)
 
 /**
  * Cron pattern driving the background calendar-sync fan-out, or "" to run no
@@ -55,12 +65,6 @@ export const SYNC_CALENDARS_CRON = env.SYNC_CALENDARS_CRON ?? ""
 export const BACKGROUND_REFRESH_ENABLED = isEnvTrue(
   env.BACKGROUND_REFRESH_ENABLED,
 )
-
-const parsePositiveInt = (value: string | undefined, fallback: number) => {
-  if (value === undefined || value.trim() === "") return fallback
-  const parsed = Number(value)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
-}
 
 /**
  * Daily cron driving the unified data-retention cleanup job (03:00 UTC by

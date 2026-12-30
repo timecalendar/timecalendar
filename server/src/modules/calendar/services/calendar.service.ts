@@ -168,11 +168,19 @@ const serializeCalendarWithRawEvents = (
   rawEvents: Record<string, unknown>[],
   subjects: EventSubject[],
   hasStatusInTitle: boolean,
+  contentExportedAt?: Date | string | null,
 ): string => {
   const colorBySubjects = new Map<string, string>()
   for (let i = 0; i < subjects.length; i++) {
     colorBySubjects.set(subjects[i].name, subjects[i].color)
   }
+
+  const exportedAtIso =
+    contentExportedAt == null
+      ? undefined
+      : contentExportedAt instanceof Date
+        ? contentExportedAt.toISOString()
+        : new Date(contentExportedAt).toISOString()
 
   const colorByTitle = new Map<string, string>()
   const len = rawEvents.length
@@ -189,6 +197,9 @@ const serializeCalendarWithRawEvents = (
     }
     event.color = color
     event.groupColor = DEFAULT_COLOR
+    if (exportedAtIso !== undefined) {
+      event.exportedAt = exportedAtIso
+    }
     if (hasStatusInTitle) {
       event.title = titleWithStatus({
         title,
@@ -417,6 +428,7 @@ export class CalendarService {
             raw?.events ?? [],
             raw?.subjects ?? [],
             hasStatusInTitle,
+            raw?.contentExportedAt,
           ),
           "utf8",
         )

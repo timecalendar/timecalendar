@@ -1,5 +1,9 @@
-import { QueueService } from "@lyrolab/nest-shared/queue"
+import { randomUUID } from "node:crypto"
+import { QueueBulkJob, QueueService } from "@lyrolab/nest-shared/queue"
 import { NestExpressApplication } from "@nestjs/platform-express"
+import { Queue, Worker } from "bullmq"
+import * as constants from "config/constants"
+import { NOTIFICATIONS_QUEUE } from "config/queues"
 import { calendarLogFactory } from "modules/calendar-log/factories/calendar-log.factory"
 import { CalendarChange } from "modules/calendar-log/models/calendar-change"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
@@ -11,8 +15,15 @@ import { NotificationDrainService } from "modules/notification-pipeline/services
 import { notificationSubscriptionFactory } from "modules/notification-subscription/factories/notification-subscription.factory"
 import { NotificationSubscription } from "modules/notification-subscription/models/entities/notification-subscription.entity"
 import { NotificationFrequency } from "modules/notification-subscription/models/notification-frequency.enum"
-import { SEND_PUSH_JOB } from "modules/notifier/jobs/send-push.constants"
+import {
+  buildPushDeduplicationId,
+  SEND_PUSH_DEDUPLICATION_TTL_MS,
+  SEND_PUSH_JOB,
+  SendPushJobData,
+  sendPushJobOptions,
+} from "modules/notifier/jobs/send-push.constants"
 import * as pushBuilderModule from "modules/notifier/notifiers/fcm-push-builder"
+import { PushDeliveryCoordinator } from "modules/notifier/services/push-delivery-coordinator"
 import { addDays } from "date-fns"
 import { nanoid } from "nanoid"
 import createTestApp from "test-utils/create-test-app"
@@ -23,6 +34,7 @@ describe("NotificationDrainService", () => {
   let service: NotificationDrainService
   let dataSource: DataSource
   const add = jest.fn()
+  const addBulk = jest.fn()
 
   beforeAll(async () => {
     app = await createTestApp(
@@ -31,7 +43,7 @@ describe("NotificationDrainService", () => {
         overrides: [
           {
             provide: QueueService,
-            useValue: { add, addBulk: async () => [] },
+            useValue: { add, addBulk },
           },
         ],
       },
@@ -43,6 +55,8 @@ describe("NotificationDrainService", () => {
   beforeEach(() => {
     add.mockReset()
     add.mockResolvedValue(undefined)
+    addBulk.mockReset()
+    addBulk.mockResolvedValue([])
   })
 
   const soon = () => addDays(new Date(), 1)
@@ -94,16 +108,62 @@ describe("NotificationDrainService", () => {
   it("enqueues one detail push for a single change and deletes the rows", async () => {
     const calendar = await calendarFactory().create()
     const subscription = await createSubscription(calendar)
-    await createOutboxRow(subscription.id, calendar.id, changeWithNewEvent("a"))
+    const outboxRow = await createOutboxRow(
+      subscription.id,
+      calendar.id,
+      changeWithNewEvent("a"),
+    )
 
     await service.drain(NotificationFrequency.IMMEDIATELY)
 
-    expect(add).toHaveBeenCalledTimes(1)
-    const [jobName, jobData] = add.mock.calls[0]
-    expect(jobName).toBe(SEND_PUSH_JOB)
-    expect(jobData.subscriptionId).toBe(subscription.id)
-    expect(jobData.calendarIds).toEqual([calendar.id])
-    expect(jobData.push.data.action).toBe("calendar_changed")
+    expect(add).not.toHaveBeenCalled()
+    expect(addBulk).toHaveBeenCalledTimes(1)
+    const [jobs] = addBulk.mock.calls[0]
+    expect(jobs).toHaveLength(1)
+    expect(jobs[0].name).toBe(SEND_PUSH_JOB)
+    expect(jobs[0].opts).toEqual({
+      ...sendPushJobOptions,
+      deduplication: {
+        id: buildPushDeduplicationId(subscription.id, [outboxRow.id]),
+        ttl: SEND_PUSH_DEDUPLICATION_TTL_MS,
+      },
+    })
+    expect(jobs[0].data.subscriptionId).toBe(subscription.id)
+    expect(jobs[0].data.calendarIds).toEqual([calendar.id])
+    expect(jobs[0].data.orderingKey).toMatch(/^\d{18}:\d{18}$/)
+    expect(jobs[0].data.push.data.action).toBe("calendar_changed")
+    expect(await outboxCount()).toBe(0)
+  })
+
+  it("batches multiple subscriptions into a single addBulk call", async () => {
+    const calendar = await calendarFactory().create()
+    const subscriptions = await Promise.all([
+      createSubscription(calendar),
+      createSubscription(calendar),
+      createSubscription(calendar),
+    ])
+    for (const subscription of subscriptions) {
+      await createOutboxRow(
+        subscription.id,
+        calendar.id,
+        changeWithNewEvent("a"),
+      )
+    }
+
+    await service.drain(NotificationFrequency.IMMEDIATELY)
+
+    expect(add).not.toHaveBeenCalled()
+    expect(addBulk).toHaveBeenCalledTimes(1)
+    const [jobs] = addBulk.mock.calls[0]
+    expect(jobs).toHaveLength(3)
+    expect(
+      jobs
+        .map(
+          (job: { data: { subscriptionId: string } }) =>
+            job.data.subscriptionId,
+        )
+        .sort(),
+    ).toEqual(subscriptions.map(({ id }) => id).sort())
     expect(await outboxCount()).toBe(0)
   })
 
@@ -116,10 +176,11 @@ describe("NotificationDrainService", () => {
 
     await service.drain(NotificationFrequency.IMMEDIATELY)
 
-    expect(add).toHaveBeenCalledTimes(1)
-    const [, jobData] = add.mock.calls[0]
-    expect(jobData.push.data.action).toBe("calendar_digest")
-    expect(jobData.push.data.count).toBe("3")
+    expect(add).not.toHaveBeenCalled()
+    expect(addBulk).toHaveBeenCalledTimes(1)
+    const [[job]] = addBulk.mock.calls[0]
+    expect(job.data.push.data.action).toBe("calendar_digest")
+    expect(job.data.push.data.count).toBe("3")
     expect(await outboxCount()).toBe(0)
   })
 
@@ -135,6 +196,7 @@ describe("NotificationDrainService", () => {
     await service.drain(NotificationFrequency.IMMEDIATELY)
 
     expect(add).not.toHaveBeenCalled()
+    expect(addBulk).not.toHaveBeenCalled()
     expect(await outboxCount()).toBe(0)
   })
 
@@ -146,6 +208,7 @@ describe("NotificationDrainService", () => {
     await service.drain(NotificationFrequency.IMMEDIATELY)
 
     expect(add).not.toHaveBeenCalled()
+    expect(addBulk).not.toHaveBeenCalled()
     expect(await outboxCount()).toBe(0)
   })
 
@@ -162,6 +225,7 @@ describe("NotificationDrainService", () => {
     await service.drain(NotificationFrequency.IMMEDIATELY)
 
     expect(add).not.toHaveBeenCalled()
+    expect(addBulk).not.toHaveBeenCalled()
     expect(await outboxCount()).toBe(1)
   })
 
@@ -196,7 +260,10 @@ describe("NotificationDrainService", () => {
     try {
       await service.drain(NotificationFrequency.IMMEDIATELY)
 
-      expect(add).toHaveBeenCalledTimes(8)
+      expect(add).not.toHaveBeenCalled()
+      expect(addBulk).toHaveBeenCalledTimes(1)
+      const [jobs] = addBulk.mock.calls[0]
+      expect(jobs).toHaveLength(8)
       expect(mergeSpy).toHaveBeenCalledTimes(1)
       expect(filterSpy).toHaveBeenCalledTimes(1)
       expect(buildSpy).toHaveBeenCalledTimes(1)
@@ -212,7 +279,7 @@ describe("NotificationDrainService", () => {
       })
       const expectedPushJson = JSON.stringify(referencePush)
       const seenSubIds = new Set<string>()
-      for (const [, jobData] of add.mock.calls) {
+      for (const { data: jobData } of jobs) {
         seenSubIds.add(jobData.subscriptionId)
         expect(jobData.calendarIds).toEqual([calendar.id])
         expect(JSON.stringify(jobData.push)).toBe(expectedPushJson)
@@ -363,8 +430,9 @@ describe("NotificationDrainService", () => {
 
     await service.drain(NotificationFrequency.IMMEDIATELY)
 
-    const jobsBySub = new Map(
-      add.mock.calls.map(([, jobData]) => [jobData.subscriptionId, jobData]),
+    const [bulkJobs] = addBulk.mock.calls[0]
+    const jobsBySub = new Map<string, any>(
+      bulkJobs.map((j: { data: any }) => [j.data.subscriptionId, j.data]),
     )
 
     configs.forEach((cfg, idx) => {
@@ -456,8 +524,9 @@ describe("NotificationDrainService", () => {
 
     await service.drain(NotificationFrequency.IMMEDIATELY)
 
-    const jobsBySub = new Map(
-      add.mock.calls.map(([, jobData]) => [jobData.subscriptionId, jobData]),
+    const [bulkJobs] = addBulk.mock.calls[0]
+    const jobsBySub = new Map<string, any>(
+      bulkJobs.map((j: { data: any }) => [j.data.subscriptionId, j.data]),
     )
     expect(
       JSON.parse(jobsBySub.get(subNewThenCancel.id).push.data.payload).type,
@@ -465,5 +534,205 @@ describe("NotificationDrainService", () => {
     expect(
       JSON.parse(jobsBySub.get(subCancelThenNew.id).push.data.payload).type,
     ).toBe("new")
+  })
+
+  it("does not duplicate already-completed pushes when a partial addBulk failure rolls back the drain transaction", async () => {
+    const connection = { url: constants.REDIS_URL }
+    const prefix = `test-drain-dedup-${randomUUID()}`
+    const queue = new Queue<SendPushJobData>(NOTIFICATIONS_QUEUE, {
+      connection,
+      prefix,
+    })
+    const deliveredSubscriptionIds: string[] = []
+    const worker = new Worker<SendPushJobData>(
+      NOTIFICATIONS_QUEUE,
+      async (job) => {
+        deliveredSubscriptionIds.push(job.data.subscriptionId)
+      },
+      { connection, prefix, concurrency: 10 },
+    )
+
+    try {
+      const calendar = await calendarFactory().create()
+      const subscriptions = await Promise.all([
+        createSubscription(calendar),
+        createSubscription(calendar),
+        createSubscription(calendar),
+      ])
+      for (const subscription of subscriptions) {
+        await createOutboxRow(
+          subscription.id,
+          calendar.id,
+          changeWithNewEvent("partial-fail"),
+        )
+      }
+
+      const waitUntilIdle = async () => {
+        for (;;) {
+          const { waiting, active, delayed, prioritized } =
+            await queue.getJobCounts()
+          if (waiting + active + delayed + prioritized === 0) break
+          await new Promise((resolve) => setTimeout(resolve, 20))
+        }
+      }
+
+      // First attempt: first 2 jobs reach Redis and complete (deleted via
+      // removeOnComplete: true), then the pipeline fails before the 3rd job.
+      addBulk
+        .mockImplementationOnce(async (jobs: QueueBulkJob[]) => {
+          await queue.addBulk(jobs.slice(0, 2))
+          await waitUntilIdle()
+          throw new Error("Redis pipeline mid-batch disconnect")
+        })
+        .mockImplementationOnce(async (jobs: QueueBulkJob[]) => {
+          await queue.addBulk(jobs)
+        })
+
+      await expect(
+        service.drain(NotificationFrequency.IMMEDIATELY),
+      ).rejects.toThrow("Redis pipeline mid-batch disconnect")
+
+      // PostgreSQL transaction rolled back: all 3 outbox rows survive.
+      expect(await outboxCount()).toBe(3)
+      expect(deliveredSubscriptionIds).toHaveLength(2)
+
+      // Replay drain: BullMQ deduplication suppresses the 2 already-completed
+      // jobs (despite removeOnComplete: true) and delivers only the missing 3rd.
+      await service.drain(NotificationFrequency.IMMEDIATELY)
+      await waitUntilIdle()
+
+      expect(await outboxCount()).toBe(0)
+      expect(deliveredSubscriptionIds.sort()).toEqual(
+        subscriptions.map(({ id }) => id).sort(),
+      )
+    } finally {
+      await worker.close()
+      await queue.obliterate({ force: true })
+      await queue.close()
+    }
+  })
+
+  it("derives orderingKey from horizon-filtered contributing rows so an out-of-horizon later row cannot bump an older event above a newer cancellation", async () => {
+    const calendar = await calendarFactory().create()
+    const subscription = await createSubscription(calendar, { nbDaysAhead: 7 })
+    const start = soon()
+    const eventX = {
+      uid: "event-x",
+      title: "Cours X",
+      location: "Salle 1",
+      startsAt: start,
+      endsAt: start,
+    }
+    const farStart = addDays(new Date(), 30)
+    const eventFar = {
+      uid: "event-far",
+      title: "Cours Loin",
+      location: "Salle 99",
+      startsAt: farStart,
+      endsAt: farStart,
+    }
+
+    const t1 = new Date("2026-10-01T10:00:00.000Z")
+    const t2 = new Date("2026-10-01T10:05:00.000Z")
+    const t3 = new Date("2026-10-01T10:10:00.000Z")
+
+    const newXLog = await calendarLogFactory()
+      .calendar(calendar.id)
+      .transient({
+        calendarChange: {
+          oldItems: [],
+          newItems: [eventX],
+          changedItems: [],
+        },
+      })
+      .create()
+    const farLog = await calendarLogFactory()
+      .calendar(calendar.id)
+      .transient({
+        calendarChange: {
+          oldItems: [],
+          newItems: [eventFar],
+          changedItems: [],
+        },
+      })
+      .create()
+    const cancelXLog = await calendarLogFactory()
+      .calendar(calendar.id)
+      .transient({
+        calendarChange: {
+          oldItems: [eventX],
+          newItems: [],
+          changedItems: [],
+        },
+      })
+      .create()
+
+    // Batch 1 contains in-horizon event-x (T1) plus out-of-horizon event-far (T3).
+    await dataSource.getRepository(SubscriberCalendarLog).save([
+      {
+        subscriptionId: subscription.id,
+        calendarLogId: newXLog.id,
+        frequency: NotificationFrequency.IMMEDIATELY,
+        createdAt: t1,
+      },
+      {
+        subscriptionId: subscription.id,
+        calendarLogId: farLog.id,
+        frequency: NotificationFrequency.IMMEDIATELY,
+        createdAt: t3,
+      },
+    ])
+
+    await service.drain(NotificationFrequency.IMMEDIATELY)
+    expect(addBulk).toHaveBeenCalledTimes(1)
+    const [[firstBatchJob]] = addBulk.mock.calls[0]
+    expect(JSON.parse(firstBatchJob.data.push.data.payload).type).toBe("new")
+
+    // Batch 2 contains the genuinely newer cancellation of event-x (T2, between T1 and T3).
+    await dataSource.getRepository(SubscriberCalendarLog).save({
+      subscriptionId: subscription.id,
+      calendarLogId: cancelXLog.id,
+      frequency: NotificationFrequency.IMMEDIATELY,
+      createdAt: t2,
+    })
+
+    await service.drain(NotificationFrequency.IMMEDIATELY)
+    expect(addBulk).toHaveBeenCalledTimes(2)
+    const [[secondBatchJob]] = addBulk.mock.calls[1]
+    expect(JSON.parse(secondBatchJob.data.push.data.payload).type).toBe(
+      "cancel",
+    )
+
+    // Out-of-horizon row at T3 must not have inflated Batch 1's orderingKey above T2.
+    expect(
+      firstBatchJob.data.orderingKey < secondBatchJob.data.orderingKey,
+    ).toBe(true)
+
+    // Delivering Batch 1 first must NOT cause the coordinator to reject Batch 2's cancel.
+    const coordinator = new PushDeliveryCoordinator()
+    const delivered: string[] = []
+    await coordinator.runOrderedDelivery(
+      {
+        subscriptionId: subscription.id,
+        scopeKey: firstBatchJob.data.push.collapseId,
+        orderingKey: firstBatchJob.data.orderingKey,
+      },
+      async () => {
+        delivered.push("new")
+        return true
+      },
+    )
+    await coordinator.runOrderedDelivery(
+      {
+        subscriptionId: subscription.id,
+        scopeKey: secondBatchJob.data.push.collapseId,
+        orderingKey: secondBatchJob.data.orderingKey,
+      },
+      async () => {
+        delivered.push("cancel")
+        return true
+      },
+    )
+    expect(delivered).toEqual(["new", "cancel"])
   })
 })

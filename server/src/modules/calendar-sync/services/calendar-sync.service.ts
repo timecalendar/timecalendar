@@ -55,7 +55,10 @@ type FullFetchedEvents =
       ok: true
       notModified?: false
       events: CalendarEvent[]
-      commitValidators?: (contentVersion?: string | null) => void
+      commitValidators?: (
+        contentVersion?: string | null,
+        verifiedPreviousVersion?: string | null,
+      ) => void
     }
   | {
       ok: false
@@ -68,7 +71,10 @@ type FetchedEvents =
   | {
       ok: true
       notModified: true
-      commitValidators?: (contentVersion?: string | null) => void
+      commitValidators?: (
+        contentVersion?: string | null,
+        verifiedPreviousVersion?: string | null,
+      ) => void
     }
 
 export type CalendarSyncOptions = CalendarSyncContext & {
@@ -347,7 +353,13 @@ export class CalendarSyncService {
 
           if (fetchedEvents.commitValidators) {
             if (fetchedEvents.notModified) {
-              fetchedEvents.commitValidators(persistedContentVersion)
+              const committedVersion = id
+                ? await this.findPersistedContentVersion(id).catch(() => null)
+                : persistedContentVersion
+              fetchedEvents.commitValidators(
+                committedVersion ?? persistedContentVersion,
+                persistedContentVersion,
+              )
             } else if (id) {
               const committedVersion = await this.findPersistedContentVersion(
                 id,
@@ -436,6 +448,12 @@ export class CalendarSyncService {
 
       if (fetched.notModified) {
         await Promise.all([
+          typeof this.calendarContentRepository.touchExportedAt === "function"
+            ? this.calendarContentRepository.touchExportedAt(
+                calendarId!,
+                new Date(),
+              )
+            : Promise.resolve(),
           this.calendarRepository.recordSyncAttempt(
             calendarId!,
             minSyncIntervalMinutes,
