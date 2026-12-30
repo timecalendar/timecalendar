@@ -198,7 +198,6 @@ export function openDraft<Rows>(
       return load
     },
     loading: (table: Name) => loads.get(table),
-    isLoaded: (table: Name) => rows.has(table),
     rowsOf: <T extends Name>(table: T) =>
       [...(rows.get(table)?.values() ?? [])].filter(
         (row) => row !== null,
@@ -515,12 +514,7 @@ export async function writeWorkspace<R>(
         const written: WrittenTables = {}
         for (const table of draft.writes.keys())
           if (table !== "meta")
-            Object.assign(written, {
-              [table]:
-                !isAccount && draft.isLoaded(table)
-                  ? draft.rowsOf(table)
-                  : await tables.all(table),
-            })
+            Object.assign(written, { [table]: await tables.all(table) })
         onWritten(written)
       }
       return {
