@@ -42,18 +42,12 @@ run, so they were started again the same day.
 
 The alert on a device whose position is ahead of the server, as after a wrong restore, is merged in lyrolab/platform#552.
 
-## The first restore test
+## Still open
 
-On preprod, 2026-12-25: a copy made in 2 seconds, restored into an empty database in 1 second, the whole run in 1 min 18 s. All 20
-tables were the same as what the copy said. Preprod had no account, so nothing was deleted again and no account got a new epoch: those
-two steps are proved by the tests on a local database only. The first scheduled run on preprod was not seen yet.
+All at the setup thread:
 
-Still open, all at the setup thread:
-
-- With accounts on in preprod (T39): the restore test again, with an account deleted after the copy; an account brought back after a
+- With accounts on in preprod (T39): a restore, with an account deleted after the copy; an account brought back after a
   deletion made on a real phone; the support answer "Last sync change accepted" with a real time.
-- On production, before anybody outside the team signs in: a server that contains #844, a first copy by hand with its time and size
-  written down, one restore by hand done by the owner, then the daily copy switched on. It is off today.
 - The dashboard opened once in Grafana. Its queries were run and answer; the panels of sync are empty while nobody syncs.
 
 The sign-in page of production already answers, so its alert is on, even while accounts are off there.

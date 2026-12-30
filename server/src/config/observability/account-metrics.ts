@@ -23,8 +23,6 @@ export const ACCOUNT_METRICS = {
   syncRefusals: "sync_refusals_total",
   /** Counter. `reason`. */
   syncFullDownloads: "sync_full_downloads_total",
-  /** Gauge, published by the backup job and not by the server. */
-  backupAge: "database_backup_age_seconds",
 } as const
 
 /**

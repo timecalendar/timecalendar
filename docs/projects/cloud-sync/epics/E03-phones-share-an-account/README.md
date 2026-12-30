@@ -78,7 +78,7 @@ erasure of unused accounts of T17 have no product journey: their proof is in the
 - T34: The website signs in safely, and a public page deletes an account without the app ([T34](T34-deletion-page.md))
 - T35: What we publish is what the app does ([T35](T35-honest-texts.md))
 - T36: Support can help without reading a student's notes ([T36](T36-support-tools.md))
-- T37: The database can be restored without the provider's help, and we know when sync is broken ([T37](T37-backup-restore.md))
+- T37: Accounts are right after a restore of the database, and we know when sync is broken ([T37](T37-restored-database-and-alerts.md))
 - T39: Joining the login: real Google and Apple on preprod, production ready and switched off ([T39](T39-production-realm.md))
 - T40: Two real apps and one account, proven every night ([T40](T40-two-phones-proof.md))
 - T42: One comparison repairs a restored server and joins two sets of data ([T42](T42-repair-and-joining.md))

@@ -21,9 +21,7 @@ no switch: `GET /v1/client-configuration` says there that sync, sign-in and new 
 | Settings of preprod | The server, the website with `VITE_ACCOUNT_SIGN_IN`, and the four switches |
 | Settings of the production server | All, except `UNUSED_ACCOUNTS_CRON`, empty until an alert tells that a run failed |
 | Settings of the production website | **None, on purpose.** `OIDC_ISSUER` and `OIDC_CLIENT_ID` alone make the public page `/account-deletion` offer to sign in. They come with `VITE_ACCOUNT_SIGN_IN` the day accounts open |
-| Backup storage | Four buckets, one key for each, and one key that only reads preprod |
-| Backup database users | One per environment. It reads its own database and nothing else |
-| Backup keys | Two `age` key pairs, public halves in the platform repository. They are post-quantum, so they need age 1.3.0 or newer |
+| Storage of the deletion records | Two buckets, one key for each |
 | iPhone simulator | An iPhone 17 with iOS 27.0 on the Mac mini, a preview and a development build of `d9d7d40e5`, and Maestro 2.8.0. The steps are in the README of the simulator folder on that Mac |
 | Test students | `PREPROD_STUDENT_1` to `PREPROD_STUDENT_3`, each a JSON with `email` and `password` |
 
