@@ -1,6 +1,10 @@
-import { zoneOffsetMinutes } from "@/features/calendar/data/day-key"
-
 import { GENERATED_TIMEZONE_CATALOG } from "./timezone-catalog.generated"
+
+export {
+  clearTimezoneRuntimeSupportCache,
+  formatTimezoneOffset,
+  isTimezoneRuntimeSupported,
+} from "./timezone-support"
 
 export type TimezoneCatalogLocale = "en" | "fr"
 
@@ -20,7 +24,6 @@ export interface TimezoneCatalogRecord {
 
 const catalog = GENERATED_TIMEZONE_CATALOG as readonly TimezoneCatalogRecord[]
 const recordsById = new Map(catalog.map((record) => [record.id, record]))
-const runtimeSupport = new Map<string, boolean>()
 
 export const TIMEZONE_CATALOG: readonly TimezoneCatalogRecord[] = catalog
 
@@ -52,35 +55,6 @@ export function getTimezoneTerritoryLabel(
   locale: TimezoneCatalogLocale,
 ): string | undefined {
   return record.labels[locale].territory ?? record.countryName
-}
-
-export function isTimezoneRuntimeSupported(identifier: string): boolean {
-  const cached = runtimeSupport.get(identifier)
-  if (cached !== undefined) return cached
-  let supported = false
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: identifier }).format(0)
-    supported = true
-  } catch {
-    supported = false
-  }
-  runtimeSupport.set(identifier, supported)
-  return supported
-}
-
-export function clearTimezoneRuntimeSupportCache(): void {
-  runtimeSupport.clear()
-}
-
-export function formatTimezoneOffset(
-  identifier: string,
-  instant: Date,
-): string | undefined {
-  if (!isTimezoneRuntimeSupported(identifier)) return undefined
-  const offsetMinutes = zoneOffsetMinutes(instant, identifier)
-  const sign = offsetMinutes < 0 ? "−" : "+"
-  const absolute = Math.abs(offsetMinutes)
-  return `UTC${sign}${String(Math.floor(absolute / 60)).padStart(2, "0")}:${String(absolute % 60).padStart(2, "0")}`
 }
 
 export function normalizeTimezoneSearch(value: string): string {

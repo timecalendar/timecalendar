@@ -8,6 +8,32 @@ const config = getDefaultConfig(__dirname)
 
 config.resolver.sourceExts.push("sql")
 
+// Defer module factory evaluation until first use so cold start only executes
+// modules needed for Frame 1 instead of every reachable screen in the bundle.
+// Requires experimentalImportSupport: false so Babel lowers ESM imports to
+// require() calls that Metro's inline-requires transform can inline safely.
+const previousGetTransformOptions = config.transformer?.getTransformOptions
+config.transformer = {
+  ...config.transformer,
+  getTransformOptions: async (entryPoints, options, getDependenciesOf) => {
+    const previous = previousGetTransformOptions
+      ? await previousGetTransformOptions(
+          entryPoints,
+          options,
+          getDependenciesOf,
+        )
+      : {}
+    return {
+      ...previous,
+      transform: {
+        ...previous?.transform,
+        experimentalImportSupport: false,
+        inlineRequires: true,
+      },
+    }
+  },
+}
+
 // Matches `app.config.ts` (`isDev`): development and profileable perf builds
 // keep the accessibility probe fixture; production store builds strip it.
 const isDevOrPerfBuild =
