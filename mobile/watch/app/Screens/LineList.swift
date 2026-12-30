@@ -1,6 +1,8 @@
 import SwiftUI
 import WatchCore
 
+private let agendaSpacing: CGFloat = 4
+
 /// The next class, the rest of the day, then the days after, in one scroll.
 struct LineList: View {
   let agenda: Agenda
@@ -19,6 +21,9 @@ struct LineList: View {
         reader.scrollTo(top, anchor: UnitPoint(x: 0.5, y: 0.2))
       }
     }
+    // Keep a scrolling card from reappearing above the pinned day, behind the clock.
+    .toolbarBackground(.black, for: .navigationBar)
+    .toolbarBackground(.visible, for: .navigationBar)
     .toolbar {
       // On the line of the clock, it takes no place from the next class.
       if let notice, textSize.isAccessibilitySize {
@@ -33,7 +38,7 @@ struct LineList: View {
   private var list: some View {
     ScrollView {
       // The name of a day stays at the top while its classes go by.
-      LazyVStack(alignment: .leading, spacing: 4, pinnedViews: .sectionHeaders) {
+      LazyVStack(alignment: .leading, spacing: agendaSpacing, pinnedViews: .sectionHeaders) {
         if let notice, !textSize.isAccessibilitySize {
           NavigationLink(value: Route.notice) { NoticeLine(text: notice.short) }
             .buttonStyle(.plain)
@@ -72,6 +77,13 @@ private struct DayName: View {
       .padding(.vertical, 2)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(.black)
+      // Only a card scrolling through the gap below the header meets the fade.
+      .overlay(alignment: .bottom) {
+        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+          .frame(height: agendaSpacing)
+          .offset(y: agendaSpacing)
+          .allowsHitTesting(false)
+      }
       .accessibilityAddTraits(.isHeader)
   }
 }

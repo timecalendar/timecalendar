@@ -249,6 +249,8 @@ function scenesOf(locale) {
       PICTURE_TOP: "event unnamed",
     }),
     "32-end": scene(at(14, "09:00"), { PICTURE_TOP: "event monday" }),
+    // The second class puts the first one behind the pinned "Tomorrow" header.
+    "33-pinned-tomorrow": scene(at(14, "09:00"), { PICTURE_TOP: "event law" }),
     "40-dimmed": scene(at(14, "09:00"), { PICTURE_DIMMED: "1" }),
     "41-private": scene(at(14, "09:00"), { PICTURE_PRIVATE: "1" }),
   }
