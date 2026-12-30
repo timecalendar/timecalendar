@@ -562,4 +562,36 @@ describe("a page older than the database", () => {
     tab.watch("calendars", onRows, fail)
     await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([calendar]))
   })
+
+  it("rejects readTransaction with OutdatedPageError when opened after the update", async () => {
+    const first = await openTab()
+    await addCalendar(first)
+    first.close()
+    await upgrade()
+    const onOutdated = vi.fn()
+    const tab = await openTab(onOutdated)
+    onOutdated.mockClear()
+    const work = vi.fn(() => Promise.resolve("never"))
+    await expect(
+      tab.readTransaction!(["calendars"], work),
+    ).rejects.toMatchObject({ name: "OutdatedPageError" })
+    expect(onOutdated).toHaveBeenCalledOnce()
+    expect(work).not.toHaveBeenCalled()
+  })
+
+  it("rejects readTransaction with OutdatedPageError after a lost connection and update", async () => {
+    watchConnections()
+    const onOutdated = vi.fn()
+    const tab = await openTab(onOutdated)
+    await addCalendar(tab)
+    vi.restoreAllMocks()
+    loseConnection()
+    await upgrade()
+    const work = vi.fn(() => Promise.resolve("never"))
+    await expect(
+      tab.readTransaction!(["calendars"], work),
+    ).rejects.toMatchObject({ name: "OutdatedPageError" })
+    expect(onOutdated).toHaveBeenCalled()
+    expect(work).not.toHaveBeenCalled()
+  })
 })

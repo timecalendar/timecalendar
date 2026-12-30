@@ -1,7 +1,10 @@
 import "fake-indexeddb/auto"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { compare } from "@timecalendar/client-core/sync/comparison"
-import { DATABASE_NAME } from "../../calendar/store/localDatabase"
+import {
+  DATABASE_NAME,
+  openLocalDatabase,
+} from "../../calendar/store/localDatabase"
 import { readBrowserStorage } from "../testing/browserStorage"
 import { installBrowserLocks } from "../testing/browserLocks"
 import { JOINED } from "../testing/memory"
@@ -19,9 +22,9 @@ import {
   tellTabs,
   wakeTabs,
 } from "../testing/tabs"
-import { readSignedIn } from "./accountMarker"
+import { hasAccountSignal, readSignedIn } from "./accountMarker"
 import { DELETION_CHANNEL, type DeletionNews } from "./deletionNews"
-import { endKept, readKept } from "./keptAccount"
+import { endKept, findKeptForOpen, finish, readKept } from "./keptAccount"
 
 // What leaves with a student: only what they agreed to, or what the page says.
 
@@ -895,5 +898,65 @@ describe("a page that offers no account, in a browser that keeps one", () => {
     localStorage.setItem("tc_web_account_v1", "left by mistake")
     expect(await openWithoutSwitch()).toMatchObject({ status: "ready" })
     expect(await indexedDB.databases()).toHaveLength(1)
+  })
+})
+
+describe("a newer account database during copyBack recovery", () => {
+  const upgradeAccount = (name: string) =>
+    new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open(name, 30)
+      request.onupgradeneeded = () => request.result.createObjectStore("later")
+      request.onsuccess = () => {
+        request.result.close()
+        resolve()
+      }
+      request.onerror = reject
+    })
+
+  it("rejects with OutdatedPageError and preserves local workspace and account marker", async () => {
+    const tab = await open()
+    await tab.addCalendar("token-local", "Local calendar")
+    await tab.note("Algo", "Local before")
+    await tab.signIn("A")
+    await tab.join()
+    await tab.addCalendar("token-account", "Account copy")
+    await tab.note("Algo", "In the copy")
+    await tab.apply({ do: "setAside", savedAt: new Date().toISOString() })
+    const engine = engineOf(tab)
+    await engine.start()
+    const { readRest, endRest } = tab.account()!
+    expect(await endRest(await readRest())).toBeNull()
+    expect(await engine.putBack(await revisionOf(tab))).toEqual({
+      step: "done",
+    })
+    const kept = (await readKept())!
+    expect(kept).not.toBeNull()
+    await tab.close()
+
+    await upgradeAccount(kept.database)
+
+    await expect(finish(kept, "copyBack")).rejects.toMatchObject({
+      name: "OutdatedPageError",
+    })
+    expect(await findKeptForOpen(null)).toMatchObject({
+      kept,
+      isJoined: true,
+      summary: null,
+      state: null,
+    })
+    expect(await readKept()).toEqual(kept)
+    expect(hasAccountSignal()).toBe(true)
+
+    const local = await openLocalDatabase(vi.fn())
+    try {
+      const [calendars, subjects] = await local.transaction(async (tables) => [
+        await tables.all("calendars"),
+        await tables.all("subjects"),
+      ])
+      expect(calendars.map(({ name }) => name)).toEqual(["Local calendar"])
+      expect(subjects.map(({ note }) => note)).toEqual(["Local before"])
+    } finally {
+      local.close()
+    }
   })
 })

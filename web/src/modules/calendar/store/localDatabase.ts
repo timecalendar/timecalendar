@@ -173,7 +173,10 @@ export async function openDatabase<Rows>(
     readTransaction: async (readTables, work) => {
       if (!left) await db.open()
       return db.transaction("r", [...readTables], (transaction) => {
-        if (isNewer(transaction.idbtrans.db)) onOutdated()
+        if (isNewer(transaction.idbtrans.db)) {
+          onOutdated()
+          throw new OutdatedPageError()
+        }
         return work(readTableAccess<Rows>(transaction))
       })
     },
