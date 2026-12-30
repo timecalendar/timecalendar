@@ -367,4 +367,110 @@ describe("NotificationSubscriptionRepository", () => {
       })
     })
   })
+
+  describe("findActiveWithTokens and deleteByIds", () => {
+    it("revalidates a batch of subscriptions in one query and filters inactive, rotated, or deleted-calendar entries", async () => {
+      const calActive = await calendarFactory().create()
+      const calSecond = await calendarFactory().create()
+      const calDeleted = await calendarFactory().create({
+        deletedAt: new Date(),
+      })
+
+      const subBg = await repository.createOrUpdateSubscription(
+        {
+          frequency: NotificationFrequency.IMMEDIATELY,
+          nbDaysAhead: 7,
+          isActive: true,
+          locale: "fr",
+          timezone: "Europe/Paris",
+          refreshesInBackground: true,
+        },
+        [calActive, calSecond],
+        `fcm_bg_${nanoid()}`,
+      )
+      const subFg = await repository.createOrUpdateSubscription(
+        {
+          frequency: NotificationFrequency.IMMEDIATELY,
+          nbDaysAhead: 7,
+          isActive: true,
+          locale: "fr",
+          timezone: "Europe/Paris",
+          refreshesInBackground: false,
+        },
+        [calActive],
+        `fcm_fg_${nanoid()}`,
+      )
+      const subInactive = await repository.createOrUpdateSubscription(
+        {
+          frequency: NotificationFrequency.IMMEDIATELY,
+          nbDaysAhead: 7,
+          isActive: false,
+          locale: "fr",
+          timezone: "Europe/Paris",
+          refreshesInBackground: true,
+        },
+        [calActive],
+        `fcm_inactive_${nanoid()}`,
+      )
+
+      const channels = await dataSource
+        .getRepository(FcmNotificationChannel)
+        .find({ relations: ["notificationSubscription"] })
+      const tokenFor = (subId: string) =>
+        channels.find((c) => c.notificationSubscription.id === subId)!.token
+
+      const matches = await repository.findActiveWithTokens([
+        {
+          subscriptionId: subBg!.id,
+          token: tokenFor(subBg!.id),
+          calendarIds: [calActive.id, calSecond.id],
+        },
+        {
+          subscriptionId: subFg!.id,
+          token: tokenFor(subFg!.id),
+          calendarIds: [calActive.id],
+        },
+        {
+          subscriptionId: subInactive!.id,
+          token: tokenFor(subInactive!.id),
+          calendarIds: [calActive.id],
+        },
+        {
+          // Wrong token (rotated)
+          subscriptionId: subBg!.id,
+          token: "rotated-token",
+          calendarIds: [calActive.id],
+        },
+        {
+          // Includes deleted calendar
+          subscriptionId: subFg!.id,
+          token: tokenFor(subFg!.id),
+          calendarIds: [calActive.id, calDeleted.id],
+        },
+        {
+          // Empty calendarIds (fail closed)
+          subscriptionId: subFg!.id,
+          token: tokenFor(subFg!.id),
+          calendarIds: [],
+        },
+      ])
+
+      expect(matches.size).toBe(2)
+      expect(matches.get(subBg!.id)).toEqual({
+        token: tokenFor(subBg!.id),
+        refreshesInBackground: true,
+      })
+      expect(matches.get(subFg!.id)).toEqual({
+        token: tokenFor(subFg!.id),
+        refreshesInBackground: false,
+      })
+
+      const deletedCount = await repository.deleteByIds([subBg!.id, subFg!.id])
+      expect(deletedCount).toBe(2)
+      const remaining = await dataSource
+        .getRepository(NotificationSubscription)
+        .find()
+      expect(remaining.map((s) => s.id)).toEqual([subInactive!.id])
+    })
+  })
 })

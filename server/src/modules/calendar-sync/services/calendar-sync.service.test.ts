@@ -28,6 +28,7 @@ import { CalendarFetchFailure } from "modules/fetch/models/calendar-fetch-failur
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
+import { CalendarRefresh } from "modules/calendar/models/calendar-refresh.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { CalendarContentRepository } from "modules/calendar/repositories/calendar-content.repository"
 import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
@@ -187,6 +188,24 @@ describe("CalendarSyncService", () => {
       const [content] = calendarContents
       expect(content.events.length).toBe(1)
       expect(content.events[0].uid).toBe(events[0].uid)
+
+      const calendarSubjects = await dataSource
+        .getRepository(CalendarSubject)
+        .findBy({ calendar: { id: calendar.id } })
+      expect(calendarSubjects).toHaveLength(1)
+      expect(calendarSubjects[0].subjects).toHaveLength(1)
+
+      const calendarRefresh = await dataSource
+        .getRepository(CalendarRefresh)
+        .findOneBy({ calendarId: calendar.id })
+      expect(calendarRefresh).toMatchObject({
+        calendarId: calendar.id,
+        host: "www.google.com",
+        failedDays: 0,
+        failingSince: null,
+        lastFailure: null,
+      })
+      expect(calendarRefresh?.workedAt).toBeInstanceOf(Date)
 
       // Creation is not an update: no change detection, no CalendarLog
       expect(await findCalendarLogs(calendar.id)).toHaveLength(0)

@@ -22,7 +22,7 @@ const HOST_SAMPLE_OF_COPIES = 5_000
 /** Under the time that `CalendarRefreshService` waits. */
 const QUERY_TIME_LIMIT_MS = 1_500
 
-const linkColumns = (url: string) => {
+export const extractCalendarRefreshLinkColumns = (url: string) => {
   const link = url.trim()
   const parsed = URL.canParse(link) ? new URL(link) : undefined
   return {
@@ -31,6 +31,8 @@ const linkColumns = (url: string) => {
     linkHash: createHash("sha256").update(link).digest("hex").slice(0, 32),
   }
 }
+
+const linkColumns = extractCalendarRefreshLinkColumns
 
 export interface RefreshedCalendar {
   id: string

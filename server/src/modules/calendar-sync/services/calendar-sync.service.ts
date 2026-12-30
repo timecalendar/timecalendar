@@ -26,7 +26,10 @@ import { FetchService } from "modules/fetch/services/fetch.service"
 import { SchoolRepository } from "modules/school/repositories/school.repository"
 import { toErrorType } from "modules/shared/utils/to-error-type"
 import { idToEntity } from "modules/shared/utils/typeorm/id-to-entity"
-import { SubjectService } from "modules/subject/services/subject.service"
+import {
+  buildInitialSubjects,
+  SubjectService,
+} from "modules/subject/services/subject.service"
 import { nanoid } from "nanoid"
 import { CalendarSyncFailure } from "modules/calendar-sync/models/calendar-sync-failure"
 import {
@@ -319,6 +322,35 @@ export class CalendarSyncService {
   ) {
     let calendarId = calendar.id
     const isUpdate = !!calendarId
+
+    // Fast path for brand-new calendars: atomically insert calendar, content,
+    // initial subjects, and refresh evidence in a single PostgreSQL CTE.
+    if (
+      !isUpdate &&
+      fetched.ok &&
+      typeof this.calendarRepository.createInitialCalendar === "function"
+    ) {
+      throwIfCalendarSyncAborted(signal)
+      const subjects = buildInitialSubjects(fetched.events)
+      calendarId = await this.calendarRepository.createInitialCalendar({
+        token: calendar.token ?? nanoid(),
+        name: calendar.name ?? "",
+        schoolName: calendar.schoolName ?? null,
+        url: calendar.url,
+        customData: calendar.customData ?? null,
+        schoolId: calendar.school?.id ?? calendar.schoolId ?? null,
+        syncPlannedAt: calendar.syncPlannedAt ?? null,
+        lastAccessedAt: calendar.lastAccessedAt ?? null,
+        events: fetched.events,
+        subjects,
+        minSyncIntervalMinutes,
+      })
+
+      if (!returnFullEntity) {
+        return { ...calendar, id: calendarId } as Calendar
+      }
+      return this.calendarRepository.findOne(calendarId)
+    }
 
     if (!isUpdate) {
       const savedCalendar = await this.calendarRepository.save({

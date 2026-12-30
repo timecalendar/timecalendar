@@ -143,4 +143,122 @@ describe("ActiveUsersMetricsService", () => {
     await expect(service.recordSync(["tok-1"])).resolves.toBeUndefined()
     await expect(service.getActiveCounts()).resolves.toBeNull()
   })
+
+  it("micro-batches digests in memory, sends 1 pipeline per flush, and only issues EXPIRE once per period rotation", async () => {
+    const { client, hlls } = createInMemoryRedis()
+    let pipelineExecs = 0
+    let pfaddCalls = 0
+    let expireCalls = 0
+
+    const trackedClient: ActiveUsersRedisClient = {
+      ...client,
+      pipeline() {
+        const inner = client.multi()
+        const pipe: ActiveUsersRedisPipeline = {
+          pfadd(key: string, ...elements: string[]) {
+            pfaddCalls += 1
+            inner.pfadd(key, ...elements)
+            return pipe
+          },
+          expire(key: string, seconds: number) {
+            expireCalls += 1
+            inner.expire(key, seconds)
+            return pipe
+          },
+          async exec() {
+            pipelineExecs += 1
+            return inner.exec()
+          },
+        }
+        return pipe
+      },
+    }
+
+    const service = new ActiveUsersMetricsService()
+    service.setRedisClientForTesting(trackedClient, { buffered: true })
+
+    const day1 = new Date("2026-12-11T10:00:00.000Z")
+    const day2 = new Date("2026-12-12T10:00:00.000Z")
+
+    for (let i = 0; i < 20; i++) {
+      await service.recordSync([`user-${i}`], day1)
+    }
+    // Duplicate sync in same batch deduplicated in memory
+    await service.recordSync(["user-0"], day1)
+
+    // Nothing flushed yet before explicit flush / timer / threshold
+    expect(pipelineExecs).toBe(0)
+
+    await service.flush()
+    expect(pipelineExecs).toBe(1)
+    expect(pfaddCalls).toBe(3)
+    expect(expireCalls).toBe(3)
+    expect(await service.getActiveCounts(day1)).toEqual({
+      day: 20,
+      week: 20,
+      month: 20,
+    })
+
+    // Second flush on same period: 0 extra EXPIRE calls
+    await service.recordSync(["user-21"], day1)
+    await service.flush()
+    expect(pipelineExecs).toBe(2)
+    expect(pfaddCalls).toBe(6)
+    expect(expireCalls).toBe(3)
+
+    // Period rotation on day 2 (same week & month): only 1 new EXPIRE (for day)
+    await service.recordSync(["user-22"], day2)
+    await service.flush()
+    expect(pipelineExecs).toBe(3)
+    expect(expireCalls).toBe(4)
+    expect(hlls.get("metrics:active:hll:day:2026-12-12")?.items.size).toBe(1)
+
+    await service.onModuleDestroy()
+  })
+
+  it("flushes automatically at the 500-digest threshold and on module destroy", async () => {
+    const { client } = createInMemoryRedis()
+    let pipelineExecs = 0
+    const trackedClient: ActiveUsersRedisClient = {
+      ...client,
+      pipeline() {
+        const inner = client.multi()
+        return {
+          pfadd(key, ...els) {
+            inner.pfadd(key, ...els)
+            return this
+          },
+          expire(key, ttl) {
+            inner.expire(key, ttl)
+            return this
+          },
+          async exec() {
+            pipelineExecs += 1
+            return inner.exec()
+          },
+        }
+      },
+    }
+
+    const service = new ActiveUsersMetricsService()
+    service.setRedisClientForTesting(trackedClient, { buffered: true })
+
+    const day = new Date("2026-12-11T10:00:00.000Z")
+    // 167 distinct users * 3 windows = 501 digests -> triggers auto-flush at >= 500
+    for (let i = 0; i < 167; i++) {
+      await service.recordSync([`threshold-user-${i}`], day)
+    }
+    expect(pipelineExecs).toBe(1)
+
+    // One more buffered user flushed by onModuleDestroy()
+    await service.recordSync(["final-user"], day)
+    expect(pipelineExecs).toBe(1)
+    await service.onModuleDestroy()
+    expect(pipelineExecs).toBe(2)
+    expect(await service.getActiveCounts(day)).toEqual({
+      day: 168,
+      week: 168,
+      month: 168,
+    })
+  })
 })

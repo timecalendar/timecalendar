@@ -67,11 +67,21 @@ export type ActiveUsersRedisClient = Pick<
   "set" | "get" | "pfcount" | "quit" | "disconnect"
 > & {
   multi: () => ActiveUsersRedisPipeline
+  pipeline?: () => ActiveUsersRedisPipeline
+}
+
+type PendingHllBucket = {
+  window: ActiveUserWindow
+  period: string
+  ttlSeconds: number
+  digests: Set<string>
 }
 
 const SALT_KEY_PREFIX = "metrics:active:salt"
 const HLL_KEY_PREFIX = "metrics:active:hll"
 const REDIS_TIMEOUT_MS = 2_000
+export const ACTIVE_USERS_FLUSH_INTERVAL_MS = 3_000
+export const ACTIVE_USERS_FLUSH_THRESHOLD = 500
 
 /**
  * Privacy-first DAU/WAU/MAU telemetry built on Redis HyperLogLog with
@@ -84,6 +94,10 @@ const REDIS_TIMEOUT_MS = 2_000
  * - Each window gets its own ephemeral random salt in Redis that expires
  *   shortly after the window closes, so hashes cannot be correlated across
  *   windows or reversed to calendar tokens.
+ * - Digests are micro-batched in memory per `(window, period)` and flushed via
+ *   a single `pipeline().pfadd(key, ...digests)` every 3s, at 500 buffered
+ *   digests, or on module shutdown. `EXPIRE` is issued only once per period
+ *   rotation.
  * - All Redis operations are bounded and best-effort: a Redis blip never slows
  *   or fails a calendar sync.
  */
@@ -99,6 +113,17 @@ export class ActiveUsersMetricsService
     ActiveUserWindow,
     { period: string; salt: string }
   >()
+  // Micro-batch buffer keyed by HLL key (typically 3 entries: day/week/month).
+  private pending = new Map<string, PendingHllBucket>()
+  private bufferedDigests = 0
+  private flushTimer: NodeJS.Timeout | null = null
+  private inFlightFlush: Promise<void> | null = null
+  // Tracks the latest period for which EXPIRE has been successfully sent.
+  private readonly lastExpiredPeriod = new Map<ActiveUserWindow, string>()
+  // 1-entry cache for (day, week, month) period strings keyed by UTC day index.
+  private cachedDayIndex = -1
+  private cachedPeriods: Record<ActiveUserWindow, string> | null = null
+  private flushImmediately = false
 
   private readonly activeUsersGauge = meter.createObservableGauge(
     "timecalendar_active_users",
@@ -142,11 +167,14 @@ export class ActiveUsersMetricsService
     })
     this.redis = client as unknown as ActiveUsersRedisClient
     this.ownsRedisClient = true
+    this.flushImmediately = false
     this.activeUsersGauge.addCallback(this.observeCallback)
   }
 
   async onModuleDestroy() {
     this.activeUsersGauge.removeCallback(this.observeCallback)
+    this.clearFlushTimer()
+    await this.flush()
     if (this.redis && this.ownsRedisClient) {
       const client = this.redis
       this.redis = null
@@ -167,11 +195,23 @@ export class ActiveUsersMetricsService
     }
   }
 
-  /** Test seam to attach an in-memory or local Redis client. */
-  setRedisClientForTesting(client: ActiveUsersRedisClient | null) {
+  /**
+   * Test seam to attach an in-memory or local Redis client.
+   * Flushes immediately by default so unit tests observe counts right after
+   * `recordSync()`; pass `{ buffered: true }` to exercise micro-batching.
+   */
+  setRedisClientForTesting(
+    client: ActiveUsersRedisClient | null,
+    options?: { buffered?: boolean },
+  ) {
+    this.clearFlushTimer()
+    this.pending.clear()
+    this.bufferedDigests = 0
+    this.lastExpiredPeriod.clear()
+    this.saltCache.clear()
     this.redis = client
     this.ownsRedisClient = false
-    this.saltCache.clear()
+    this.flushImmediately = !(options?.buffered ?? false)
   }
 
   async recordSync(
@@ -183,40 +223,138 @@ export class ActiveUsersMetricsService
     if (!canonical) return
 
     try {
-      const entries = await Promise.all(
-        WINDOWS.map(async (spec) => {
-          const period = spec.period(now)
-          const salt = await this.getOrCreateSalt(
-            spec.window,
-            period,
-            spec.ttlSeconds,
-          )
-          if (!salt) return null
-          const digest = createHmac("sha256", salt)
-            .update(canonical)
-            .digest("base64url")
-          return {
-            hllKey: `${HLL_KEY_PREFIX}:${spec.window}:${period}`,
-            digest,
-            ttlSeconds: spec.ttlSeconds,
-          }
-        }),
-      )
+      const periods = this.getPeriodsForDate(now)
+      let added = 0
+      for (let i = 0; i < WINDOWS.length; i++) {
+        const spec = WINDOWS[i]
+        const period = periods[spec.window]
+        const cachedSalt = this.saltCache.get(spec.window)
+        const salt =
+          cachedSalt && cachedSalt.period === period
+            ? cachedSalt.salt
+            : await this.getOrCreateSalt(spec.window, period, spec.ttlSeconds)
+        if (!salt || !this.redis) continue
 
-      if (!this.redis) return
-      const tx = this.redis.multi()
-      let queued = 0
-      for (const entry of entries) {
-        if (!entry) continue
-        tx.pfadd(entry.hllKey, entry.digest)
-        tx.expire(entry.hllKey, entry.ttlSeconds)
-        queued += 1
+        const digest = createHmac("sha256", salt)
+          .update(canonical)
+          .digest("base64url")
+        const hllKey = `${HLL_KEY_PREFIX}:${spec.window}:${period}`
+        let bucket = this.pending.get(hllKey)
+        if (!bucket) {
+          bucket = {
+            window: spec.window,
+            period,
+            ttlSeconds: spec.ttlSeconds,
+            digests: new Set(),
+          }
+          this.pending.set(hllKey, bucket)
+        }
+        if (!bucket.digests.has(digest)) {
+          bucket.digests.add(digest)
+          added += 1
+        }
       }
-      if (queued > 0) {
-        await tx.exec()
+      this.bufferedDigests += added
+
+      if (
+        this.flushImmediately ||
+        this.bufferedDigests >= ACTIVE_USERS_FLUSH_THRESHOLD
+      ) {
+        await this.flush()
+      } else if (this.bufferedDigests > 0 && !this.flushTimer) {
+        this.flushTimer = setTimeout(() => {
+          this.flushTimer = null
+          void this.flush()
+        }, ACTIVE_USERS_FLUSH_INTERVAL_MS)
+        this.flushTimer.unref()
       }
     } catch (error) {
       this.logger.warn(`Failed to record active user sync: ${String(error)}`)
+    }
+  }
+
+  /** Flushes all buffered HLL digests to Redis in a single pipeline roundtrip. */
+  async flush(): Promise<void> {
+    this.clearFlushTimer()
+    const client = this.redis
+    if (!client || this.pending.size === 0) {
+      if (this.inFlightFlush) {
+        await this.inFlightFlush
+      }
+      return
+    }
+
+    const batch = this.pending
+    this.pending = new Map()
+    this.bufferedDigests = 0
+
+    const run = async () => {
+      try {
+        const pipe =
+          typeof client.pipeline === "function"
+            ? client.pipeline()
+            : client.multi()
+        const expiredCandidates: Array<{
+          window: ActiveUserWindow
+          period: string
+        }> = []
+        let queued = 0
+
+        for (const [hllKey, bucket] of batch) {
+          if (bucket.digests.size === 0) continue
+          pipe.pfadd(hllKey, ...bucket.digests)
+          queued += 1
+          if (this.lastExpiredPeriod.get(bucket.window) !== bucket.period) {
+            pipe.expire(hllKey, bucket.ttlSeconds)
+            expiredCandidates.push({
+              window: bucket.window,
+              period: bucket.period,
+            })
+          }
+        }
+
+        if (queued > 0) {
+          await pipe.exec()
+          for (const { window, period } of expiredCandidates) {
+            this.lastExpiredPeriod.set(window, period)
+          }
+        }
+      } catch (error) {
+        this.logger.warn(`Failed to record active user sync: ${String(error)}`)
+      }
+    }
+
+    const previous = this.inFlightFlush
+    const current = previous ? previous.then(run) : run()
+    this.inFlightFlush = current
+    try {
+      await current
+    } finally {
+      if (this.inFlightFlush === current) {
+        this.inFlightFlush = null
+      }
+    }
+  }
+
+  private getPeriodsForDate(now: Date): Record<ActiveUserWindow, string> {
+    const dayIndex = Math.floor(now.getTime() / 86_400_000)
+    if (this.cachedDayIndex === dayIndex && this.cachedPeriods) {
+      return this.cachedPeriods
+    }
+    const periods: Record<ActiveUserWindow, string> = {
+      day: WINDOWS[0].period(now),
+      week: WINDOWS[1].period(now),
+      month: WINDOWS[2].period(now),
+    }
+    this.cachedDayIndex = dayIndex
+    this.cachedPeriods = periods
+    return periods
+  }
+
+  private clearFlushTimer() {
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer)
+      this.flushTimer = null
     }
   }
 
