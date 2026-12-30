@@ -20,6 +20,36 @@ import { NotifierService } from "modules/notifier/services/notifier.service"
 
 export const DRAIN_BATCH_SIZE = 500
 
+/**
+ * Returns the highest index in a chronologically sorted `group` whose
+ * `calendarChange` touched at least one event that survived horizon filtering.
+ * Out-of-horizon rows are ignored so a later filtered-out row never inflates
+ * the push's `orderingKey` above a genuinely newer in-horizon change.
+ */
+const findMaxContributingRowIndex = (
+  group: DrainedOutboxRow[],
+  changes: CalendarChangeItem[],
+): number => {
+  if (group.length <= 1) return 0
+  const survivingUids = new Set<string>()
+  for (let i = 0; i < changes.length; i++) {
+    survivingUids.add(changes[i].event.uid)
+  }
+  for (let idx = group.length - 1; idx >= 0; idx--) {
+    const { newItems, oldItems, changedItems } = group[idx].calendarChange
+    for (let i = 0; i < newItems.length; i++) {
+      if (survivingUids.has(newItems[i].uid)) return idx
+    }
+    for (let i = 0; i < oldItems.length; i++) {
+      if (survivingUids.has(oldItems[i].uid)) return idx
+    }
+    for (let i = 0; i < changedItems.length; i++) {
+      if (survivingUids.has(changedItems[i][1].uid)) return idx
+    }
+  }
+  return group.length - 1
+}
+
 @Injectable()
 export class NotificationDrainService {
   constructor(
@@ -56,6 +86,7 @@ export class NotificationDrainService {
     const mergedByLogIds = new Map<string, CalendarChangeItem[]>()
     const calendarIdsByLogIds = new Map<string, string[]>()
     const filteredByHorizonKey = new Map<string, CalendarChangeItem[]>()
+    const maxContributingIdxByHorizonKey = new Map<string, number>()
     const pushByContentKey = new Map<string, NotifyOptions | null>()
     const notifications: NotifyUserOptions[] = []
 
@@ -117,10 +148,15 @@ export class NotificationDrainService {
         calendarIdsByLogIds.set(logIdsKey, calendarIds)
       }
 
-      const lastRow = group[group.length - 1]
+      let maxContributingIdx = maxContributingIdxByHorizonKey.get(horizonKey)
+      if (maxContributingIdx === undefined) {
+        maxContributingIdx = findMaxContributingRowIndex(group, changes)
+        maxContributingIdxByHorizonKey.set(horizonKey, maxContributingIdx)
+      }
+      const orderingRow = group[maxContributingIdx]
       const orderingKey = buildPushOrderingKey(
-        lastRow.outboxCreatedAtUs,
-        lastRow.logCreatedAtUs,
+        orderingRow.outboxCreatedAtUs,
+        orderingRow.logCreatedAtUs,
       )
       const outboxRowIds =
         group.length === 1 ? [group[0].id] : group.map((row) => row.id)

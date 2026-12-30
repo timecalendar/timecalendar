@@ -37,10 +37,6 @@ local curScope = redis.call("hget", key, scope)
 if (not curScope) or (order > curScope) then
   redis.call("hset", key, scope, order)
 end
-local curAny = redis.call("hget", key, "_any")
-if (not curAny) or (order > curAny) then
-  redis.call("hset", key, "_any", order)
-end
 redis.call("expire", key, ttl)
 return 1
 `
@@ -234,29 +230,20 @@ export class PushDeliveryCoordinator implements OnModuleInit, OnModuleDestroy {
     scopeKey: string,
     orderingKey: string,
   ): Promise<boolean> {
-    const fields =
-      scopeKey === PUSH_DIGEST_SCOPE
-        ? [PUSH_DIGEST_SCOPE, PUSH_ANY_SCOPE]
-        : [scopeKey, PUSH_DIGEST_SCOPE]
-
-    // Check local cache first.
-    const localEntry = this.getLocalWatermarkEntry(subscriptionId)
-    if (localEntry) {
-      for (const field of fields) {
-        const wm = localEntry.scopes.get(field)
-        if (wm && orderingKey < wm) return true
-      }
-    }
+    // Compare strictly within the notification's own collapse scope so an
+    // unrelated digest (covering other events) never suppresses a retried
+    // single-event detail notification (e.g. a cancellation for event X).
+    const localWm =
+      this.getLocalWatermarkEntry(subscriptionId)?.scopes.get(scopeKey)
+    if (localWm && orderingKey < localWm) return true
 
     const client = this.redis
     if (!client) return false
 
     const wmKey = `${this.keyPrefix}push:wm:${subscriptionId}`
     try {
-      const values = await client.hmget(wmKey, ...fields)
-      for (const wm of values) {
-        if (wm && orderingKey < wm) return true
-      }
+      const wm = await client.hget(wmKey, scopeKey)
+      if (wm && orderingKey < wm) return true
     } catch (error) {
       this.logger.warn(
         `Push delivery watermark read failed for ${subscriptionId}: ${String(error)}`,
@@ -327,10 +314,6 @@ export class PushDeliveryCoordinator implements OnModuleInit, OnModuleDestroy {
     const curScope = entry.scopes.get(scopeKey)
     if (!curScope || orderingKey > curScope) {
       entry.scopes.set(scopeKey, orderingKey)
-    }
-    const curAny = entry.scopes.get(PUSH_ANY_SCOPE)
-    if (!curAny || orderingKey > curAny) {
-      entry.scopes.set(PUSH_ANY_SCOPE, orderingKey)
     }
   }
 }

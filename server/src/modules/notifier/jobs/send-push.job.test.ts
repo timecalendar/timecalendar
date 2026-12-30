@@ -455,6 +455,76 @@ describe("SendPushJob", () => {
       expect(deliveredUids).toEqual(["event-2", "event-1"])
     })
 
+    it("does not let a newer unrelated digest suppress a retried cancellation for an individual event", async () => {
+      const { calendar, subscription } = await createSubscription()
+      const token = subscription.fcmNotificationChannel.token
+      const deliveredActions: string[] = []
+
+      notify.mockImplementation(async (_t: string, push: NotifyOptions) => {
+        deliveredActions.push(push.data!.action)
+        return "message-id"
+      })
+
+      const newerDigest: Job<SendPushJobData> = {
+        data: {
+          subscriptionId: subscription.id,
+          token,
+          calendarIds: [calendar.id],
+          orderingKey: buildPushOrderingKey(
+            "1767085210000000",
+            "1767085110000000",
+          ),
+          push: buildCalendarChangedPush({
+            subscriptionId: subscription.id,
+            changes: [
+              { type: "new", event: { ...event, uid: "event-Y" } },
+              { type: "edit", event: { ...event, uid: "event-Z" } },
+            ],
+            locale: "fr",
+            timezone: "Europe/Paris",
+          })!,
+        },
+      } as unknown as Job<SendPushJobData>
+
+      const retriedCancelX = buildChangeJob(
+        subscription.id,
+        token,
+        calendar.id,
+        "cancel",
+        buildPushOrderingKey("1767085200000000", "1767085100000000"),
+        "event-X",
+      )
+
+      const olderDigest: Job<SendPushJobData> = {
+        data: {
+          subscriptionId: subscription.id,
+          token,
+          calendarIds: [calendar.id],
+          orderingKey: buildPushOrderingKey(
+            "1767085190000000",
+            "1767085090000000",
+          ),
+          push: buildCalendarChangedPush({
+            subscriptionId: subscription.id,
+            changes: [
+              { type: "new", event: { ...event, uid: "event-A" } },
+              { type: "new", event: { ...event, uid: "event-B" } },
+            ],
+            locale: "fr",
+            timezone: "Europe/Paris",
+          })!,
+        },
+      } as unknown as Job<SendPushJobData>
+
+      await job.process(newerDigest)
+      await job.process(retriedCancelX)
+      await job.process(olderDigest)
+
+      // The newer digest must NOT suppress the retried cancellation for event-X,
+      // while it still suppresses an older digest sharing the digest collapse scope.
+      expect(deliveredActions).toEqual(["calendar_digest", "calendar_changed"])
+    })
+
     it("enforces ordering and rejects stale deliveries across separate replicas via Redis", async () => {
       const redis = new Redis(constants.REDIS_URL)
       const keyPrefix = `test-push-order-${randomUUID()}:`

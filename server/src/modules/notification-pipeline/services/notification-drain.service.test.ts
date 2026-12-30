@@ -23,6 +23,7 @@ import {
   sendPushJobOptions,
 } from "modules/notifier/jobs/send-push.constants"
 import * as pushBuilderModule from "modules/notifier/notifiers/fcm-push-builder"
+import { PushDeliveryCoordinator } from "modules/notifier/services/push-delivery-coordinator"
 import { addDays } from "date-fns"
 import { nanoid } from "nanoid"
 import createTestApp from "test-utils/create-test-app"
@@ -609,5 +610,129 @@ describe("NotificationDrainService", () => {
       await queue.obliterate({ force: true })
       await queue.close()
     }
+  })
+
+  it("derives orderingKey from horizon-filtered contributing rows so an out-of-horizon later row cannot bump an older event above a newer cancellation", async () => {
+    const calendar = await calendarFactory().create()
+    const subscription = await createSubscription(calendar, { nbDaysAhead: 7 })
+    const start = soon()
+    const eventX = {
+      uid: "event-x",
+      title: "Cours X",
+      location: "Salle 1",
+      startsAt: start,
+      endsAt: start,
+    }
+    const farStart = addDays(new Date(), 30)
+    const eventFar = {
+      uid: "event-far",
+      title: "Cours Loin",
+      location: "Salle 99",
+      startsAt: farStart,
+      endsAt: farStart,
+    }
+
+    const t1 = new Date("2026-10-01T10:00:00.000Z")
+    const t2 = new Date("2026-10-01T10:05:00.000Z")
+    const t3 = new Date("2026-10-01T10:10:00.000Z")
+
+    const newXLog = await calendarLogFactory()
+      .calendar(calendar.id)
+      .transient({
+        calendarChange: {
+          oldItems: [],
+          newItems: [eventX],
+          changedItems: [],
+        },
+      })
+      .create()
+    const farLog = await calendarLogFactory()
+      .calendar(calendar.id)
+      .transient({
+        calendarChange: {
+          oldItems: [],
+          newItems: [eventFar],
+          changedItems: [],
+        },
+      })
+      .create()
+    const cancelXLog = await calendarLogFactory()
+      .calendar(calendar.id)
+      .transient({
+        calendarChange: {
+          oldItems: [eventX],
+          newItems: [],
+          changedItems: [],
+        },
+      })
+      .create()
+
+    // Batch 1 contains in-horizon event-x (T1) plus out-of-horizon event-far (T3).
+    await dataSource.getRepository(SubscriberCalendarLog).save([
+      {
+        subscriptionId: subscription.id,
+        calendarLogId: newXLog.id,
+        frequency: NotificationFrequency.IMMEDIATELY,
+        createdAt: t1,
+      },
+      {
+        subscriptionId: subscription.id,
+        calendarLogId: farLog.id,
+        frequency: NotificationFrequency.IMMEDIATELY,
+        createdAt: t3,
+      },
+    ])
+
+    await service.drain(NotificationFrequency.IMMEDIATELY)
+    expect(addBulk).toHaveBeenCalledTimes(1)
+    const [[firstBatchJob]] = addBulk.mock.calls[0]
+    expect(JSON.parse(firstBatchJob.data.push.data.payload).type).toBe("new")
+
+    // Batch 2 contains the genuinely newer cancellation of event-x (T2, between T1 and T3).
+    await dataSource.getRepository(SubscriberCalendarLog).save({
+      subscriptionId: subscription.id,
+      calendarLogId: cancelXLog.id,
+      frequency: NotificationFrequency.IMMEDIATELY,
+      createdAt: t2,
+    })
+
+    await service.drain(NotificationFrequency.IMMEDIATELY)
+    expect(addBulk).toHaveBeenCalledTimes(2)
+    const [[secondBatchJob]] = addBulk.mock.calls[1]
+    expect(JSON.parse(secondBatchJob.data.push.data.payload).type).toBe(
+      "cancel",
+    )
+
+    // Out-of-horizon row at T3 must not have inflated Batch 1's orderingKey above T2.
+    expect(
+      firstBatchJob.data.orderingKey < secondBatchJob.data.orderingKey,
+    ).toBe(true)
+
+    // Delivering Batch 1 first must NOT cause the coordinator to reject Batch 2's cancel.
+    const coordinator = new PushDeliveryCoordinator()
+    const delivered: string[] = []
+    await coordinator.runOrderedDelivery(
+      {
+        subscriptionId: subscription.id,
+        scopeKey: firstBatchJob.data.push.collapseId,
+        orderingKey: firstBatchJob.data.orderingKey,
+      },
+      async () => {
+        delivered.push("new")
+        return true
+      },
+    )
+    await coordinator.runOrderedDelivery(
+      {
+        subscriptionId: subscription.id,
+        scopeKey: secondBatchJob.data.push.collapseId,
+        orderingKey: secondBatchJob.data.orderingKey,
+      },
+      async () => {
+        delivered.push("cancel")
+        return true
+      },
+    )
+    expect(delivered).toEqual(["new", "cancel"])
   })
 })
