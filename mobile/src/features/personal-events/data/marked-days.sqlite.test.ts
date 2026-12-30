@@ -1,7 +1,8 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { act, renderHook, waitFor } from "@testing-library/react-native"
+import { act, render, renderHook, waitFor } from "@testing-library/react-native"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
+import { createElement, Fragment, useLayoutEffect } from "react"
 
 import {
   clearAppDatabase,
@@ -66,4 +67,80 @@ it("follows the changed dates of the database", async () => {
       ]),
     ),
   )
+})
+
+it("shares one date_marks SQLite read across mounted consumers and resets after unmount", async () => {
+  saveEvents({
+    rows: [BASKET],
+    marks: [{ date: { event: BASKET.uid, day: "2026-10-22" }, hidden: true }],
+  })
+  const reads: string[] = []
+  database.onExecute = (sql) => {
+    if (sql.includes('from "date_marks"')) reads.push(sql)
+  }
+
+  const first = await renderHook(() => ({
+    a: useMarkedDays(),
+    b: useMarkedDays(),
+    c: useMarkedDays(),
+  }))
+  expect(reads).toHaveLength(1)
+  expect(first.result.current.a.size).toBe(1)
+  expect(first.result.current.b.size).toBe(1)
+  expect(first.result.current.c.size).toBe(1)
+  await first.unmount()
+
+  clearAppDatabase(database)
+  const second = await renderHook(() => useMarkedDays())
+  expect(second.result.current.size).toBe(0)
+  await second.unmount()
+})
+
+it("observes a date_marks write between the initial render read and commit subscription", async () => {
+  saveEvents({
+    rows: [BASKET],
+    marks: [{ date: { event: BASKET.uid, day: "2026-10-22" }, hidden: true }],
+  })
+  let wrote = false
+  const seenA: string[][] = []
+  const seenB: string[][] = []
+
+  function Consumer({ out }: { out: string[][] }) {
+    const days = useMarkedDays()
+    out.push([...days.keys()].sort())
+    return null
+  }
+
+  function WriteBeforeSubscribe() {
+    useLayoutEffect(() => {
+      if (wrote) return
+      wrote = true
+      saveEvents({
+        rows: [BASKET],
+        marks: [
+          { date: { event: BASKET.uid, day: "2026-10-22" }, hidden: true },
+          { date: { event: BASKET.uid, day: "2026-11-05" }, hidden: true },
+        ],
+      })
+    }, [])
+    return null
+  }
+
+  const view = await render(
+    createElement(
+      Fragment,
+      null,
+      createElement(Consumer, { out: seenA }),
+      createElement(Consumer, { out: seenB }),
+      createElement(WriteBeforeSubscribe),
+    ),
+  )
+
+  const expected = [markId("2026-10-22"), markId("2026-11-05")].sort()
+  expect(seenA[0]).toEqual([markId("2026-10-22")])
+  await waitFor(() => {
+    expect(seenA.at(-1)).toEqual(expected)
+    expect(seenB.at(-1)).toEqual(expected)
+  })
+  await view.unmount()
 })

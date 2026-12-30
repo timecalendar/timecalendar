@@ -170,6 +170,10 @@ function pruneToHeldIn(tx: Transaction, heldCalendarIds: string[]): void {
   }
 }
 
+// SQLite caps bound variables per statement (~999 on older builds); 100 rows ×
+// 6 columns = 600 binds, matching the server's 100-row page cap in one query.
+const UPSERT_CHUNK_SIZE = 100
+
 // The shared page-write transaction body, in the fixed order the design freezes:
 // upsert → prune by age → prune by ownership → advance state. State is written
 // LAST and INSIDE the same transaction, so a throw anywhere in the earlier steps
@@ -182,17 +186,23 @@ function writePageIn(
   write: ActivityPageWrite,
   mode: "newest" | "older",
 ): void {
-  // 1. Upsert by log id, row by row. A page is capped at 100 rows by the server
-  // contract, so the statement count is bounded and small; the explicit per-row
-  // form avoids a hand-written `excluded.` SQL fragment in a feature repository.
-  // (Calendar sync's chunked bulk insert exists because it writes ~600 rows at
-  // once — that pressure does not exist here.) Upsert identity is also what makes
-  // a repeated newest page, an overlapping older page and a restarted pagination
-  // chain idempotent rather than duplicating.
-  for (const row of write.rows) {
+  // 1. Batch upsert by log id so a 100-row page executes one SQL statement
+  // instead of compiling and running 100 individual inserts. Upsert identity is
+  // what makes a repeated newest page, an overlapping older page and a restarted
+  // pagination chain idempotent rather than duplicating.
+  for (let i = 0; i < write.rows.length; i += UPSERT_CHUNK_SIZE) {
     tx.insert(activityLogs)
-      .values(row)
-      .onConflictDoUpdate({ target: activityLogs.id, set: row })
+      .values(write.rows.slice(i, i + UPSERT_CHUNK_SIZE))
+      .onConflictDoUpdate({
+        target: activityLogs.id,
+        set: {
+          calendarId: sql`excluded.calendar_id`,
+          calendarName: sql`excluded.calendar_name`,
+          changeJson: sql`excluded.change_json`,
+          createdAt: sql`excluded.created_at`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      })
       .run()
   }
 

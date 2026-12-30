@@ -62,6 +62,8 @@ spec:
           as a fallback (web/src/lib/env.ts).
           */}}
           env:
+            - name: BACKEND_INTERNAL_URL
+              value: "http://{{ include "timecalendar.fullname" . }}:80"
             - name: VITE_BACKEND_URL
               value: "https://{{ .Values.apiUrl }}"
             - name: VITE_FRONTEND_URL

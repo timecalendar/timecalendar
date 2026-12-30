@@ -261,15 +261,17 @@ function isExamOfAPatient(list: readonly string[], index: number): boolean {
 
 const KEYWORD_CACHE_MAX = 2048
 const KEYWORD_CACHE_MAX_LENGTH = 512
-const keywordCache = new Map<string, string | undefined>()
+const keywordCache = new Map<string, string | null>()
 
 /** Returns the matched exam keyword token when free text reads as an exam. */
 export function findExamKeyword(
   text: string | null | undefined,
 ): string | undefined {
   if (text === null || text === undefined || text.length === 0) return undefined
-  if (text.length <= KEYWORD_CACHE_MAX_LENGTH && keywordCache.has(text)) {
-    return keywordCache.get(text)
+  const cacheable = text.length <= KEYWORD_CACHE_MAX_LENGTH
+  if (cacheable) {
+    const cached = keywordCache.get(text)
+    if (cached !== undefined) return cached ?? undefined
   }
   const list = words(text)
   const index = list.findIndex(
@@ -279,12 +281,12 @@ export function findExamKeyword(
       !isExamOfAPatient(list, at),
   )
   const result = index === -1 ? undefined : list[index]
-  if (text.length <= KEYWORD_CACHE_MAX_LENGTH) {
+  if (cacheable) {
     if (keywordCache.size >= KEYWORD_CACHE_MAX) {
       const oldest = keywordCache.keys().next()
       if (!oldest.done) keywordCache.delete(oldest.value)
     }
-    keywordCache.set(text, result)
+    keywordCache.set(text, result ?? null)
   }
   return result
 }
@@ -334,51 +336,12 @@ export interface ExamSignals {
 
 export type ExamOverridesInput = ExamOverridesSet | ExamOverridesLookup
 
-type ArrayStamp = {
-  readonly ref: readonly string[]
-  readonly length: number
-  readonly first: string | undefined
-  readonly mid: string | undefined
-  readonly last: string | undefined
-}
-
-const stampArray = (arr: readonly string[]): ArrayStamp => ({
-  ref: arr,
-  length: arr.length,
-  first: arr[0],
-  mid: arr[arr.length >> 1],
-  last: arr[arr.length - 1],
-})
-
-const matchesStamp = (stamp: ArrayStamp, arr: readonly string[]): boolean =>
-  stamp.ref === arr &&
-  stamp.length === arr.length &&
-  stamp.first === arr[0] &&
-  stamp.mid === arr[arr.length >> 1] &&
-  stamp.last === arr[arr.length - 1]
-
-type CachedOverridesLookup = {
-  readonly lookup: ExamOverridesLookup
-  readonly forcedUids: ArrayStamp
-  readonly dismissedUids: ArrayStamp
-  readonly forcedSubjects: ArrayStamp
-  readonly dismissedSubjects: ArrayStamp
-}
-
 const EMPTY_LOOKUP: ExamOverridesLookup = {
   forcedUids: new Set(),
   dismissedUids: new Set(),
   forcedSubjects: new Set(),
   dismissedSubjects: new Set(),
 }
-
-/**
- * Memoizes `ExamOverridesSet -> ExamOverridesLookup` by object identity while
- * stamping each backing array's reference, length, and boundary/middle elements
- * so reassignment, push/pop/splice, and small/boundary in-place edits never see
- * stale sets.
- */
-const lookupCache = new WeakMap<ExamOverridesSet, CachedOverridesLookup>()
 
 function isLookup(
   overrides: ExamOverridesInput,
@@ -391,35 +354,15 @@ function asLookup(
 ): ExamOverridesLookup | undefined {
   if (overrides === undefined) return undefined
   if (isLookup(overrides)) return overrides
-  const { forcedUids, dismissedUids, forcedSubjects, dismissedSubjects } =
-    overrides
   if (
-    forcedUids.length === 0 &&
-    dismissedUids.length === 0 &&
-    forcedSubjects.length === 0 &&
-    dismissedSubjects.length === 0
+    overrides.forcedUids.length === 0 &&
+    overrides.dismissedUids.length === 0 &&
+    overrides.forcedSubjects.length === 0 &&
+    overrides.dismissedSubjects.length === 0
   ) {
     return EMPTY_LOOKUP
   }
-  const cached = lookupCache.get(overrides)
-  if (
-    cached !== undefined &&
-    matchesStamp(cached.forcedUids, forcedUids) &&
-    matchesStamp(cached.dismissedUids, dismissedUids) &&
-    matchesStamp(cached.forcedSubjects, forcedSubjects) &&
-    matchesStamp(cached.dismissedSubjects, dismissedSubjects)
-  ) {
-    return cached.lookup
-  }
-  const lookup = toExamOverridesLookup(overrides)
-  lookupCache.set(overrides, {
-    lookup,
-    forcedUids: stampArray(forcedUids),
-    dismissedUids: stampArray(dismissedUids),
-    forcedSubjects: stampArray(forcedSubjects),
-    dismissedSubjects: stampArray(dismissedSubjects),
-  })
-  return lookup
+  return toExamOverridesLookup(overrides)
 }
 
 function findKeywordInSignals(

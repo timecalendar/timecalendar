@@ -195,4 +195,33 @@ describe("export-guide LKG registry", () => {
       [goodKey]: expect.objectContaining({ etag: '"new"' }),
     })
   })
+
+  it("updates only the target entry while preserving untouched siblings and read-time deep validation", () => {
+    const enRecord = record({ etag: '"en-1"' })
+    const frRecord = record({
+      requestedLocale: "fr",
+      responseLanguage: "fr",
+      etag: '"fr-1"',
+      catalogue: validatedCatalogue("fr"),
+    })
+    writeExportGuideCacheRecord(enRecord)
+    writeExportGuideCacheRecord(frRecord)
+
+    // Tamper with a deep field inside the French sibling's providers array
+    const raw = JSON.parse(
+      storage.getString(storage.STORAGE_KEYS.exportGuideLkgRegistry) ?? "{}",
+    )
+    const frKey = exportGuideCacheKey("fr", active)
+    raw.records[frKey].catalogue.providers = []
+    storage.setString(
+      storage.STORAGE_KEYS.exportGuideLkgRegistry,
+      JSON.stringify(raw),
+    )
+
+    // Updating the English entry succeeds without re-parsing the French sibling
+    writeExportGuideCacheRecord(record({ etag: '"en-2"' }))
+    expect(readExportGuideCacheRecord("en", active)?.etag).toBe('"en-2"')
+    // Reading the tampered French sibling still fails full deep validation
+    expect(readExportGuideCacheRecord("fr", active)).toBeUndefined()
+  })
 })

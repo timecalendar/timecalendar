@@ -1397,4 +1397,83 @@ describe("one sync", () => {
       "other_epoch",
     ])
   })
+
+  describe("with a preloaded account from a route guard", () => {
+    it("skips findAccount on a warm no-op poll and returns the exact answer", async () => {
+      await send([eventChange("one", "event")])
+      const preloaded = await manager.findOneByOrFail(Account, {
+        id: account.id,
+      })
+      const store = (
+        service as unknown as {
+          store: { findAccount: (...args: unknown[]) => unknown }
+        }
+      ).store
+      const findAccount = jest.spyOn(store, "findAccount")
+
+      const answer = await service.sync(
+        ALICE,
+        requestOf(account, [], 1),
+        new Date(),
+        preloaded,
+      )
+
+      expect(findAccount).not.toHaveBeenCalled()
+      expect(answer).toEqual({
+        epoch: account.epoch,
+        restart: false,
+        restores: null,
+        results: [],
+        records: [],
+        position: 1,
+        more: false,
+        count: 1,
+      })
+    })
+
+    it("falls back to checkAccount and whyRefused when preloaded account is blocked, mismatched, or stale epoch", async () => {
+      const preloaded = await manager.findOneByOrFail(Account, {
+        id: account.id,
+      })
+
+      // Blocked preloaded account falls through to exact SYNC_PAUSED refusal.
+      await setCounters({ blockedAt: new Date() })
+      const blockedPreloaded = Object.assign(new Account(), preloaded, {
+        blockedAt: new Date(),
+      })
+      await expect(
+        service.sync(ALICE, requestOf(account), new Date(), blockedPreloaded),
+      ).rejects.toMatchObject({ code: "SYNC_PAUSED" })
+
+      // Clear block and verify epoch mismatch falls through cleanly to restart.
+      await setCounters({ blockedAt: null })
+      const otherEpochAnswer = await service.sync(
+        ALICE,
+        requestOf(
+          { ...account, epoch: "0d52a1f3-0000-4000-8000-000000000099" },
+          [],
+          0,
+        ),
+        new Date(),
+        preloaded,
+      )
+      expect(otherEpochAnswer).toMatchObject({
+        restart: true,
+        epoch: account.epoch,
+      })
+
+      // Mismatched account id falls through to whyRefused.
+      await expect(
+        service.sync(
+          ALICE,
+          requestOf({
+            ...account,
+            id: "0d52a1f3-0000-4000-8000-000000000001",
+          }),
+          new Date(),
+          preloaded,
+        ),
+      ).rejects.toMatchObject({ code: "ACCOUNT_NOT_STARTED" })
+    })
+  })
 })

@@ -129,6 +129,34 @@ it("prepares nothing more for each item that an account sends", async () => {
   expect(dump(database).checklist_items).toHaveLength(51)
 })
 
+it("reuses one prepared statement when holding many download records", async () => {
+  await signIn()
+  const prepare = jest.spyOn(database, "prepareSync")
+  const holdOp = (count: number): SyncOperation => ({
+    do: "hold",
+    download: {
+      account: "account-1",
+      epoch: "epoch-1",
+      position: count,
+      restores: [],
+      count,
+    },
+    records: Array.from({ length: count }, (_, index) => ({
+      kind: "task",
+      record: `held-${index}`,
+      version: 1,
+      fields: { text: `Task ${index}` },
+    })),
+  })
+  prepare.mockClear()
+  await applyToPhone(holdOp(1))
+  const forOne = prepare.mock.calls.length
+  prepare.mockClear()
+  await applyToPhone(holdOp(50))
+  expect(prepare.mock.calls.length).toBe(forOne)
+  expect(dump(database).sync_download_records).toHaveLength(50)
+})
+
 it("reads no whole table for each item that an account sends", async () => {
   await signIn()
   const readsFor = async (from: number, count: number) => {
@@ -150,8 +178,10 @@ it("reads no whole table for each item that an account sends", async () => {
   }
   const forOne = await readsFor(0, 1)
   const forMany = await readsFor(1, 50)
-  expect(forMany.reads).toBeGreaterThan(forOne.reads)
+  // New records take the putAll fast-path and issue O(1) reads regardless of batch size.
+  expect(forMany.reads).toBe(forOne.reads)
   expect(forMany.readsAll).toEqual(forOne.readsAll)
+  expect(dump(database).checklist_items).toHaveLength(51)
 })
 
 it("still writes after the tables changed", () => {

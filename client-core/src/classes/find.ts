@@ -93,16 +93,61 @@ function search<T extends TimetableClass>(
       return same && { rule: 3, entry: same }
   }
 
-  const followed: ClassEntry<T>[] = []
-  for (const entry of shelf.byId.get(uid) ?? []) {
-    if (
-      ((titleKey && entry.titleKey === titleKey) || entry.start === start) &&
-      daysBetween(entry.start, start) <= MAX_MOVE_IN_DAYS
-    )
-      followed.push(entry)
+  if (!uid) return null
+  const sameId = shelf.byId.get(uid)
+  if (sameId === undefined) return null
+
+  if (!(sameId instanceof Set)) {
+    return ((titleKey && sameId.titleKey === titleKey) ||
+      sameId.start === start) &&
+      daysBetween(sameId.start, start) <= MAX_MOVE_IN_DAYS
+      ? { rule: 4, entry: sameId }
+      : null
   }
-  const [entry, another] = followed
-  return entry && !another ? { rule: 4, entry } : null
+
+  if (sameId.size < 8) {
+    let matched: ClassEntry<T> | null = null
+    for (const entry of sameId) {
+      if (
+        ((titleKey && entry.titleKey === titleKey) || entry.start === start) &&
+        daysBetween(entry.start, start) <= MAX_MOVE_IN_DAYS
+      ) {
+        if (matched !== null) return null
+        matched = entry
+      }
+    }
+    return matched ? { rule: 4, entry: matched } : null
+  }
+
+  const index = shelf.sameIdIndexOf(uid)
+  if (!index) return null
+  const byStart = index.byStart.get(start)
+  if (byStart === null) return null
+  let matched: ClassEntry<T> | null = byStart ?? null
+
+  if (titleKey) {
+    const byTitle = index.byTitle.get(titleKey)
+    if (byTitle !== undefined) {
+      if (byTitle instanceof Set) {
+        for (const entry of byTitle) {
+          if (
+            entry !== matched &&
+            daysBetween(entry.start, start) <= MAX_MOVE_IN_DAYS
+          ) {
+            if (matched !== null) return null
+            matched = entry
+          }
+        }
+      } else if (
+        byTitle !== matched &&
+        daysBetween(byTitle.start, start) <= MAX_MOVE_IN_DAYS
+      ) {
+        if (matched !== null) return null
+        matched = byTitle
+      }
+    }
+  }
+  return matched ? { rule: 4, entry: matched } : null
 }
 
 /**

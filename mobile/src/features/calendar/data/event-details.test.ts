@@ -44,6 +44,7 @@ jest.mock("@/db", () => {
     inArray: (col: string) => ({ op: "inArray", col }),
     isNotNull: () => null,
     eq: jest.fn((col, val) => ({ op: "eq", col, val })),
+    matchClassEventId: jest.fn((id) => ({ op: "matchClassEventId", id })),
     and: jest.fn((...terms) => ({ op: "and", terms })),
     or: jest.fn((...terms) => ({ op: "or", terms })),
     sql: jest.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({

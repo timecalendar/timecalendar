@@ -10,7 +10,7 @@ import {
   getRestoredId,
   isDerivedIdFormat,
 } from "../engine/derivedIds"
-import { getEarlierId, serializeEarlierTexts } from "../engine/earlierOffers"
+import { serializeEarlierTexts } from "../engine/earlierOffers"
 import {
   findFirstSeries,
   getFamiliesHere,
@@ -315,19 +315,23 @@ function renameOffers(
   const getId = (offer: OfferedText, fields: Fields) => {
     const { kind, record } = offer
     if (!isDerivedIdFormat(record)) return record
+    const oldTextJson = serializeEarlierTexts(offer)
+    const newTextJson = serializeEarlierTexts({ ...offer, fields })
+    if (newTextJson === oldTextJson) return record
     const back = keyOf({ kind, record: getRestoredId(offer) })
     if (plan.records.has(back) || live.has(back)) return record
     const oldFamily = getNamed(offer) ?? (families.has(record) ? record : null)
     const newFamily = oldFamily !== null ? families.get(oldFamily)?.event : null
     const { byKindAndFamily, byKind, detachedEvents } = getCandidates()
-    const textJson = serializeEarlierTexts(offer)
     const checked = new Set<string>()
     const findMatch = (bucket: ReadonlySet<string> | undefined) => {
       if (!bucket) return undefined
       for (const candidateRecord of bucket) {
         if (checked.has(candidateRecord)) continue
         checked.add(candidateRecord)
-        if (getDerivedId("earlier", kind, candidateRecord, textJson) === record)
+        if (
+          getDerivedId("earlier", kind, candidateRecord, oldTextJson) === record
+        )
           return candidateRecord
       }
       return undefined
@@ -342,7 +346,7 @@ function renameOffers(
       (kind === EVENT ? findMatch(detachedEvents) : undefined) ??
       findMatch(byKind.get(kind))
     return matched !== undefined
-      ? getEarlierId({ kind, record: matched, fields })
+      ? getDerivedId("earlier", kind, matched, newTextJson)
       : record
   }
 
@@ -352,12 +356,17 @@ function renameOffers(
   }
   // With one id for two lines, one of the texts would be lost.
   const isClear = new Set(lines.map(keyOf)).size === offers.length
-  for (const { offer } of renamed) plan.dropOffer(offer)
-  for (const { index, offer } of renamed) {
-    const line = lines[index]!
-    const { record } = isClear ? line : offer
-    plan.offer({ ...line, record })
+  const anyRecordChanged =
+    isClear &&
+    renamed.some(({ index, offer }) => lines[index]!.record !== offer.record)
+  if (!anyRecordChanged) {
+    for (const { index, offer } of renamed) {
+      plan.offer({ ...lines[index]!, record: offer.record })
+    }
+    return
   }
+  for (const offer of offers) plan.dropOffer(offer)
+  for (const line of lines) plan.offer(line)
 }
 
 /** The task with the event that its own one became, the same one when that one stays. */

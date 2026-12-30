@@ -155,4 +155,21 @@ describe("filterActivitySections", () => {
     expect(byOldLocation[0]?.data.map((item) => item.kind)).toEqual(["changed"])
     expect(filterActivitySections(sections, "new", "physics")).toEqual([])
   })
+
+  it("does not match across field boundaries and handles repeated queries consistently", () => {
+    expect(filterActivitySections(sections, "all", "physics lab 1")).toEqual([])
+    expect(filterActivitySections(sections, "all", "physics\0lab 1")).toEqual(
+      [],
+    )
+    expect(
+      filterActivitySections(sections, "all", "lab 2")[0]?.data.map(
+        (i) => i.key,
+      ),
+    ).toEqual(["a:changed:Physics"])
+    expect(
+      filterActivitySections(sections, "all", "history")[0]?.data.map(
+        (i) => i.key,
+      ),
+    ).toEqual(["b:cancelled:History"])
+  })
 })

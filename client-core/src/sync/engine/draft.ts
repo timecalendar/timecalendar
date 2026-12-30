@@ -68,7 +68,7 @@ export class Draft {
     this.#before = byKey(records)
     this.#records = byKey(records)
     this.#queueBefore = queue
-    for (const row of queue) this.#addQueueRow(row)
+    for (const row of queue) this.#setQueueRow(row)
     this.#offersBefore = new Map(offers.map((offer) => [keyOf(offer), offer]))
     this.offerIndex = new OfferIndex(offers)
   }
@@ -141,10 +141,7 @@ export class Draft {
 
   /** At the end, or in the place of the row with the same id. */
   enqueue(row: QueueRow): void {
-    const prev = this.#queueById.get(row.id)
-    if (prev) this.#removeFromSecondary(prev)
-    this.#queueById.set(row.id, row)
-    this.#addToSecondary(row)
+    this.#setQueueRow(row)
     this.#queueCache = null
   }
 
@@ -169,14 +166,39 @@ export class Draft {
     this.offerIndex.delete(ref)
   }
 
-  #addQueueRow(row: QueueRow): void {
+  #setQueueRow(row: QueueRow): void {
     const prev = this.#queueById.get(row.id)
-    if (prev) this.#removeFromSecondary(prev)
     this.#queueById.set(row.id, row)
-    this.#addToSecondary(row)
-  }
-
-  #addToSecondary(row: QueueRow): void {
+    if (prev) {
+      this.#adjustDeletedEvent(prev, -1)
+      this.#adjustDeletedEvent(row, 1)
+      const prevKey = keyOf(prev)
+      const nextKey = keyOf(row)
+      if (prevKey === nextKey) {
+        const bucket = this.#rowsByRecord.get(nextKey)
+        if (bucket) {
+          bucket.set(row.id, row)
+          return
+        }
+      } else {
+        const prevBucket = this.#rowsByRecord.get(prevKey)
+        if (prevBucket) {
+          prevBucket.delete(prev.id)
+          if (prevBucket.size === 0) this.#rowsByRecord.delete(prevKey)
+        }
+        const existing = this.#rowsByRecord.get(nextKey)
+        if (existing) {
+          const rebuilt = new Map<string, QueueRow>()
+          for (const one of this.#queueById.values()) {
+            if (keyOf(one) === nextKey) rebuilt.set(one.id, one)
+          }
+          this.#rowsByRecord.set(nextKey, rebuilt)
+          return
+        }
+      }
+    } else {
+      this.#adjustDeletedEvent(row, 1)
+    }
     const recordKey = keyOf(row)
     let bucket = this.#rowsByRecord.get(recordKey)
     if (!bucket) {
@@ -184,12 +206,13 @@ export class Draft {
       this.#rowsByRecord.set(recordKey, bucket)
     }
     bucket.set(row.id, row)
-    if (row.kind === "personalEvent" && isDeleting(row)) {
-      this.#deletedEvents.set(
-        row.record,
-        (this.#deletedEvents.get(row.record) ?? 0) + 1,
-      )
-    }
+  }
+
+  #adjustDeletedEvent(row: QueueRow, delta: 1 | -1): void {
+    if (row.kind !== "personalEvent" || !isDeleting(row)) return
+    const next = (this.#deletedEvents.get(row.record) ?? 0) + delta
+    if (next <= 0) this.#deletedEvents.delete(row.record)
+    else this.#deletedEvents.set(row.record, next)
   }
 
   #removeFromSecondary(row: QueueRow): void {
@@ -199,13 +222,7 @@ export class Draft {
       bucket.delete(row.id)
       if (bucket.size === 0) this.#rowsByRecord.delete(recordKey)
     }
-    if (row.kind === "personalEvent" && isDeleting(row)) {
-      const count = this.#deletedEvents.get(row.record)
-      if (count !== undefined) {
-        if (count <= 1) this.#deletedEvents.delete(row.record)
-        else this.#deletedEvents.set(row.record, count - 1)
-      }
-    }
+    this.#adjustDeletedEvent(row, -1)
   }
 
   getOperations(): readonly SyncOperation[] {

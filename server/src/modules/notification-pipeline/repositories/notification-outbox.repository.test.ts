@@ -263,5 +263,131 @@ describe("NotificationOutboxRepository", () => {
       expect(firstSawRows).toBe(3)
       expect(await outboxRows()).toHaveLength(0)
     })
+
+    it("hydrates shared calendar_log payloads once across subscribers and preserves createdAt order", async () => {
+      const calendar = await calendarFactory().create()
+      const subs = await notificationSubscriptionFactory()
+        .withCalendars([calendar])
+        .createList(4)
+      const [firstLog, secondLog] = await calendarLogFactory()
+        .calendar(calendar.id)
+        .createList(2)
+
+      const firstTime = new Date("2026-10-01T10:00:00.000Z")
+      const secondTime = new Date("2026-10-01T10:05:00.000Z")
+      await dataSource.getRepository(SubscriberCalendarLog).save([
+        ...subs.map((sub) => ({
+          subscriptionId: sub.id,
+          calendarLogId: firstLog.id,
+          frequency: NotificationFrequency.IMMEDIATELY,
+          createdAt: firstTime,
+        })),
+        ...subs.map((sub) => ({
+          subscriptionId: sub.id,
+          calendarLogId: secondLog.id,
+          frequency: NotificationFrequency.IMMEDIATELY,
+          createdAt: secondTime,
+        })),
+      ])
+
+      let received: {
+        subscriptionId: string
+        calendarLogId: string
+        calendarId: string
+        calendarChange: unknown
+      }[] = []
+      const drained = await repository.drainBatch(
+        NotificationFrequency.IMMEDIATELY,
+        500,
+        async (rows) => {
+          received = rows.map((r) => ({
+            subscriptionId: r.subscriptionId,
+            calendarLogId: r.calendarLogId,
+            calendarId: r.calendarId,
+            calendarChange: r.calendarChange,
+          }))
+        },
+      )
+
+      expect(drained).toBe(8)
+      expect(received).toHaveLength(8)
+      // All rows from firstTime appear before rows from secondTime.
+      expect(
+        received.slice(0, 4).every((r) => r.calendarLogId === firstLog.id),
+      ).toBe(true)
+      expect(
+        received.slice(4, 8).every((r) => r.calendarLogId === secondLog.id),
+      ).toBe(true)
+      expect(received.every((r) => r.calendarId === calendar.id)).toBe(true)
+      // Shared log references point to the exact hydrated calendarChange object.
+      expect(received[0].calendarChange).toEqual(
+        JSON.parse(JSON.stringify(firstLog.calendarChange)),
+      )
+      expect(received[0].calendarChange).toBe(received[1].calendarChange)
+      expect(received[4].calendarChange).toEqual(
+        JSON.parse(JSON.stringify(secondLog.calendarChange)),
+      )
+      expect(received[4].calendarChange).toBe(received[5].calendarChange)
+      expect(await outboxRows()).toHaveLength(0)
+    })
+
+    it("skips rows whose calendar_log is missing without crashing and cleans up the outbox row", async () => {
+      const calendar = await calendarFactory().create()
+      const subscription = await notificationSubscriptionFactory()
+        .withCalendars([calendar])
+        .create()
+      const [keptLog, missingLog] = await calendarLogFactory()
+        .calendar(calendar.id)
+        .createList(2)
+
+      await dataSource.getRepository(SubscriberCalendarLog).save([
+        {
+          subscriptionId: subscription.id,
+          calendarLogId: keptLog.id,
+          frequency: NotificationFrequency.IMMEDIATELY,
+        },
+        {
+          subscriptionId: subscription.id,
+          calendarLogId: missingLog.id,
+          frequency: NotificationFrequency.IMMEDIATELY,
+        },
+      ])
+
+      // Simulate a missing calendar_log row in the second query (e.g. deleted log
+      // in an environment without FK cascade).
+      const origTransaction = dataSource.transaction.bind(dataSource)
+      jest
+        .spyOn(dataSource, "transaction")
+        .mockImplementationOnce(async (run: any) =>
+          origTransaction(async (manager) => {
+            const origQuery = manager.query.bind(manager)
+            jest
+              .spyOn(manager, "query")
+              .mockImplementation(async (sql: string, params?: unknown[]) => {
+                const res = await origQuery(sql, params)
+                if (sql.includes('FROM "calendar_log"')) {
+                  return res.filter(
+                    (row: { id: string }) => row.id !== missingLog.id,
+                  )
+                }
+                return res
+              })
+            return run(manager)
+          }),
+        )
+
+      const seenLogIds: string[] = []
+      const drained = await repository.drainBatch(
+        NotificationFrequency.IMMEDIATELY,
+        500,
+        async (rows) => {
+          seenLogIds.push(...rows.map((r) => r.calendarLogId))
+        },
+      )
+
+      expect(drained).toBe(2)
+      expect(seenLogIds).toEqual([keptLog.id])
+      expect(await outboxRows()).toHaveLength(0)
+    })
   })
 })

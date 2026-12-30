@@ -272,4 +272,118 @@ describe("resolveEventInk", () => {
       resolveEventAppearance(input).accent,
     )
   })
+
+  it("caches frozen appearances and ink across repeated, mixed-case, and invalid inputs", () => {
+    for (const scheme of SCHEMES) {
+      for (const { increasedContrast } of POLICIES) {
+        const upper = resolveEventAppearance({
+          color: "#2563EB",
+          scheme,
+          increasedContrast,
+        })
+        const lower = resolveEventAppearance({
+          color: "#2563eb",
+          scheme,
+          increasedContrast,
+        })
+        expect(lower).toBe(upper)
+        expect(Object.isFrozen(upper)).toBe(true)
+
+        const fallback = resolveEventAppearance({
+          color: EventFallbackColor,
+          scheme,
+          increasedContrast,
+        })
+        expect(
+          resolveEventAppearance({
+            color: "invalid",
+            scheme,
+            increasedContrast,
+          }),
+        ).toBe(fallback)
+        expect(
+          resolveEventAppearance({
+            color: undefined,
+            scheme,
+            increasedContrast,
+          }),
+        ).toBe(fallback)
+
+        const page = Colors[scheme].background
+        const firstInk = resolveEventInk({
+          color: "#2563EB",
+          scheme,
+          increasedContrast,
+          page,
+        })
+        const secondInk = resolveEventInk({
+          color: "#2563eb",
+          scheme,
+          increasedContrast,
+          page: page.toLowerCase(),
+        })
+        expect(secondInk).toBe(firstInk)
+
+        const invalidPageInk = resolveEventInk({
+          color: "#2563EB",
+          scheme,
+          increasedContrast,
+          page: "bad",
+        })
+        const canvasPageInk = resolveEventInk({
+          color: "#2563EB",
+          scheme,
+          increasedContrast,
+          page: EventCanvas[scheme],
+        })
+        expect(invalidPageInk).toBe(canvasPageInk)
+      }
+    }
+  })
+
+  it("stays deterministic when more than 512 distinct colors evict older cache entries", () => {
+    const sample = "#1E88E5"
+    const expected = {
+      ...resolveEventAppearance({
+        color: sample,
+        scheme: "light",
+        increasedContrast: false,
+      }),
+    }
+    const expectedInk = resolveEventInk({
+      color: sample,
+      scheme: "light",
+      increasedContrast: false,
+      page: Colors.light.background,
+    })
+    for (let i = 0; i < 600; i += 1) {
+      const hex = `#${i.toString(16).padStart(6, "0")}`
+      resolveEventAppearance({
+        color: hex,
+        scheme: "light",
+        increasedContrast: false,
+      })
+      resolveEventInk({
+        color: hex,
+        scheme: "light",
+        increasedContrast: false,
+        page: Colors.light.background,
+      })
+    }
+    expect(
+      resolveEventAppearance({
+        color: sample,
+        scheme: "light",
+        increasedContrast: false,
+      }),
+    ).toEqual(expected)
+    expect(
+      resolveEventInk({
+        color: sample,
+        scheme: "light",
+        increasedContrast: false,
+        page: Colors.light.background,
+      }),
+    ).toBe(expectedInk)
+  })
 })

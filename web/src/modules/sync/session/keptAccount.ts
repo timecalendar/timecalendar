@@ -21,11 +21,12 @@ import {
   ClosedCalendarError,
   reportStoreError,
 } from "../../calendar/store/storeErrors"
-import type {
-  Backend,
-  TableAccess,
-  TableWrites,
-  WorkspaceBackend,
+import {
+  readTransactionOf,
+  type Backend,
+  type ReadTableAccess,
+  type TableWrites,
+  type WorkspaceBackend,
 } from "../../calendar/store/workspaceBackend"
 import {
   keyOf,
@@ -38,6 +39,7 @@ import { type AccountRows, type Ending, isSame } from "../store/accountRows"
 import {
   type AccountState,
   type AccountStore,
+  type AccountSummary,
   createAccountStore,
   isThere,
 } from "../store/accountStore"
@@ -96,25 +98,30 @@ async function withLocal<R>(work: (local: WorkspaceBackend) => Promise<R>) {
 }
 
 /** Rejects when the browser cannot read it: that is not "no account". */
-export const readKept = () => withLocal((local) => local.transaction(readGiven))
+export const readKept = () =>
+  withLocal((local) => readTransactionOf(local, ["meta"], readGiven))
 
 /** Writes down who the account is of. It goes away with the account. */
 export const rememberIdentity = (database: string, identity: SignInIdentity) =>
-  withLocal((local) =>
-    local.transaction(async (tables) => {
+  withLocal(async (local) => {
+    const current = await readTransactionOf(local, ["meta"], readGiven)
+    const isCurrent =
+      current?.database === database && current.person === identity.person
+    if (!isCurrent || isSame(current.identity, identity)) return
+    await local.transaction(async (tables) => {
       const given = await readGiven(tables)
       const isTheirs =
         given?.database === database && given.person === identity.person
       if (!isTheirs || isSame(given.identity, identity)) return
       const row = givenRow({ ...given, identity })
       await tables.save(new Map([["meta", new Map([[GIVEN_KEY, row]])]]))
-    }),
-  )
+    })
+  })
 
 /** What this browser holds without an account, open or closed. */
 export const readBefore = () =>
   withLocal((local) =>
-    local.transaction(async (tables) => {
+    readTransactionOf(local, WORKSPACE_TABLES, async (tables) => {
       const rows = await readRows(tables)
       const isEmpty = [...rows].every(
         ([table, found]) =>
@@ -133,7 +140,7 @@ export function tellPages() {
   }
 }
 
-const readRows = async ({ all }: Pick<TableAccess, "all">) => {
+const readRows = async ({ all }: Pick<ReadTableAccess, "all">) => {
   const rows: TableWrites = new Map()
   for (const table of WORKSPACE_TABLES) {
     const found = await all(table)
@@ -336,15 +343,65 @@ async function putCopyBack(kept: KeptAccount) {
   )
 }
 
-export const isOld = ({ since }: KeptAccount, state: AccountState | null) =>
-  Date.now() - Date.parse(state?.setAsideAt ?? since) >= ASIDE_MS
+export type FoundAccountForOpen = {
+  kept: KeptAccount
+  isJoined: boolean
+  /** Always populated when the database can be opened; avoids scanning record tables. */
+  summary: AccountSummary | null
+  /** Populated only when another student is signed in and the unsent count is needed. */
+  state: AccountState | null
+}
+
+/**
+ * Like `findKept`, but reads only the `state` table (`readSummary`) when the
+ * kept account belongs to `signedInPerson` (or nobody is signed in), avoiding
+ * full-table record scans on every signed-in page load.
+ */
+export async function findKeptForOpen(
+  signedInPerson: string | null,
+  isNone = () => !hasAccountSignal(),
+): Promise<FoundAccountForOpen | null> {
+  const kept = await readKept().catch((error: unknown) => {
+    if (!isNone()) throw error
+    return null
+  })
+  if (!kept) return null
+  const needsFull = signedInPerson !== null && kept.person !== signedInPerson
+  let summary: AccountSummary
+  let state: AccountState | null = null
+  try {
+    if (needsFull) {
+      state = await withStore(kept.database, (store) => store.readState())
+      summary = state
+    } else {
+      summary = await withStore(kept.database, (store) => store.readSummary())
+    }
+  } catch (error) {
+    reportStoreError("read account", error)
+    return { kept, isJoined: true, summary: null, state: null }
+  }
+  const { status } = summary
+  if (isThere(status))
+    return { kept, isJoined: status === "open", summary, state }
+  await finish(kept, status === "gone" ? "putBack" : status).catch(
+    (error: unknown) => {
+      throw new NotFinishedError(kept.person, error)
+    },
+  )
+  return null
+}
+
+export const isOld = (
+  { since }: KeptAccount,
+  state: Pick<AccountState, "setAsideAt"> | null,
+) => Date.now() - Date.parse(state?.setAsideAt ?? since) >= ASIDE_MS
 
 /**
  * Whether the calendar of before stayed closed for too long to come back. That
  * of an account never joined was never set aside: it always comes back.
  */
 async function isForgotten(kept: KeptAccount) {
-  const state = await withStore(kept.database, (store) => store.readState())
+  const state = await withStore(kept.database, (store) => store.readSummary())
   const wasJoined = state.setAsideAt !== null || state.status === "gone"
   return wasJoined && isOld(kept, state)
 }
@@ -362,7 +419,15 @@ export async function finish(kept: KeptAccount, ending: Ending) {
 }
 
 /** The calendar of before is kept for a while, then erased. It stays closed. */
-export async function forgetBefore({ kept, isJoined, state }: FoundAccount) {
+export async function forgetBefore({
+  kept,
+  isJoined,
+  state,
+}: {
+  kept: KeptAccount
+  isJoined: boolean
+  state: Pick<AccountState, "setAsideAt"> | null
+}) {
   if (isJoined && isOld(kept, state)) await eraseBefore(kept, { isOpen: false })
 }
 

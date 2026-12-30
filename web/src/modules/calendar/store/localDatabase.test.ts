@@ -337,6 +337,31 @@ describe("openLocalDatabase", () => {
     const failure = await addCalendar(tab).then(() => null, failureOf)
     expect(failure).toBe("full")
   })
+
+  it("opens readTransaction in readonly mode scoped only to requested tables", async () => {
+    const tab = await openTab()
+    await addCalendar(tab)
+    const seen: { mode: IDBTransactionMode; stores: string[] }[] = []
+    const origGet = Reflect.get(IDBObjectStore.prototype, "get") as (
+      this: IDBObjectStore,
+      query: IDBValidKey | IDBKeyRange,
+    ) => IDBRequest
+    vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(function (
+      this: IDBObjectStore,
+      query: IDBValidKey | IDBKeyRange,
+    ) {
+      seen.push({
+        mode: this.transaction.mode,
+        stores: [...this.transaction.objectStoreNames],
+      })
+      return origGet.call(this, query)
+    })
+    const found = await tab.readTransaction!(["calendars"], (tables) =>
+      tables.get!("calendars", "c1"),
+    )
+    expect(found).toEqual(calendar)
+    expect(seen).toEqual([{ mode: "readonly", stores: ["calendars"] }])
+  })
 })
 
 // A browser can save half of what a closing page was still asking for.
@@ -536,5 +561,37 @@ describe("a page older than the database", () => {
     const onRows = vi.fn()
     tab.watch("calendars", onRows, fail)
     await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([calendar]))
+  })
+
+  it("rejects readTransaction with OutdatedPageError when opened after the update", async () => {
+    const first = await openTab()
+    await addCalendar(first)
+    first.close()
+    await upgrade()
+    const onOutdated = vi.fn()
+    const tab = await openTab(onOutdated)
+    onOutdated.mockClear()
+    const work = vi.fn(() => Promise.resolve("never"))
+    await expect(
+      tab.readTransaction!(["calendars"], work),
+    ).rejects.toMatchObject({ name: "OutdatedPageError" })
+    expect(onOutdated).toHaveBeenCalledOnce()
+    expect(work).not.toHaveBeenCalled()
+  })
+
+  it("rejects readTransaction with OutdatedPageError after a lost connection and update", async () => {
+    watchConnections()
+    const onOutdated = vi.fn()
+    const tab = await openTab(onOutdated)
+    await addCalendar(tab)
+    vi.restoreAllMocks()
+    loseConnection()
+    await upgrade()
+    const work = vi.fn(() => Promise.resolve("never"))
+    await expect(
+      tab.readTransaction!(["calendars"], work),
+    ).rejects.toMatchObject({ name: "OutdatedPageError" })
+    expect(onOutdated).toHaveBeenCalled()
+    expect(work).not.toHaveBeenCalled()
   })
 })

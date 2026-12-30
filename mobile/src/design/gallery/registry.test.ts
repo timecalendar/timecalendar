@@ -2,22 +2,23 @@ import { fireEvent, render } from "@testing-library/react-native"
 import { createElement, type ReactNode } from "react"
 import type { TestInstance } from "test-renderer"
 
-import { galleryEntries as designEntries } from "@/design/gallery"
+import { getGalleryEntries } from "@/design/gallery"
 import {
-  featureGalleryEntries,
-  unreleasedGalleryEntries,
+  loadFeatureGalleryEntries,
+  loadUnreleasedGalleryEntries,
 } from "@/features/developer/ui/gallery-entries"
 import { usePlatform } from "@/test-support/platform"
 
 import { knownA11yViolations } from "./known-a11y-violations"
-import { galleryModules } from "./registry"
+import { loadGalleryModules } from "./registry"
 import { isGalleryEntryAvailable } from "./stories"
 import { GalleryStoryContent } from "./story-content"
 
+const galleryModules = loadGalleryModules()
 const galleryEntries = [
-  ...designEntries,
-  ...featureGalleryEntries,
-  ...unreleasedGalleryEntries,
+  ...getGalleryEntries(),
+  ...loadFeatureGalleryEntries(),
+  ...loadUnreleasedGalleryEntries(),
 ]
 
 type HeaderSlot = ((props: object) => ReactNode) | undefined

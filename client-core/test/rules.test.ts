@@ -155,6 +155,25 @@ describe("exam detection caching and equivalence", () => {
     overrides.forcedUids.push("ev-5")
     expect(exams.isExamEvent(event("ev-4"), overrides)).toBe(false)
     expect(exams.isExamEvent(event("ev-5"), overrides)).toBe(true)
+    // Interior in-place mutation at index 1 of a 4-element array
+    overrides.forcedUids = ["ev-a", "ev-b", "ev-c", "ev-d"]
+    expect(exams.isExamEvent(event("ev-b"), overrides)).toBe(true)
+    expect(exams.resolveExamStatus(event("ev-b"), overrides).source).toBe(
+      "manual-occurrence",
+    )
+    overrides.forcedUids[1] = "ev-x"
+    expect(exams.isExamEvent(event("ev-b"), overrides)).toBe(false)
+    expect(exams.resolveExamStatus(event("ev-b"), overrides).source).toBe(
+      "none",
+    )
+    expect(exams.isExamEvent(event("ev-x"), overrides)).toBe(true)
+    expect(exams.resolveExamStatus(event("ev-x"), overrides).source).toBe(
+      "manual-occurrence",
+    )
+    // Explicit prebuilt lookup works for multi-event callers
+    const prebuilt = exams.toExamOverridesLookup(overrides)
+    expect(exams.isExamEvent(event("ev-x"), prebuilt)).toBe(true)
+    expect(exams.isExamEvent(event("ev-b"), prebuilt)).toBe(false)
     // Subject override in-place mutation
     overrides.forcedSubjects.push(normalizeSubjectKey("Algèbre"))
     expect(exams.isExamEvent(event("ev-9"), overrides)).toBe(true)

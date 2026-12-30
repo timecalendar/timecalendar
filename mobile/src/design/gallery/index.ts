@@ -1,6 +1,6 @@
 import { Platform } from "react-native"
 
-import { galleryModules } from "./registry"
+import { loadGalleryModules } from "./registry"
 import { buildGalleryEntries, isGalleryEntryAvailable } from "./stories"
 import type { GalleryEntry } from "./types"
 
@@ -15,10 +15,15 @@ export type {
   GalleryStory,
 } from "./types"
 
-export const galleryEntries = buildGalleryEntries(galleryModules)
+let cachedEntries: readonly GalleryEntry[] | undefined
+
+export function getGalleryEntries(): readonly GalleryEntry[] {
+  cachedEntries ??= buildGalleryEntries(loadGalleryModules())
+  return cachedEntries
+}
 
 export function availableGalleryEntries(): GalleryEntry[] {
-  return galleryEntries.filter((entry) =>
+  return getGalleryEntries().filter((entry) =>
     isGalleryEntryAvailable(entry, Platform.OS),
   )
 }

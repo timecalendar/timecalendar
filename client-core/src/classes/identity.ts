@@ -51,12 +51,44 @@ export function readClassId(value: unknown): string {
   return utf8Bytes(uid).length <= CLASS_ID_MAX_BYTES ? uid : ""
 }
 
-const INSTANT =
-  /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d)(?:\.\d+)?)?(?:Z|([+-])(\d\d):?(\d\d))$/u
-
 /** The instants written with a year of four digits that has no leading zero. */
 const FIRST_SECOND = Date.UTC(1000, 0, 1) / 1000
 const LAST_SECOND = Date.UTC(9999, 11, 31, 23, 59, 59) / 1000
+
+const isDigit = (code: number): boolean => code >= 48 && code <= 57
+
+function read2(text: string, at: number): number {
+  const a = text.charCodeAt(at)
+  const b = text.charCodeAt(at + 1)
+  return isDigit(a) && isDigit(b) ? (a - 48) * 10 + (b - 48) : -1
+}
+
+function read4(text: string, at: number): number {
+  const a = text.charCodeAt(at)
+  const b = text.charCodeAt(at + 1)
+  const c = text.charCodeAt(at + 2)
+  const d = text.charCodeAt(at + 3)
+  return isDigit(a) && isDigit(b) && isDigit(c) && isDigit(d)
+    ? (a - 48) * 1000 + (b - 48) * 100 + (c - 48) * 10 + (d - 48)
+    : -1
+}
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2)
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28
+  if (month === 4 || month === 6 || month === 9 || month === 11) return 30
+  return 31
+}
+
+/** Days since 1970-01-01 for a real Gregorian calendar date with year >= 100. */
+function civilToDays(year: number, month: number, day: number): number {
+  const y = month <= 2 ? year - 1 : year
+  const era = (y / 400) | 0
+  const yoe = y - era * 400
+  const doy = (((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) | 0) + day - 1
+  const doe = yoe * 365 + (yoe >> 2) - ((yoe / 100) | 0) + doy
+  return era * 146097 + doe - 719468
+}
 
 /**
  * An ISO instant in whole seconds, null when it is not one. `Date.parse` would
@@ -67,29 +99,79 @@ const LAST_SECOND = Date.UTC(9999, 11, 31, 23, 59, 59) / 1000
  * such a year in a form that this function does not read back.
  */
 export function readInstant(value: unknown): number | null {
-  const parts = typeof value === "string" ? INSTANT.exec(value) : null
-  if (!parts) return null
-  const [, y, mo, d, h, mi, s = "0", sign, offsetH = "0", offsetMi = "0"] =
-    parts
-  const [year, month, day] = [Number(y), Number(mo), Number(d)]
-  const [hours, minutes, seconds] = [Number(h), Number(mi), Number(s)]
-  const isReal =
+  if (typeof value !== "string") return null
+  const len = value.length
+  // Shortest valid form is "YYYY-MM-DDTHH:mmZ" (17 chars).
+  if (
+    len < 17 ||
+    value.charCodeAt(4) !== 45 ||
+    value.charCodeAt(7) !== 45 ||
+    value.charCodeAt(10) !== 84 ||
+    value.charCodeAt(13) !== 58
+  )
+    return null
+
+  const year = read4(value, 0)
+  const month = read2(value, 5)
+  const day = read2(value, 8)
+  const hours = read2(value, 11)
+  const minutes = read2(value, 14)
+  if (
     // Date.UTC reads the years below 100 as 19xx, and 30 February as 2 March.
-    year >= 100 &&
-    month >= 1 &&
-    month <= 12 &&
-    day >= 1 &&
-    (day <= 28 || day <= new Date(Date.UTC(year, month, 0)).getUTCDate()) &&
-    hours <= 23 &&
-    minutes <= 59 &&
-    seconds <= 59 &&
-    Number(offsetH) <= 23 &&
-    Number(offsetMi) <= 59
-  if (!isReal) return null
-  const offset = Number(offsetH) * 3600 + Number(offsetMi) * 60
+    year < 100 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    (day > 28 && day > daysInMonth(year, month)) ||
+    hours < 0 ||
+    hours > 23 ||
+    minutes < 0 ||
+    minutes > 59
+  )
+    return null
+
+  let pos = 16
+  let seconds = 0
+  if (pos < len && value.charCodeAt(pos) === 58) {
+    if (pos + 3 > len) return null
+    seconds = read2(value, pos + 1)
+    if (seconds < 0 || seconds > 59) return null
+    pos += 3
+    if (pos < len && value.charCodeAt(pos) === 46) {
+      pos += 1
+      const fracStart = pos
+      while (pos < len && isDigit(value.charCodeAt(pos))) pos += 1
+      if (pos === fracStart) return null
+    }
+  }
+
+  if (pos >= len) return null
+  let offset = 0
+  const tz = value.charCodeAt(pos)
+  if (tz === 90) {
+    if (pos + 1 !== len) return null
+  } else if (tz === 43 || tz === 45) {
+    pos += 1
+    if (pos + 4 > len) return null
+    const offsetH = read2(value, pos)
+    pos += 2
+    if (pos < len && value.charCodeAt(pos) === 58) pos += 1
+    if (pos + 2 !== len) return null
+    const offsetMi = read2(value, pos)
+    if (offsetH < 0 || offsetH > 23 || offsetMi < 0 || offsetMi > 59)
+      return null
+    offset = offsetH * 3600 + offsetMi * 60
+    if (tz === 45) offset = -offset
+  } else {
+    return null
+  }
+
   const instant =
-    Date.UTC(year, month - 1, day, hours, minutes, seconds) / 1000 -
-    (sign === "-" ? -offset : offset)
+    civilToDays(year, month, day) * 86_400 +
+    hours * 3600 +
+    minutes * 60 +
+    seconds -
+    offset
   return instant >= FIRST_SECOND && instant <= LAST_SECOND ? instant : null
 }
 

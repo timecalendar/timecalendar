@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import {
   Body,
   Controller,
@@ -19,6 +20,34 @@ import { SearchSchoolsDto } from "modules/school/models/dto/search-schools.dto"
 import { SchoolService } from "modules/school/services/school.service"
 import { acceptsGzip } from "modules/shared/http/accept-encoding"
 
+const ETAG_BY_BUFFER = new WeakMap<Buffer, string>()
+
+const weakEtagFor = (buffer: Buffer): string => {
+  let etag = ETAG_BY_BUFFER.get(buffer)
+  if (!etag) {
+    const hash = createHash("sha256")
+      .update(buffer)
+      .digest("base64url")
+      .slice(0, 16)
+    etag = `W/"${hash}"`
+    ETAG_BY_BUFFER.set(buffer, etag)
+  }
+  return etag
+}
+
+const matchesIfNoneMatch = (
+  header: string | string[] | undefined,
+  etag: string,
+): boolean => {
+  if (!header) return false
+  const raw = Array.isArray(header) ? header.join(",") : header
+  const normalized = etag.replace(/^W\//, "")
+  return raw.split(",").some((candidate) => {
+    const trimmed = candidate.trim()
+    return trimmed === "*" || trimmed.replace(/^W\//, "") === normalized
+  })
+}
+
 @Controller("schools")
 @ApiTags("Schools")
 export class SchoolController {
@@ -28,7 +57,7 @@ export class SchoolController {
   @Get()
   async findSchools(
     @Req() request?: Request,
-    @Res({ passthrough: true }) response?: Response,
+    @Res() response?: Response,
   ): Promise<FindSchoolsRepDto> {
     if (
       response &&
@@ -38,16 +67,23 @@ export class SchoolController {
     ) {
       const wantsGzip = acceptsGzip(request?.headers?.["accept-encoding"])
       const serialized = await this.service.findSchoolsSerialized(wantsGzip)
-      const body =
-        wantsGzip && serialized.gzipBuffer
-          ? serialized.gzipBuffer
-          : serialized.jsonBuffer
-      response.setHeader("Content-Type", "application/json; charset=utf-8")
+      const etag = weakEtagFor(serialized.jsonBuffer)
+      response.setHeader("ETag", etag)
+      response.setHeader("Cache-Control", "public, max-age=300")
       if (typeof response.vary === "function") {
         response.vary("Accept-Encoding")
       } else {
         response.setHeader("Vary", "Accept-Encoding")
       }
+      if (matchesIfNoneMatch(request?.headers?.["if-none-match"], etag)) {
+        response.status(304).end()
+        return undefined as unknown as FindSchoolsRepDto
+      }
+      const body =
+        wantsGzip && serialized.gzipBuffer
+          ? serialized.gzipBuffer
+          : serialized.jsonBuffer
+      response.setHeader("Content-Type", "application/json; charset=utf-8")
       if (wantsGzip && serialized.gzipBuffer) {
         response.setHeader("Content-Encoding", "gzip")
       }

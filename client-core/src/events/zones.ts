@@ -12,6 +12,7 @@ const MINUTE_MS = 60 * 1000
 export type ZoneClock = (zone: string) => ((instant: Date) => number) | null
 
 const formatters = new Map<string, Intl.DateTimeFormat | null>()
+const MAX_FORMATTERS = 512
 
 /** Kept, because making one is slow. */
 function formatterOf(zone: string): Intl.DateTimeFormat | null {
@@ -30,6 +31,10 @@ function formatterOf(zone: string): Intl.DateTimeFormat | null {
     } catch {
       formatter = null
     }
+    if (formatters.size >= MAX_FORMATTERS) {
+      const oldest = formatters.keys().next()
+      if (!oldest.done) formatters.delete(oldest.value)
+    }
     formatters.set(zone, formatter)
   }
   return formatter
@@ -41,15 +46,38 @@ export const intlClock: ZoneClock = (zone) => {
   if (!formatter) return null
   return (instant) => {
     const parts = formatter.formatToParts(instant)
-    const read = (name: Intl.DateTimeFormatPartTypes) =>
-      Number(parts.find(({ type }) => type === name)?.value)
+    let year = Number.NaN
+    let month = Number.NaN
+    let day = Number.NaN
+    let hour = Number.NaN
+    let minute = Number.NaN
+    for (let i = 0; i < parts.length; i += 1) {
+      const part = parts[i]!
+      switch (part.type) {
+        case "year":
+          year = Number(part.value)
+          break
+        case "month":
+          month = Number(part.value)
+          break
+        case "day":
+          day = Number(part.value)
+          break
+        case "hour":
+          hour = Number(part.value)
+          break
+        case "minute":
+          minute = Number(part.value)
+          break
+      }
+    }
     const shown = Date.UTC(
-      read("year"),
-      read("month") - 1,
-      read("day"),
+      year,
+      month - 1,
+      day,
       // Some engines write midnight as 24.
-      read("hour") % 24,
-      read("minute"),
+      hour % 24,
+      minute,
     )
     return shown / MINUTE_MS - Math.floor(instant.getTime() / MINUTE_MS)
   }
@@ -65,22 +93,23 @@ export type WallClock = {
   instantOf: (shown: number) => number
 }
 
-/**
- * The clock of one zone for one calculation. Asking for an offset is the slow part on a
- * phone, so it is asked once a day and not once a date: when a day starts and ends with
- * the same offset, it has no other. No zone changes twice within four days since 1970.
- */
-export function openWallClock(
-  zone: string,
-  clock: ZoneClock,
-): WallClock | null {
-  const read = clock(zone)
-  if (!read) return null
+const MAX_SHARED_ZONES = 64
+const MAX_MIDNIGHTS_PER_ZONE = 4096
+const sharedIntlClocks = new Map<string, WallClock | null>()
+
+function makeWallClock(
+  read: (instant: Date) => number,
+  maxMidnights: number,
+): WallClock {
   const midnights = new Map<number, number>()
   const atMidnight = (day: number) => {
     let offset = midnights.get(day)
     if (offset === undefined) {
       offset = read(new Date(day * DAY_MS)) * MINUTE_MS
+      if (midnights.size >= maxMidnights) {
+        const oldest = midnights.keys().next()
+        if (!oldest.done) midnights.delete(oldest.value)
+      }
       midnights.set(day, offset)
     }
     return offset
@@ -105,4 +134,31 @@ export function openWallClock(
       return offsetAt(second) === after ? second : first
     },
   }
+}
+
+/**
+ * The clock of one zone for one calculation. Asking for an offset is the slow part on a
+ * phone, so it is asked once a day and not once a date: when a day starts and ends with
+ * the same offset, it has no other. No zone changes twice within four days since 1970.
+ */
+export function openWallClock(
+  zone: string,
+  clock: ZoneClock,
+): WallClock | null {
+  if (clock === intlClock) {
+    let wall = sharedIntlClocks.get(zone)
+    if (wall === undefined) {
+      const read = clock(zone)
+      wall = read ? makeWallClock(read, MAX_MIDNIGHTS_PER_ZONE) : null
+      if (sharedIntlClocks.size >= MAX_SHARED_ZONES) {
+        const oldest = sharedIntlClocks.keys().next()
+        if (!oldest.done) sharedIntlClocks.delete(oldest.value)
+      }
+      sharedIntlClocks.set(zone, wall)
+    }
+    return wall
+  }
+  const read = clock(zone)
+  if (!read) return null
+  return makeWallClock(read, MAX_MIDNIGHTS_PER_ZONE)
 }

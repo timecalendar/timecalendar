@@ -1,4 +1,13 @@
-import { db, personalEvents, useLiveQuery } from "@/db"
+import { useSyncExternalStore } from "react"
+
+import {
+  dateMarks,
+  db,
+  personalEvents,
+  subscribeToTableChanges,
+  trackTableChanges,
+  useLiveQuery,
+} from "@/db"
 
 import {
   datesForTasks,
@@ -24,6 +33,127 @@ import { type PersonalEvent, rowToEvent } from "./types"
 // The dates are computed after the last hook, from texts and numbers: the React Compiler
 // then keeps them until a row changes, or the date that was asked.
 
+type DateMarkRow = typeof dateMarks.$inferSelect
+
+interface DateMarksSnapshot {
+  data: readonly DateMarkRow[]
+  ready: boolean
+  error: Error | undefined
+  revision: string
+}
+
+const EMPTY_DATE_MARKS: readonly DateMarkRow[] = []
+
+const dateMarksListeners = new Set<() => void>()
+let unsubscribeDateMarks: (() => void) | undefined
+let dateMarksTableRevision: (() => number) | undefined
+let cachedDateMarks: DateMarksSnapshot | undefined
+let cachedDateMarksRevision: number | undefined
+let notifyDateMarksOnAttach = false
+let dateMarksSeq = 0
+
+function currentDateMarksRevision(): number {
+  dateMarksTableRevision ??= trackTableChanges([dateMarks])
+  return dateMarksTableRevision()
+}
+
+function readDateMarksSnapshot(): DateMarksSnapshot {
+  try {
+    const data = selectDateMarks().all()
+    dateMarksSeq += 1
+    return {
+      data,
+      ready: true,
+      error: undefined,
+      revision: String(dateMarksSeq),
+    }
+  } catch (error) {
+    return {
+      data: EMPTY_DATE_MARKS,
+      ready: false,
+      error: error instanceof Error ? error : new Error(String(error)),
+      revision: "pending",
+    }
+  }
+}
+
+function getDateMarksSnapshot(): DateMarksSnapshot {
+  const revision = currentDateMarksRevision()
+  if (
+    cachedDateMarks === undefined ||
+    (dateMarksListeners.size === 0 && cachedDateMarksRevision !== revision)
+  ) {
+    cachedDateMarks = readDateMarksSnapshot()
+    cachedDateMarksRevision = revision
+  }
+  return cachedDateMarks
+}
+
+function refreshDateMarks(): void {
+  const revision = currentDateMarksRevision()
+  cachedDateMarks = readDateMarksSnapshot()
+  cachedDateMarksRevision = revision
+  for (const listener of [...dateMarksListeners]) listener()
+}
+
+function subscribeDateMarks(listener: () => void): () => void {
+  const isFirst = dateMarksListeners.size === 0
+  dateMarksListeners.add(listener)
+  if (isFirst) {
+    unsubscribeDateMarks = subscribeToTableChanges(
+      [dateMarks],
+      refreshDateMarks,
+    )
+    if (
+      cachedDateMarks === undefined ||
+      cachedDateMarksRevision !== currentDateMarksRevision()
+    ) {
+      refreshDateMarks()
+      if (dateMarksListeners.size > 0) {
+        notifyDateMarksOnAttach = true
+        queueMicrotask(() => {
+          notifyDateMarksOnAttach = false
+        })
+      }
+    }
+  } else if (notifyDateMarksOnAttach) {
+    listener()
+  }
+  return () => {
+    dateMarksListeners.delete(listener)
+    if (dateMarksListeners.size > 0) return
+    unsubscribeDateMarks?.()
+    unsubscribeDateMarks = undefined
+    cachedDateMarks = undefined
+    cachedDateMarksRevision = undefined
+    notifyDateMarksOnAttach = false
+  }
+}
+
+function useDateMarksStoreSnapshot(): DateMarksSnapshot {
+  return useSyncExternalStore(subscribeDateMarks, getDateMarksSnapshot)
+}
+
+function useDateMarksLiveQuerySnapshot(): DateMarksSnapshot {
+  const marks = useLiveQuery(selectDateMarks())
+  return {
+    data: marks.data,
+    ready: marks.updatedAt !== undefined,
+    error: marks.error,
+    revision: String(marks.updatedAt?.getTime() ?? "pending"),
+  }
+}
+
+// Share one date_marks read and table-change subscription across every mounted
+// personal-event consumer on Home/Widgets/Reminders, while keeping partial @/db
+// unit test mocks working via useLiveQuery.
+const useSharedDateMarksSnapshot: () => DateMarksSnapshot =
+  typeof db?.select === "function" &&
+  typeof subscribeToTableChanges === "function" &&
+  typeof trackTableChanges === "function"
+    ? useDateMarksStoreSnapshot
+    : useDateMarksLiveQuerySnapshot
+
 /** The events of a read with the removed dates of their series. */
 function useStoredEvents({
   data,
@@ -34,13 +164,13 @@ function useStoredEvents({
   error: Error | undefined
   updatedAt: Date | undefined
 }) {
-  const marks = useLiveQuery(selectDateMarks())
+  const marks = useSharedDateMarksSnapshot()
   return {
     stored: storedEvents(data, marks.data),
     error: error ?? marks.error,
     // A date that was removed never shows for a moment.
-    ready: updatedAt !== undefined && marks.updatedAt !== undefined,
-    revision: `${updatedAt?.getTime() ?? "pending"}:${marks.updatedAt?.getTime() ?? "pending"}`,
+    ready: updatedAt !== undefined && marks.ready,
+    revision: `${updatedAt?.getTime() ?? "pending"}:${marks.revision}`,
   }
 }
 
@@ -71,7 +201,7 @@ export function usePersonalEvents(now: Date): PersonalEvent[] {
 /** What became of each date that has a mark, and its day, by the id of the mark. */
 export function useMarkedDays(): ReadonlyMap<string, MarkedDay> {
   const events = useLiveQuery(db.select().from(personalEvents))
-  const marks = useLiveQuery(selectDateMarks())
+  const marks = useSharedDateMarksSnapshot()
   return markedDays(events.data, marks.data)
 }
 
