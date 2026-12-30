@@ -5,3 +5,4 @@ import type {} from "./augmentation"
 
 export { createTimeCalendarTheme, theme } from "./createTimeCalendarTheme"
 export { CSS_VAR_PREFIX, focusRing, overlaySurface } from "./foundations"
+export { renderThemeVarsCss } from "./themeVarsCss"

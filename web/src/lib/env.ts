@@ -64,6 +64,20 @@ export const readPublicEnv = (): PublicEnv => {
 
 export const getPublicEnv = (key: PublicEnvKey): string => readPublicEnv()[key]
 
+/**
+ * The backend URL for API requests. On the server, prefers the cluster-internal
+ * `BACKEND_INTERNAL_URL` when set so SSR pods talk to the API Service directly
+ * without hairpinning through the public ingress and TLS; in the browser (or
+ * when unset), falls back to `VITE_BACKEND_URL`.
+ */
+export const getBackendUrl = (): string => {
+  if (typeof window === "undefined") {
+    const internal = process.env.BACKEND_INTERNAL_URL?.trim()
+    if (internal) return internal
+  }
+  return getPublicEnv("VITE_BACKEND_URL")
+}
+
 /** The sign-in switch of the website: off unless the deployment says "on". */
 export const isAccountOffered = () =>
   readPublicEnv().VITE_ACCOUNT_SIGN_IN === "on"
