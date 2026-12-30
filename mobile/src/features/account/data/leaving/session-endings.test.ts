@@ -2,13 +2,14 @@ import { revokeSession } from "@/api/login-server"
 import { setDataRemoval } from "@/config/data-removal"
 import { recordUnknownError } from "@/firebase"
 import { SECURE_KEYS } from "@/storage/secure"
-import { secrets } from "@/test-support/phone-stores"
+import { secrets, secureStore } from "@/test-support/phone-stores"
 
 import { endPhoneSession } from "./phone-session"
 import {
   endSessions,
   holdSessionToEnd,
   rememberSessionToEnd,
+  resetSessionEndingsCacheForTests,
 } from "./session-endings"
 
 jest.mock(
@@ -40,6 +41,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 beforeEach(() => {
   secrets.clear()
+  resetSessionEndingsCacheForTests()
   jest.clearAllMocks()
   setDataRemoval("none")
   server.mockResolvedValue(200)
@@ -154,5 +156,64 @@ describe("a session that our server still uses", () => {
     await nextStart.endSessions()
     expect(server).toHaveBeenCalledWith(session("held"))
     expect(waiting()).toEqual([])
+  })
+})
+
+describe("empty SecureStore IPC caching", () => {
+  it("reads SecureStore once on cold start and skips IPC on foreground resumes and reconnects", async () => {
+    const getItemSpy = jest.spyOn(secureStore, "getItemAsync")
+    getItemSpy.mockClear()
+
+    // Cold start + 5 foreground resumes + 3 reconnects = 9 endSessions() calls.
+    for (let i = 0; i < 9; i++) {
+      await endSessions()
+    }
+
+    expect(getItemSpy).toHaveBeenCalledTimes(1)
+    expect(server).not.toHaveBeenCalled()
+    getItemSpy.mockRestore()
+  })
+
+  it("invalidates the empty cache immediately on rememberSessionToEnd and re-caches after ending", async () => {
+    const getItemSpy = jest.spyOn(secureStore, "getItemAsync")
+    getItemSpy.mockClear()
+
+    // Initial cold-start read caches empty.
+    await endSessions()
+    await endSessions()
+    expect(getItemSpy).toHaveBeenCalledTimes(1)
+
+    // Signing out invalidates the cache so the session is persisted and ended.
+    await rememberSessionToEnd(session("signed-out"))
+    await endSessions()
+    expect(server).toHaveBeenCalledWith(session("signed-out"))
+    expect(waiting()).toEqual([])
+
+    // Once cleared, subsequent resumes skip SecureStore IPC again.
+    const callsAfterEnd = getItemSpy.mock.calls.length
+    await endSessions()
+    await endSessions()
+    expect(getItemSpy).toHaveBeenCalledTimes(callsAfterEnd)
+    getItemSpy.mockRestore()
+  })
+
+  it("does not falsely cache empty when rememberSessionToEnd runs during an in-flight cold-start read", async () => {
+    let resolveColdRead!: (value: string | null) => void
+    const getItemSpy = jest.spyOn(secureStore, "getItemAsync")
+    getItemSpy.mockReturnValueOnce(
+      new Promise<string | null>((resolve) => {
+        resolveColdRead = resolve
+      }),
+    )
+
+    const coldPass = endSessions()
+    const remembered = rememberSessionToEnd(session("concurrent"))
+    resolveColdRead(null)
+    await Promise.all([coldPass, remembered])
+
+    await endSessions()
+    expect(server).toHaveBeenCalledWith(session("concurrent"))
+    expect(waiting()).toEqual([])
+    getItemSpy.mockRestore()
   })
 })

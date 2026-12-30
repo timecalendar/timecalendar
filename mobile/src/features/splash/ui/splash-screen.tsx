@@ -1,13 +1,14 @@
 import { hideAsync, preventAutoHideAsync, setOptions } from "expo-splash-screen"
 import { useEffect } from "react"
-import { AccessibilityInfo } from "react-native"
 
+import { consumeReduceMotionPreference } from "./reduce-motion"
 import { useAppReady } from "./use-app-ready"
 
 // Keep the native splash (the logo on white or black, app.config.ts) up until
 // the startup gates settle. Called in the global scope without awaiting per the
 // SDK guidance — inside a component/effect it can run after the native splash
-// hid.
+// hid. Importing `./reduce-motion` above also kicks off the native
+// reduced-motion read in parallel so hiding does not wait on a fresh round-trip.
 void preventAutoHideAsync()
 
 // Native fade-out when motion is allowed (iOS honors `fade`; Android ignores it
@@ -15,10 +16,7 @@ void preventAutoHideAsync()
 export const SPLASH_FADE_MS = 250
 
 async function hideNativeSplash(): Promise<void> {
-  // A rejected read must still release the splash; unknown means no motion.
-  const reduceMotion = await AccessibilityInfo.isReduceMotionEnabled().catch(
-    () => true,
-  )
+  const reduceMotion = await consumeReduceMotionPreference()
   setOptions(
     reduceMotion
       ? { duration: 0, fade: false }
