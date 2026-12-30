@@ -40,14 +40,10 @@ const ShortcutsDialogUI = lazy(() =>
   })),
 )
 import { SubjectEditorSheet } from "../SubjectEditorSheet/SubjectEditorSheet"
+import { EventTasks } from "../Tasks/EventTasks"
 const SubjectsManagerSheet = lazy(() =>
   import("../SubjectsManagerSheet/SubjectsManagerSheet").then((m) => ({
     default: m.SubjectsManagerSheet,
-  })),
-)
-const EventTasks = lazy(() =>
-  import("../Tasks/EventTasks").then((m) => ({
-    default: m.EventTasks,
   })),
 )
 const TasksSheet = lazy(() =>
@@ -122,13 +118,11 @@ export function WorkspaceDialogs({
             onCustomizeSubject={subjects.editSubjectOf}
             onHidden={onHidden}
             tasks={
-              <Suspense fallback={null}>
-                <EventTasks
-                  event={selectedClass}
-                  tasks={tasks.tasksOf(selectedClass)}
-                  editing={taskEditing}
-                />
-              </Suspense>
+              <EventTasks
+                event={selectedClass}
+                tasks={tasks.tasksOf(selectedClass)}
+                editing={taskEditing}
+              />
             }
           />
         </Suspense>

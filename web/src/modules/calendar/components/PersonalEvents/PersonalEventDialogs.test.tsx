@@ -79,10 +79,6 @@ const openExisting = async () => {
   renderWithProviders(<Page />)
   return saved!.value
 }
-const openNewForm = async () => {
-  await click("new")
-  return screen.findByLabelText("Titre")
-}
 const openEditForm = async () => {
   await click("open Dentiste")
   await click("Modifier")
@@ -113,7 +109,8 @@ beforeEach(async () => {
 describe("a new event", () => {
   it("is added on the day shown, and its undo takes it back", async () => {
     renderWithProviders(<Page />)
-    expect(await openNewForm()).toHaveFocus()
+    await click("new")
+    expect(screen.getByLabelText("Titre")).toHaveFocus()
     expect([value("Date de début"), value("Heure de début")]).toEqual([
       "2027-01-11",
       "09:00",
@@ -131,7 +128,7 @@ describe("a new event", () => {
 
   it("can end after midnight, and its end follows its start", async () => {
     renderWithProviders(<Page />)
-    await openNewForm()
+    await click("new")
     set("Titre", "Soirée")
     set("Heure de début", "22:00")
     expect(value("Heure de fin")).toBe("23:00")
@@ -149,7 +146,7 @@ describe("a new event", () => {
 
   it("points at an incomplete date, then at an end before the start", async () => {
     renderWithProviders(<Page />)
-    await openNewForm()
+    await click("new")
     set("Titre", "Sport")
     set("Heure de début", "")
     await click("Enregistrer")
@@ -177,7 +174,7 @@ describe("a new event", () => {
 
   it("does not move the end while a year is being typed", async () => {
     renderWithProviders(<Page />)
-    await openNewForm()
+    await click("new")
     for (const year of ["0002", "0020", "0202"])
       set("Date de début", `${year}-02-11`)
     expect(value("Date de début")).toBe("0202-02-11")
@@ -195,7 +192,7 @@ describe("a new event", () => {
 
   it("asks before losing what is typed", async () => {
     renderWithProviders(<Page />)
-    await openNewForm()
+    await click("new")
     await userEvent.keyboard("Den{Escape}")
     const question = await screen.findByRole("dialog", {
       name: "Abandonner les modifications ?",

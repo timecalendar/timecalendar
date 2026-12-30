@@ -1,11 +1,5 @@
 import Box from "@mui/material/Box"
-import {
-  lazy,
-  Suspense,
-  useState,
-  type MouseEvent,
-  type RefObject,
-} from "react"
+import { useState, type MouseEvent, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
 import type { TimetableEvents } from "../../business/eventDates"
@@ -20,19 +14,12 @@ import { useSavedMessage } from "../../business/useSavedMessage"
 import type { TaskEditing } from "../../business/useTaskEditing"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import type { WorkspaceEvent } from "../../types"
+import { EventTasks } from "../Tasks/EventTasks"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
+import { PersonalEventEditor } from "./PersonalEventEditor"
 import { useChangedMessage } from "./useChangedMessage"
 import { useRepeatOffer } from "./useRepeatOffer"
 import { useSeriesQuestion } from "./useSeriesQuestion"
-
-const EventTasks = lazy(() =>
-  import("../Tasks/EventTasks").then((m) => ({ default: m.EventTasks })),
-)
-const PersonalEventEditor = lazy(() =>
-  import("./PersonalEventEditor").then((m) => ({
-    default: m.PersonalEventEditor,
-  })),
-)
 
 export type PersonalEventDialogsProps = {
   events: TimetableEvents
@@ -143,29 +130,25 @@ export function PersonalEventDialogs({
               inert={isRemoving}
               onClickCapture={isGone ? ignorePress : undefined}
             >
-              <Suspense fallback={null}>
-                <EventTasks
-                  // Not its own key: a date gets another one with its first task.
-                  key={selection.session}
-                  event={event}
-                  tasks={tasks.tasksOf(event)}
-                  editing={taskEditing}
-                />
-              </Suspense>
+              <EventTasks
+                // Not its own key: a date gets another one with its first task.
+                key={selection.session}
+                event={event}
+                tasks={tasks.tasksOf(event)}
+                editing={taskEditing}
+              />
             </Box>
           )
         }
       />
       {form.form && (
-        <Suspense fallback={null}>
-          <PersonalEventEditor
-            key={form.form.session}
-            form={form.form}
-            repeatOffer={repeatOffer}
-            onClose={form.close}
-            onPlaced={onPlaced}
-          />
-        </Suspense>
+        <PersonalEventEditor
+          key={form.form.session}
+          form={form.form}
+          repeatOffer={repeatOffer}
+          onClose={form.close}
+          onPlaced={onPlaced}
+        />
       )}
     </>
   )

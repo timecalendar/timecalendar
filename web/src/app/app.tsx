@@ -4,6 +4,7 @@ import Box from "@mui/material/Box"
 import { createFileRoute } from "@tanstack/react-router"
 import { BrandGlyph } from "@timecalendar/design/components"
 import { useTranslation } from "react-i18next"
+import { preloadRepeatOffer } from "@/modules/calendar/components/PersonalEvents/repeatPreload"
 import { preloadGridForDesktop } from "@/modules/calendar/components/TimedCalendarGrid/DownloadedGrid"
 import { CalendarWorkspacePage } from "@/modules/calendar/pages/CalendarWorkspacePage"
 
@@ -60,6 +61,7 @@ export const Route = createFileRoute("/app")({
   ssr: false,
   beforeLoad: ({ context }) => {
     preloadGridForDesktop(context.queryClient)
+    preloadRepeatOffer(context.queryClient)
   },
   head: () => ({
     meta: [
@@ -71,6 +73,8 @@ export const Route = createFileRoute("/app")({
       { rel: "stylesheet", href: fullCalendarThemeCss },
     ],
   }),
+  pendingMs: 0,
+  pendingMinMs: 0,
   pendingComponent: AppLoadingShell,
   component: CalendarWorkspacePage,
 })
