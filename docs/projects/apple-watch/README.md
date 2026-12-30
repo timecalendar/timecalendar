@@ -19,7 +19,7 @@ timetable as on their iPhone, without taking it out.
 - Product: `approved`, decision `go` ([product.md](product.md))
 - Technical design: `approved`, with [D01](decisions/D01-the-iphone-prepares.md), [D02](decisions/D02-the-push-wakes-the-app.md) and [D03](decisions/D03-our-own-plugin.md) ([design.md](design.md))
 - Roadmap: `approved` ([roadmap.md](roadmap.md))
-- Readiness: `shipped`. The nine tickets are on `main` and verified on simulators. **No student has it yet:** the watch app is off in both channels, and the trial on real devices has not happened
+- Readiness: `shipped`. The nine tickets are on `main` and verified on simulators. **No student has it yet:** the watch app is in the preview channel since 2026-12-30, off in production, and the trial on real devices has not happened
 
 The facts behind the plan are in [R01](research/R01-starting-point.md). What the start without a window does in the
 simulator, and what the trial must measure, is in [R02](research/R02-start-without-a-window.md).
