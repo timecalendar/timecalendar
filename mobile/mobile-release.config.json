@@ -28,6 +28,14 @@
           {
             "target": "TimeCalendarWidget",
             "bundleIdentifier": "fr.samuelprak.timecalendar.TimeCalendarWidget"
+          },
+          {
+            "target": "TimeCalendarWatch",
+            "bundleIdentifier": "fr.samuelprak.timecalendar.watchkitapp"
+          },
+          {
+            "target": "TimeCalendarWatchWidget",
+            "bundleIdentifier": "fr.samuelprak.timecalendar.watchkitapp.widget"
           }
         ]
       },
