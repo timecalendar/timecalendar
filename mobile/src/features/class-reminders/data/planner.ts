@@ -1,5 +1,4 @@
 import type { ExamOverridesInput } from "@timecalendar/client-core/exams"
-import { fromZonedTime } from "date-fns-tz"
 import type { TFunction } from "i18next"
 
 import {
@@ -10,9 +9,11 @@ import {
   displayEventTitle,
   type EventDate,
   eventKey,
-  formatTime,
+  format24HourTime,
+  shiftDayKey,
   startOfDayInZone,
   type TimedCalendarEventV1,
+  zonedWallTimeToDate,
 } from "@/features/calendar/data"
 
 import { isExamEvent } from "./exam"
@@ -205,7 +206,7 @@ function location(event: CalendarEvent): string | undefined {
 export function planClassReminders(
   input: PlanClassRemindersInput,
 ): PlannedClassReminder[] {
-  const { now, prefs, zone, locale, t } = input
+  const { now, prefs, zone, t } = input
   if (!prefs.enabled) return []
 
   const horizonEnd = new Date(
@@ -215,7 +216,7 @@ export function planClassReminders(
   const untitled = t("classReminders.notification.untitled")
   const title = (event: CalendarEvent) =>
     displayEventTitle(event.title, untitled)
-  const time = (date: Date) => formatTime(date, locale, zone)
+  const time = (date: Date) => format24HourTime(date, zone)
 
   const visible = input.events.filter(
     (event) => !event.canceled && !isHidden(event, input.hiddenUids),
@@ -337,16 +338,17 @@ export function planClassReminders(
             isExamEvent(event, examUids, input.examOverrides),
         )
       : []
-    const hh = String(prefs.eveningBriefingHour).padStart(2, "0")
-    const mm = String(prefs.eveningBriefingMinute).padStart(2, "0")
+    const todayKey = dayKey(now, zone)
     for (let offset = 0; offset <= CLASS_REMINDER_HORIZON_DAYS; offset += 1) {
-      const evening = addDaysInZone(today, offset, zone)
-      const fireAt = fromZonedTime(
-        `${dayKey(evening, zone)}T${hh}:${mm}:00`,
+      const eveningKey = shiftDayKey(todayKey, offset)
+      const fireAt = zonedWallTimeToDate(
+        eveningKey,
+        prefs.eveningBriefingHour,
+        prefs.eveningBriefingMinute,
         zone,
       )
       if (fireAt <= now || fireAt > horizonEnd) continue
-      const targetKey = dayKey(addDaysInZone(evening, 1, zone), zone)
+      const targetKey = shiftDayKey(todayKey, offset + 1)
       const briefing = planBriefing({
         classes: timedByDay.get(targetKey) ?? [],
         exams: allDayExams.filter(

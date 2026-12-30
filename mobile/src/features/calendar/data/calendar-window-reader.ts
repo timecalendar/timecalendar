@@ -1,6 +1,7 @@
 import { readUserCalendars } from "@/features/calendar-sources/data"
 import {
   type ChecklistProgress,
+  type ChecklistProgressMap,
   readChecklistProgress,
 } from "@/features/event-checklists"
 import { readPersonalEventRowsInRange } from "@/features/personal-events"
@@ -126,4 +127,14 @@ export const readCalendarWindow = ({
     rejectedCounts: addCounts(synced.rejectedCounts, personal.rejectedCounts),
   }
   return read
+}
+
+/**
+ * Targeted checklist-progress read for resident chunks after a checklist-only
+ * write, avoiding a full calendar-event range scan and decode.
+ */
+export function readCalendarWindowChecklists(
+  eventKeys: readonly string[],
+): ChecklistProgressMap {
+  return readChecklistProgress(eventKeys)
 }

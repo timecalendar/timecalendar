@@ -15,6 +15,17 @@ export interface BackgroundSubscription {
   calendarIds: string[]
 }
 
+export interface ActiveSubscriptionLookupItem {
+  subscriptionId: string
+  token: string
+  calendarIds: readonly string[]
+}
+
+export interface ActiveSubscriptionMatch {
+  token: string
+  refreshesInBackground: boolean
+}
+
 @Injectable()
 export class NotificationSubscriptionRepository {
   constructor(private readonly dataSource: DataSource) {}
@@ -49,6 +60,72 @@ export class NotificationSubscriptionRepository {
         [subscriptionId, fcmToken, Array.from(new Set(calendarIds))],
       )
     return rows[0] ?? null
+  }
+
+  /**
+   * Batched counterpart to `findActiveWithToken` for multicast push delivery.
+   * Revalidates all subscriptions, tokens, and source calendars in one SQL
+   * roundtrip using `unnest`.
+   */
+  async findActiveWithTokens(
+    items: readonly ActiveSubscriptionLookupItem[],
+  ): Promise<Map<string, ActiveSubscriptionMatch>> {
+    const subscriptionIds: string[] = []
+    const tokens: string[] = []
+    const calendarIdLists: string[] = []
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]
+      if (!item.calendarIds || item.calendarIds.length === 0) continue
+      const uniqueIds = Array.from(new Set(item.calendarIds))
+      if (uniqueIds.length === 0) continue
+      subscriptionIds.push(item.subscriptionId)
+      tokens.push(item.token)
+      calendarIdLists.push(uniqueIds.join(","))
+    }
+
+    if (subscriptionIds.length === 0) return new Map()
+
+    const rows: Array<{
+      subscriptionId: string
+      token: string
+      refreshesInBackground: boolean
+    }> = await this.dataSource.query(
+      `WITH input AS (
+         SELECT sub_id, tok, string_to_array(cids, ',')::uuid[] AS cal_ids
+         FROM unnest($1::uuid[], $2::text[], $3::text[]) AS t(sub_id, tok, cids)
+       )
+       SELECT ns."id" AS "subscriptionId",
+              fcm."token",
+              ns."refreshesInBackground"
+       FROM input i
+       JOIN "notification_subscription" ns
+         ON ns."id" = i.sub_id
+        AND ns."isActive" = true
+       JOIN "fcm_notification_channel" fcm
+         ON fcm."notificationSubscriptionId" = ns."id"
+        AND fcm."token" = i.tok
+       WHERE cardinality(i.cal_ids) > 0
+         AND (
+           SELECT COUNT(DISTINCT cns."calendarId")
+           FROM "calendar_notification_subscription" cns
+           JOIN "calendar" c
+             ON c."id" = cns."calendarId"
+           WHERE cns."notificationSubscriptionId" = ns."id"
+             AND cns."calendarId" = ANY(i.cal_ids)
+             AND c."deletedAt" IS NULL
+         ) = cardinality(i.cal_ids)`,
+      [subscriptionIds, tokens, calendarIdLists],
+    )
+
+    const result = new Map<string, ActiveSubscriptionMatch>()
+    for (let i = 0; i < rows.length; i++) {
+      result.set(rows[i].subscriptionId, {
+        token: rows[i].token,
+        refreshesInBackground: rows[i].refreshesInBackground,
+      })
+    }
+    return result
   }
 
   /**
@@ -108,6 +185,20 @@ export class NotificationSubscriptionRepository {
       [subscriptionId],
     )
     return deleted.length > 0
+  }
+
+  async deleteByIds(subscriptionIds: readonly string[]): Promise<number> {
+    if (subscriptionIds.length === 0) return 0
+    const deleted: { id: string }[] = await this.dataSource.query(
+      `WITH deleted AS (
+         DELETE FROM "notification_subscription"
+         WHERE "id" = ANY($1::uuid[])
+         RETURNING "id"
+       )
+       SELECT "id" FROM deleted`,
+      [Array.from(new Set(subscriptionIds))],
+    )
+    return deleted.length
   }
 
   async deleteByFcmToken(

@@ -4,11 +4,17 @@ import {
   createCalendarWindowStore,
   MAX_RESIDENT_CHUNKS,
   type PageEventFilter,
+  sameCalendarEvent,
+  sameChecklistProgress,
   selectPageEvents,
 } from "./calendar-window-store"
 import { epochDayOfKey } from "./epoch-day"
 import { pageIndexOfDay, type PageSpace } from "./page-index"
-import type { CalendarEvent, TimedCalendarEventV1 } from "./types"
+import type {
+  CalendarEvent,
+  DateOnlyCalendarEventV1,
+  TimedCalendarEventV1,
+} from "./types"
 import { chunkOfPage, type ChunkRange, type ChunkStart } from "./window-chunks"
 
 const WEEKS: PageSpace = { mode: "week", firstWeekday: 1 }
@@ -638,5 +644,287 @@ describe("a hidden calendar", () => {
     work()?.()
     expect(listener).toHaveBeenCalled()
     expect(titleOf()).toBe("new")
+  })
+})
+
+describe("checklist-tick isolation", () => {
+  it("refreshes only affected chunks' checklists without re-reading events", () => {
+    const readerCalls = jest.fn()
+    let checklistProgress = new Map([
+      [
+        `e-${chunkOfPage(WEEKS, CENTER)}`,
+        { completed: 0, total: 2, isComplete: false },
+      ],
+    ])
+    let fireChecklist = () => {}
+    const disconnectChecklist = jest.fn()
+    const store = createCalendarWindowStore({
+      reader: ({ chunks }) => {
+        readerCalls(chunks.length)
+        return {
+          chunks: new Map(
+            chunks.map((range) => [
+              range.start,
+              {
+                events: [event(`e-${range.start}`, range.from.toISOString())],
+                checklist: new Map(
+                  checklistProgress.has(`e-${range.start}`)
+                    ? [
+                        [
+                          `e-${range.start}`,
+                          checklistProgress.get(`e-${range.start}`)!,
+                        ],
+                      ]
+                    : [],
+                ),
+              },
+            ]),
+          ),
+          visibleCalendarIds: new Set(["cal-1"]),
+          rejectedCounts: NO_REJECTIONS,
+        }
+      },
+      subscribeToChanges: () => () => {},
+      subscribeToChecklistChanges: (listener) => {
+        fireChecklist = listener
+        return disconnectChecklist
+      },
+      readChecklist: () => checklistProgress,
+      displayZone: "UTC",
+      firstWeekday: 1,
+    })
+
+    const disconnect = store.connect()
+    store.ensure(WEEKS, CENTER)
+    expect(readerCalls).toHaveBeenCalledTimes(1)
+
+    const beforeCenter = store
+      .getSnapshot()
+      .chunks.get(chunkOfPage(WEEKS, CENTER))!
+    const otherStart = [...store.getSnapshot().chunks.keys()].find(
+      (start) => start !== beforeCenter.start,
+    )!
+    const beforeOther = store.getSnapshot().chunks.get(otherStart)!
+
+    // Tick checklist item on CENTER chunk only
+    checklistProgress = new Map([
+      [
+        `e-${chunkOfPage(WEEKS, CENTER)}`,
+        { completed: 1, total: 2, isComplete: false },
+      ],
+    ])
+    const listener = jest.fn()
+    store.subscribe(listener)
+    fireChecklist()
+
+    expect(readerCalls).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledTimes(1)
+    const afterCenter = store
+      .getSnapshot()
+      .chunks.get(chunkOfPage(WEEKS, CENTER))!
+    const afterOther = store.getSnapshot().chunks.get(otherStart)!
+    expect(afterCenter.events).toBe(beforeCenter.events)
+    expect(afterCenter.revision).toBeGreaterThan(beforeCenter.revision)
+    expect(
+      afterCenter.checklist.get(`e-${chunkOfPage(WEEKS, CENTER)}`),
+    ).toEqual({ completed: 1, total: 2, isComplete: false })
+    // Unaffected chunk keeps its exact revision and checklist reference
+    expect(afterOther.revision).toBe(beforeOther.revision)
+    expect(afterOther.checklist).toBe(beforeOther.checklist)
+
+    // Identical checklist re-read publishes nothing
+    fireChecklist()
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    disconnect()
+    expect(disconnectChecklist).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("sameCalendarEvent and sameChecklistProgress", () => {
+  const baseTimed = (): TimedCalendarEventV1 => ({
+    version: 1,
+    kind: "timed",
+    allDay: false,
+    identity: { source: "personal", uid: "u-1", day: "2026-10-01" },
+    id: "u-1",
+    title: "Algo",
+    originalTitle: "INF3042",
+    color: "#336699",
+    location: "B12",
+    description: "Bring notes",
+    teachers: ["Ada", "Grace"],
+    tags: ["CM", "Exam"],
+    canceled: false,
+    userCalendarId: "cal-1",
+    startsAt: new Date("2026-10-01T08:00:00.000Z"),
+    endsAt: new Date("2026-10-01T09:00:00.000Z"),
+    series: {
+      isOwn: true,
+      isChanged: false,
+      family: "fam-1",
+      rule: {
+        from: "2026-09-01",
+        shift: 0,
+        every: 1,
+        unit: "week",
+        weekdays: [1, 3],
+        until: "2026-12-31",
+        zone: "Europe/Paris",
+      },
+    },
+  })
+
+  const baseDateOnly = (): DateOnlyCalendarEventV1 => ({
+    version: 1,
+    kind: "date-only",
+    allDay: true,
+    identity: { source: "synced", uid: "hol-1" },
+    id: "hol-1",
+    title: "Holiday",
+    color: "#112233",
+    location: undefined,
+    description: undefined,
+    teachers: [],
+    tags: [],
+    canceled: false,
+    userCalendarId: "cal-1",
+    startDay: "2026-10-01",
+    endDay: "2026-10-02",
+    startsAt: new Date("2026-10-01T00:00:00.000Z"),
+    endsAt: new Date("2026-10-02T00:00:00.000Z"),
+  })
+
+  it("matches freshly decoded equal events", () => {
+    expect(sameCalendarEvent(baseTimed(), baseTimed())).toBe(true)
+    expect(sameCalendarEvent(baseDateOnly(), baseDateOnly())).toBe(true)
+  })
+
+  it("detects a difference in every single timed event field", () => {
+    const a = baseTimed()
+    const mutations: CalendarEvent[] = [
+      { ...baseTimed(), id: "u-2" },
+      {
+        ...baseTimed(),
+        identity: { source: "synced", uid: "u-1", day: "2026-10-01" },
+      },
+      {
+        ...baseTimed(),
+        identity: { source: "personal", uid: "u-2", day: "2026-10-01" },
+      },
+      {
+        ...baseTimed(),
+        identity: { source: "personal", uid: "u-1", day: "2026-10-02" },
+      },
+      { ...baseTimed(), title: "Maths" },
+      { ...baseTimed(), originalTitle: "INF3043" },
+      { ...baseTimed(), color: "#000000" },
+      { ...baseTimed(), location: "B13" },
+      { ...baseTimed(), description: undefined },
+      { ...baseTimed(), teachers: ["Ada"] },
+      { ...baseTimed(), teachers: ["Ada", "Alan"] },
+      { ...baseTimed(), tags: ["TD", "Exam"] },
+      { ...baseTimed(), canceled: true },
+      { ...baseTimed(), userCalendarId: "cal-2" },
+      { ...baseTimed(), startsAt: new Date("2026-10-01T08:05:00.000Z") },
+      { ...baseTimed(), endsAt: new Date("2026-10-01T09:05:00.000Z") },
+      { ...baseTimed(), series: undefined },
+      { ...baseTimed(), series: { ...baseTimed().series!, isOwn: false } },
+      { ...baseTimed(), series: { ...baseTimed().series!, isChanged: true } },
+      { ...baseTimed(), series: { ...baseTimed().series!, family: "fam-2" } },
+      { ...baseTimed(), series: { ...baseTimed().series!, rule: null } },
+      {
+        ...baseTimed(),
+        series: {
+          ...baseTimed().series!,
+          rule: { ...baseTimed().series!.rule!, from: "2026-09-02" },
+        },
+      },
+      {
+        ...baseTimed(),
+        series: {
+          ...baseTimed().series!,
+          rule: { ...baseTimed().series!.rule!, shift: 1 },
+        },
+      },
+      {
+        ...baseTimed(),
+        series: {
+          ...baseTimed().series!,
+          rule: { ...baseTimed().series!.rule!, every: 2 },
+        },
+      },
+      {
+        ...baseTimed(),
+        series: {
+          ...baseTimed().series!,
+          rule: { ...baseTimed().series!.rule!, unit: "month" },
+        },
+      },
+      {
+        ...baseTimed(),
+        series: {
+          ...baseTimed().series!,
+          rule: { ...baseTimed().series!.rule!, weekdays: [1, 4] },
+        },
+      },
+      {
+        ...baseTimed(),
+        series: {
+          ...baseTimed().series!,
+          rule: { ...baseTimed().series!.rule!, weekdays: null },
+        },
+      },
+      {
+        ...baseTimed(),
+        series: {
+          ...baseTimed().series!,
+          rule: { ...baseTimed().series!.rule!, until: null },
+        },
+      },
+      {
+        ...baseTimed(),
+        series: {
+          ...baseTimed().series!,
+          rule: { ...baseTimed().series!.rule!, zone: "UTC" },
+        },
+      },
+      baseDateOnly(),
+    ]
+    for (const mutated of mutations) {
+      expect(sameCalendarEvent(a, mutated)).toBe(false)
+    }
+  })
+
+  it("detects startDay and endDay changes on date-only events", () => {
+    const a = baseDateOnly()
+    expect(
+      sameCalendarEvent(a, { ...baseDateOnly(), startDay: "2026-10-02" }),
+    ).toBe(false)
+    expect(
+      sameCalendarEvent(a, { ...baseDateOnly(), endDay: "2026-10-03" }),
+    ).toBe(false)
+  })
+
+  it("compares checklist progress structurally", () => {
+    expect(sameChecklistProgress(undefined, undefined)).toBe(true)
+    expect(
+      sameChecklistProgress(
+        { completed: 1, total: 2, isComplete: false },
+        { completed: 1, total: 2, isComplete: false },
+      ),
+    ).toBe(true)
+    expect(
+      sameChecklistProgress(
+        { completed: 1, total: 2, isComplete: false },
+        undefined,
+      ),
+    ).toBe(false)
+    expect(
+      sameChecklistProgress(
+        { completed: 1, total: 2, isComplete: false },
+        { completed: 2, total: 2, isComplete: true },
+      ),
+    ).toBe(false)
   })
 })
