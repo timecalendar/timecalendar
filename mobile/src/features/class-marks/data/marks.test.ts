@@ -634,4 +634,26 @@ describe("a mark by id alone that comes from an account", () => {
     putMark("C-1")
     expect(exams()).toEqual(["C-1"])
   })
+
+  it("scans calendar_events only once across commitSync and the trailing table-change tick", async () => {
+    hideClass("C-1")
+    // Ensure the marks store subscription is active and settled
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    let postWriteScans = 0
+    let counting = false
+    const prev = database.onExecute
+    database.onExecute = (source) => {
+      if (source.startsWith('insert into "calendar_events"')) counting = true
+      if (counting && source.includes('from "calendar_events"'))
+        postWriteScans += 1
+      prev?.(source)
+    }
+    try {
+      await commitSync([ALGEBRA, LAW])
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    } finally {
+      database.onExecute = prev
+    }
+    expect(postWriteScans).toBe(1)
+  })
 })

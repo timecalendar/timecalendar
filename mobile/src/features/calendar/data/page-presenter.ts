@@ -13,7 +13,8 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import {
   type CalendarWindowSnapshot,
   type PageEventFilter,
-  sameValue,
+  sameCalendarEvents,
+  sameChecklistProgress,
   selectPageEvents,
 } from "./calendar-window-store"
 import type { AppLocale } from "./format"
@@ -25,6 +26,7 @@ import {
   pagePresentationCacheKey,
   type PagePresentationEnvironment,
   type PagePresentationV1,
+  type PageRows,
   pageRows,
 } from "./page-presentation"
 import { chunkOfPage } from "./window-chunks"
@@ -50,6 +52,18 @@ export interface PagePresenterSource {
 
 const NO_CHECKLIST: Parameters<typeof buildPagePresentation>[0]["checklist"] =
   new Map()
+
+function samePageRows(left: PageRows, right: PageRows): boolean {
+  if (left === right) return true
+  if (!sameCalendarEvents(left.events, right.events)) return false
+  if (left.checklists.length !== right.checklists.length) return false
+  for (let i = 0; i < left.checklists.length; i += 1) {
+    if (!sameChecklistProgress(left.checklists[i], right.checklists[i])) {
+      return false
+    }
+  }
+  return true
+}
 
 /**
  * The page's presentation from the cache. A page whose chunk was not read again is
@@ -86,7 +100,7 @@ export function presentPage(
   const input = { space, index, status, events, checklist, environment }
   const rows = pageRows(input)
   const presentation =
-    cached.page && sameValue(cached.page.rows, rows)
+    cached.page && samePageRows(cached.page.rows, rows)
       ? cached.page.presentation
       : buildPagePresentation(input)
   cached.page = { rowsRevision, rows, presentation }

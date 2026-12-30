@@ -441,20 +441,32 @@ export function createSyncOperationWriter({
         return
       case "remember":
         return setState(tx, { memory: toText(operation.memory) })
-      case "hold":
+      case "hold": {
         setState(tx, { download: toText(operation.download) })
-        for (const item of operation.records) {
-          const { kind, record } = item
-          const content = toText(item)
-          tx.insert(syncDownloadRecords)
-            .values({ kind, record, content })
+        if (operation.records.length === 0) return
+        const hold = statements.reuse("hold", () =>
+          tx
+            .insert(syncDownloadRecords)
+            .values({
+              kind: sql.placeholder("kind"),
+              record: sql.placeholder("record"),
+              content: sql.placeholder("content"),
+            })
             .onConflictDoUpdate({
               target: [syncDownloadRecords.kind, syncDownloadRecords.record],
-              set: { content },
+              set: { content: sql`${sql.placeholder("content")}` },
             })
-            .run()
+            .prepare(),
+        )
+        for (const item of operation.records) {
+          hold.run({
+            kind: item.kind,
+            record: item.record,
+            content: toText(item),
+          })
         }
         return
+      }
       case "offer": {
         const { kind, record, fields, tasks, ...rest } = operation.offer
         const set = { ...rest, fields: toText(fields), tasks: toText(tasks) }

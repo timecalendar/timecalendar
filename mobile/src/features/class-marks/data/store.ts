@@ -17,6 +17,7 @@ import {
 import {
   loadTimetable,
   readTimetable,
+  refreshTimetable,
   type StudentTimetable,
 } from "@/features/event-checklists/data/timetable"
 import {
@@ -162,8 +163,8 @@ export function startClassMarks(): void {
   else connect()
 }
 
-/** Right after the timetable was replaced: the database tells it a moment later. */
-export const showMarksOfNewTimetable = (): void => refresh(loadTimetable)
+/** Right after the timetable was replaced: populates the shared timetable cache too. */
+export const showMarksOfNewTimetable = (): void => refresh(refreshTimetable)
 
 /**
  * An exam mark is on one date. The event that takes one is read again here, whoever asks:

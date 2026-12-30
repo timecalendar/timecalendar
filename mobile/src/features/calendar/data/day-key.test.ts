@@ -1,3 +1,5 @@
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz"
+
 import {
   addDaysInZone,
   atHourInZone,
@@ -7,6 +9,7 @@ import {
   shiftDayKey,
   startOfDayInZone,
   utcDayKey,
+  zonedWallTimeToDate,
   zoneOffsetMinutes,
 } from "./day-key"
 
@@ -328,5 +331,46 @@ describe("shiftDayKey", () => {
 
   it("rejects a malformed key", () => {
     expect(() => shiftDayKey("2026-3-1", 1)).toThrow(RangeError)
+  })
+})
+
+describe("Intl parity across DST transitions and timezones", () => {
+  it("starts Africa/Cairo spring-forward midnight gap at 01:00 wall clock", () => {
+    // Africa/Cairo springs forward 00:00 -> 01:00 on 2026-04-24 (+02 -> +03).
+    const start = dayKeyToDate("2026-04-24", "Africa/Cairo")
+    expect(start.toISOString()).toBe("2026-04-23T22:00:00.000Z")
+    expect(dayKey(start, "Africa/Cairo")).toBe("2026-04-24")
+    expect(minuteOfDayInZone(start, "Africa/Cairo")).toBe(60)
+  })
+
+  it("matches date-fns-tz across every day of 2026 for DST and fractional zones", () => {
+    const zones = [
+      "Europe/Paris",
+      "America/New_York",
+      "America/Santiago",
+      "Africa/Cairo",
+      "Atlantic/Azores",
+      "America/St_Johns",
+      "Asia/Kathmandu",
+      "Pacific/Kiritimati",
+      "Pacific/Pago_Pago",
+    ]
+    for (const zone of zones) {
+      for (let i = 0; i < 365; i += 1) {
+        const probe = new Date(Date.UTC(2026, 0, 1 + i, 12, 0, 0))
+        const key = probe.toISOString().slice(0, 10)
+        // Offset parity
+        const expectedOffsetStr = formatInTimeZone(probe, zone, "xxx")
+        const mag =
+          Number(expectedOffsetStr.slice(1, 3)) * 60 +
+          Number(expectedOffsetStr.slice(4, 6))
+        const expectedOffset = expectedOffsetStr.startsWith("-") ? -mag : mag
+        expect(zoneOffsetMinutes(probe, zone)).toBe(expectedOffset)
+        // Evening wall time (20:30) parity with fromZonedTime
+        expect(zonedWallTimeToDate(key, 20, 30, zone).getTime()).toBe(
+          fromZonedTime(`${key}T20:30:00`, zone).getTime(),
+        )
+      }
+    }
   })
 })

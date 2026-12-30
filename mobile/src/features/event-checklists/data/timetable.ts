@@ -138,13 +138,29 @@ export function copyPresentClass(
 let revision: (() => number) | undefined
 let known: { revision: number; timetable: StudentTimetable } | undefined
 
+function currentRevision(): number {
+  revision ??= trackTableChanges([calendarEvents, userCalendars])
+  return revision()
+}
+
 /** The same, read again only when the timetable or the list of calendars changed. */
 export function readTimetable(): StudentTimetable {
-  revision ??= trackTableChanges([calendarEvents, userCalendars])
-  const now = revision()
+  const now = currentRevision()
   if (known?.revision !== now)
     known = { revision: now, timetable: loadTimetable() }
   return known.timetable
+}
+
+/**
+ * Loads the current timetable and caches it under the current table revision
+ * so the trailing table-change notification reuses it instead of scanning and
+ * indexing the whole timetable a second time.
+ */
+export function refreshTimetable(): StudentTimetable {
+  const now = currentRevision()
+  const timetable = loadTimetable()
+  known = { revision: now, timetable }
+  return timetable
 }
 
 export function sourcesByUid(timetable?: StudentTimetable) {

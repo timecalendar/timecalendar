@@ -182,18 +182,36 @@ function writePageIn(
   write: ActivityPageWrite,
   mode: "newest" | "older",
 ): void {
-  // 1. Upsert by log id, row by row. A page is capped at 100 rows by the server
-  // contract, so the statement count is bounded and small; the explicit per-row
-  // form avoids a hand-written `excluded.` SQL fragment in a feature repository.
-  // (Calendar sync's chunked bulk insert exists because it writes ~600 rows at
-  // once — that pressure does not exist here.) Upsert identity is also what makes
-  // a repeated newest page, an overlapping older page and a restarted pagination
-  // chain idempotent rather than duplicating.
-  for (const row of write.rows) {
-    tx.insert(activityLogs)
-      .values(row)
-      .onConflictDoUpdate({ target: activityLogs.id, set: row })
-      .run()
+  // 1. Upsert by log id with one prepared statement reused across the page's
+  // rows (avoiding per-row Drizzle query-builder and SQLite statement compile
+  // overhead). Upsert identity makes a repeated newest page, an overlapping
+  // older page and a restarted pagination chain idempotent rather than
+  // duplicating.
+  if (write.rows.length > 0) {
+    const upsert = tx
+      .insert(activityLogs)
+      .values({
+        id: sql.placeholder("id"),
+        calendarId: sql.placeholder("calendarId"),
+        calendarName: sql.placeholder("calendarName"),
+        changeJson: sql.placeholder("changeJson"),
+        createdAt: sql.placeholder("createdAt"),
+        updatedAt: sql.placeholder("updatedAt"),
+      })
+      .onConflictDoUpdate({
+        target: activityLogs.id,
+        set: {
+          calendarId: sql`${sql.placeholder("calendarId")}`,
+          calendarName: sql`${sql.placeholder("calendarName")}`,
+          changeJson: sql`${sql.placeholder("changeJson")}`,
+          createdAt: sql`${sql.placeholder("createdAt")}`,
+          updatedAt: sql`${sql.placeholder("updatedAt")}`,
+        },
+      })
+      .prepare()
+    for (const row of write.rows) {
+      upsert.run(row)
+    }
   }
 
   // 2. Prune by age — one year before the latest TRUSTED server snapshot.
