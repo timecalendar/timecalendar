@@ -10,12 +10,19 @@ import {
   datesBetween,
   type DatedContent,
   type DatedEvent,
+  findDate,
   givenDates,
   intlClock,
+  planSeriesEdit,
+  questionOfSeriesEdit,
+  type SeriesContent,
+  type SeriesEvent,
+  type SeriesIds,
   unsureDates,
   type ZoneClock,
 } from "../src/events"
 import { DAY_MS, dayOfNumber, isDay, numberOfDay } from "../src/events/days"
+import { openContent } from "../src/events/families"
 import { openWallClock } from "../src/events/zones"
 import { findExamKeyword, resolveExamStatus } from "../src/exams"
 import { normalizeSubjectKey } from "../src/subjects"
@@ -117,7 +124,7 @@ describe("days fast paths and bounded cache", () => {
   })
 })
 
-describe("shared wall-clock and openContent memoization", () => {
+describe("shared wall-clock and openContent freshness", () => {
   it("preserves exact DST transitions across five time zones", () => {
     const zones = [
       "Europe/Paris",
@@ -213,6 +220,182 @@ describe("shared wall-clock and openContent memoization", () => {
     })
     expect(givenDates(content, intlClock).has("c1")).toBe(true)
     expect(unsureDates(content, intlClock).size).toBe(0)
+  })
+
+  it("observes nested mark hidden mutations immediately across openContent, datesBetween, findDate and planSeriesEdit", () => {
+    const seriesEvent: SeriesEvent = {
+      id: "s1",
+      title: "Maths",
+      color: "#228be6",
+      time: {
+        startsAt: new Date("2026-10-01T08:00:00Z"),
+        endsAt: new Date("2026-10-01T09:00:00Z"),
+      },
+      repeat: {
+        from: "2026-10-01",
+        shift: 0,
+        every: 1,
+        unit: "week",
+        weekdays: null,
+        until: "2026-10-15",
+        zone: "Europe/Paris",
+      },
+    }
+    const mark = {
+      date: { event: "s1", day: "2026-10-08" as const },
+      hidden: false,
+    }
+    const content: SeriesContent = {
+      events: [seriesEvent],
+      marks: [mark],
+      tasks: [],
+    }
+    const range = {
+      from: new Date("2026-10-01T00:00:00Z"),
+      to: new Date("2026-10-20T00:00:00Z"),
+    }
+    const open = { event: "s1", day: "2026-10-08" as const }
+    const ids: SeriesIds = {
+      dateMark: ({ event, day }) => `mark-${event}-${day}`,
+      changedDate: ({ event, day }) => `chg-${event}-${day}`,
+      newId: () => "new-id",
+    }
+
+    // Prime any cache with the visible occurrence and capture the question.
+    expect(
+      openContent(content, intlClock).series[0]?.hidden.has("2026-10-08"),
+    ).toBe(false)
+    expect(datesBetween(content, range, intlClock)).toHaveLength(3)
+    expect(findDate(content, open, intlClock)?.day).toBe("2026-10-08")
+    const question = questionOfSeriesEdit({
+      content,
+      open,
+      edit: { do: "delete" },
+      clock: intlClock,
+    })
+    expect(question).not.toBeNull()
+
+    // Mutate only the nested hidden flag: array identity, length, first and last refs stay identical.
+    mark.hidden = true
+
+    expect(
+      openContent(content, intlClock).series[0]?.hidden.has("2026-10-08"),
+    ).toBe(true)
+    expect(datesBetween(content, range, intlClock).map((d) => d.day)).toEqual([
+      "2026-10-01",
+      "2026-10-15",
+    ])
+    expect(findDate(content, open, intlClock)).toBeUndefined()
+    expect(
+      planSeriesEdit({
+        content,
+        open,
+        edit: { do: "delete" },
+        clock: intlClock,
+        question: question!,
+        answer: "all",
+        ids,
+      }),
+    ).toBeNull()
+  })
+
+  it("observes interior event replacements immediately across openContent, datesBetween, findDate and planSeriesEdit", () => {
+    const firstEvent: SeriesEvent = {
+      id: "before",
+      title: "Before",
+      color: "#228be6",
+      time: {
+        startsAt: new Date("2026-10-01T06:00:00Z"),
+        endsAt: new Date("2026-10-01T07:00:00Z"),
+      },
+    }
+    const middleSeries: SeriesEvent = {
+      id: "s1",
+      title: "Physics",
+      color: "#228be6",
+      time: {
+        startsAt: new Date("2026-10-01T08:00:00Z"),
+        endsAt: new Date("2026-10-01T09:00:00Z"),
+      },
+      repeat: {
+        from: "2026-10-01",
+        shift: 0,
+        every: 1,
+        unit: "week",
+        weekdays: null,
+        until: "2026-10-15",
+        zone: "Europe/Paris",
+      },
+    }
+    const lastEvent: SeriesEvent = {
+      id: "after",
+      title: "After",
+      color: "#228be6",
+      time: {
+        startsAt: new Date("2026-10-20T08:00:00Z"),
+        endsAt: new Date("2026-10-20T09:00:00Z"),
+      },
+    }
+    const events: SeriesEvent[] = [firstEvent, middleSeries, lastEvent]
+    const content: SeriesContent = { events, marks: [], tasks: [] }
+    const range = {
+      from: new Date("2026-10-01T00:00:00Z"),
+      to: new Date("2026-10-25T00:00:00Z"),
+    }
+    const open = { event: "s1", day: "2026-10-15" as const }
+    const ids: SeriesIds = {
+      dateMark: ({ event, day }) => `mark-${event}-${day}`,
+      changedDate: ({ event, day }) => `chg-${event}-${day}`,
+      newId: () => "new-id",
+    }
+
+    expect(openContent(content, intlClock).series[0]?.repeat.until).toBe(
+      "2026-10-15",
+    )
+    expect(datesBetween(content, range, intlClock)).toHaveLength(5)
+    expect(findDate(content, open, intlClock)?.day).toBe("2026-10-15")
+    const question = questionOfSeriesEdit({
+      content,
+      open,
+      edit: { do: "delete" },
+      clock: intlClock,
+    })
+    expect(question).not.toBeNull()
+
+    // Replace the interior element in place: array identity, length, first and last elements stay identical.
+    events[1] = {
+      ...middleSeries,
+      repeat: {
+        from: "2026-10-01",
+        shift: 0,
+        every: 1,
+        unit: "week",
+        weekdays: null,
+        until: "2026-10-08",
+        zone: "Europe/Paris",
+      },
+    }
+
+    expect(openContent(content, intlClock).series[0]?.repeat.until).toBe(
+      "2026-10-08",
+    )
+    expect(
+      datesBetween(content, range, intlClock)
+        .filter((d) => d.event.id === "s1")
+        .map((d) => d.day),
+    ).toEqual(["2026-10-01", "2026-10-08"])
+    expect(findDate(content, open, intlClock)).toBeUndefined()
+    expect(
+      planSeriesEdit({
+        content,
+        open,
+        edit: { do: "delete" },
+        clock: intlClock,
+        question: question!,
+        answer: "all",
+        ids,
+      }),
+    ).toBeNull()
   })
 
   it("never shares cached offsets with a custom ZoneClock", () => {

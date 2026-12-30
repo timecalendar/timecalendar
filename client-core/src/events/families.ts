@@ -6,12 +6,7 @@ import {
   readRepeat,
   type Repeat,
 } from "./repeat"
-import {
-  intlClock,
-  openWallClock,
-  type WallClock,
-  type ZoneClock,
-} from "./zones"
+import { openWallClock, type WallClock, type ZoneClock } from "./zones"
 
 // Who shows which date. A series is one event with a rule. A date that the student
 // changed is an event of its own, and one that they removed is a mark. A series cut in
@@ -184,41 +179,11 @@ export type OpenContent<E extends DatedEvent> = {
   isUnread: (name: DateOf) => boolean
 }
 
-type CachedOpenContent = {
-  events: readonly DatedEvent[]
-  eventsLength: number
-  firstEvent: DatedEvent | undefined
-  lastEvent: DatedEvent | undefined
-  marks: readonly DateMark[]
-  marksLength: number
-  firstMark: DateMark | undefined
-  lastMark: DateMark | undefined
-  result: OpenContent<DatedEvent>
-}
-
-const openedCache = new WeakMap<object, CachedOpenContent>()
-
 /** Every series, and `alone` the events that show once, at their own time. */
 export function openContent<E extends DatedEvent>(
-  content: DatedContent<E>,
+  { events, marks }: DatedContent<E>,
   zoneClock: ZoneClock,
 ): OpenContent<E> {
-  const { events, marks } = content
-  if (zoneClock === intlClock) {
-    const cached = openedCache.get(content)
-    if (
-      cached !== undefined &&
-      cached.events === events &&
-      cached.eventsLength === events.length &&
-      cached.firstEvent === events[0] &&
-      cached.lastEvent === events[events.length - 1] &&
-      cached.marks === marks &&
-      cached.marksLength === marks.length &&
-      cached.firstMark === marks[0] &&
-      cached.lastMark === marks[marks.length - 1]
-    )
-      return cached.result as OpenContent<E>
-  }
   const clocks = new Map<string, WallClock | null>()
   const clockOf = (zone: string) => {
     let clock = clocks.get(zone)
@@ -293,19 +258,5 @@ export function openContent<E extends DatedEvent>(
     const family = families.get(event)
     return family !== undefined && isCoveredByUnread(family, day)
   }
-  const result: OpenContent<E> = { series, alone, unsure, shared, isUnread }
-  if (zoneClock === intlClock) {
-    openedCache.set(content, {
-      events,
-      eventsLength: events.length,
-      firstEvent: events[0],
-      lastEvent: events[events.length - 1],
-      marks,
-      marksLength: marks.length,
-      firstMark: marks[0],
-      lastMark: marks[marks.length - 1],
-      result,
-    })
-  }
-  return result
+  return { series, alone, unsure, shared, isUnread }
 }
