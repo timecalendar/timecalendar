@@ -5,15 +5,15 @@ import type {
 } from "@/api/generated/timeCalendar.schemas"
 import { EventTypeEnum as EventTypeEnumValues } from "@/api/generated/timeCalendar.schemas"
 import {
+  and,
   calendarEvents,
   type CalendarClassRow,
-  and,
   classColumns,
-  classEventId,
-  preferredClass,
+  classHasEventId,
   db,
   eq,
   isoToDate,
+  preferredClass,
   sql,
   useLiveQuery,
 } from "@/db"
@@ -210,7 +210,7 @@ export function useEventDetails(
     db
       .select(classColumns)
       .from(calendarEvents)
-      .where(and(preferredClass, eq(classEventId, uid ?? ""))),
+      .where(and(preferredClass, classHasEventId(uid ?? ""))),
     [uid],
   )
   const personal = usePersonalEventRow(uid, day)
@@ -254,7 +254,7 @@ export function useSubjectOccurrenceCount(
   const trimmed = rawTitle?.trim() ?? ""
   const matching = useLiveQuery(
     db
-      .select({ uid: classEventId })
+      .select({ count: sql<number>`count(*)` })
       .from(calendarEvents)
       .where(
         and(
@@ -266,5 +266,5 @@ export function useSubjectOccurrenceCount(
       ),
     [rawTitle ?? ""],
   )
-  return trimmed === "" ? 0 : matching.data.length
+  return trimmed === "" ? 0 : (matching.data[0]?.count ?? 0)
 }

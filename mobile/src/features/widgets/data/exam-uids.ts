@@ -1,15 +1,13 @@
 import { isExamType } from "@timecalendar/client-core/exams"
 
 import {
+  and,
   calendarEvents,
   type CalendarClassRow,
-  and,
   classColumns,
-  classEventId,
-  preferredClass,
+  classHasEventIdIn,
   db,
-  inArray,
-  sql,
+  preferredClass,
   useLiveQuery,
 } from "@/db"
 import {
@@ -28,12 +26,7 @@ function selectRows(uids: readonly string[]) {
   return db
     .select(classColumns)
     .from(calendarEvents)
-    .where(
-      and(
-        preferredClass,
-        uids.length === 0 ? sql`0` : inArray(classEventId, [...uids]),
-      ),
-    )
+    .where(and(preferredClass, classHasEventIdIn(uids)))
 }
 
 /** The uids of the rows the canonical detector reads as exams. */

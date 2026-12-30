@@ -9,6 +9,7 @@ import { and, eq, inArray, sql } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 
 import { copiesBeforeRemoval } from "./class-removal"
+import { recomputePreferredClasses } from "./class-rows"
 import {
   type CalendarOnServer,
   canonicalJson,
@@ -320,6 +321,14 @@ interface Context {
   typed: Map<string, Fields>
   /** The undos that this call plays. */
   played: Map<DeviceWrite, Undo>
+  /** Whether a calendar mutation requires refreshing `calendar_events.is_preferred`. */
+  needsRecomputePreferred: boolean
+}
+
+function flushPreferredClasses(context: Context): void {
+  if (!context.needsRecomputePreferred) return
+  recomputePreferredClasses(context.tx)
+  context.needsRecomputePreferred = false
 }
 
 /** An app writes these with a meaning of their own, also when they are empty. */
@@ -793,6 +802,7 @@ function save(context: Context, edit: Save): Outcome {
       announce(context, { ...reduce(action, id, before), unknown }, [])
     noteTyped(context, edit, id, before)
     statements.insert(table, { ...base, ...patch, ...beside })
+    if (kind === "calendar") context.needsRecomputePreferred = true
     // Before the copy of an undo: what a column refused stays in it.
     takeFromUnknown(context, { kind, record: id }, Object.keys(before))
     if (unknown) keepUnknown(context, { kind, record: id }, unknown, false)
@@ -835,8 +845,10 @@ function save(context: Context, edit: Save): Outcome {
   else if (changed)
     announce(context, reduce("change", record, before), [{ kind, row }])
   noteTyped(context, edit, record, before)
-  if (kind === "calendar" && beside.id !== undefined && beside.id !== row.id)
+  if (kind === "calendar" && beside.id !== undefined && beside.id !== row.id) {
     replaceServerCalendar(tx, row.id as string, beside.id as string)
+    context.needsRecomputePreferred = true
+  }
 
   const update = {
     ...(row[idName] === record ? {} : { [idName]: record }),
@@ -852,6 +864,8 @@ function save(context: Context, edit: Save): Outcome {
         ? ([userCalendars.id, row.id] as const)
         : ([idColumn, row[idName]] as const)),
     )
+  if (kind === "calendar" && "visible" in patch)
+    context.needsRecomputePreferred = true
   takeFromUnknown(context, { kind, record }, Object.keys(before))
   return {
     record,
@@ -933,11 +947,13 @@ function remove(
   const row = findRow(context, kind, id)
   if (!row) return { record: id, outcome: "missing" }
 
-  if (kind === "calendar")
+  if (kind === "calendar") {
+    flushPreferredClasses(context)
     for (const edit of copiesBeforeRemoval(tx, row.id as string))
       // The account sent the deletion. The phone supplies these
       // repairs, so they go back to the account without an edit time.
       save({ ...context, byStudent: true }, edit)
+  }
 
   let tasks: ReturnType<typeof tasksOf> = []
   // A class can have the same id: its tasks stay.
@@ -972,6 +988,7 @@ function remove(
       .where(eq(calendarEvents.userCalendarId, row.id as string))
       .run()
   tx.delete(table).where(eq(idColumn, id)).run()
+  if (kind === "calendar") context.needsRecomputePreferred = true
   // Another item under this id would be typed by nobody yet.
   typed.delete(`${kind} ${id}`)
   for (const { uuid } of tasks) typed.delete(`task ${uuid}`)
@@ -1128,6 +1145,7 @@ function write(context: Context, change: DeviceWrite): Outcome {
       return { record: "", outcome: "saved" }
     case "empty":
       emptyEveryTable(context.tx)
+      context.needsRecomputePreferred = false
       return { record: "", outcome: "saved" }
   }
 }
@@ -1201,8 +1219,10 @@ export function createRecordWriter(
         restored: new Map(),
         typed: new Map(),
         played,
+        needsRecomputePreferred: false,
       }
       const outcomes = changes.map((change) => play(context, change))
+      flushPreferredClasses(context)
       // The last write is taken back first.
       const undo = [...outcomes].reverse().flatMap((one) => one.undo ?? [])
       // Nobody takes back what the device wrote.

@@ -1,12 +1,13 @@
 import { getClassMarkKey } from "@timecalendar/client-core/classes"
 
 import {
+  asc,
   calendarEvents,
   db,
   type DeviceWrite,
   inArray,
-  asc,
   placeLearned,
+  recomputePreferredClasses,
   sql,
   type Transaction,
   userCalendars,
@@ -276,6 +277,7 @@ function writeRows(
         .values(next.slice(i, i + INSERT_CHUNK_SIZE))
         .run()
     }
+    recomputePreferredClasses(tx)
     return written
   }
   return replaceTimetable(

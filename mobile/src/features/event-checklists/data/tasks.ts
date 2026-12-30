@@ -8,17 +8,16 @@ import { compareTasks, matchTasks } from "@timecalendar/client-core/tasks"
 import { useSyncExternalStore } from "react"
 
 import {
+  and,
   calendarEvents,
   type CalendarClassRow,
-  and,
-  classColumns,
-  classEventId,
-  preferredClass,
   checklistItems,
+  classColumns,
+  classHasEventIdIn,
   dateMarks,
   db,
-  inArray,
   personalEvents,
+  preferredClass,
   readTaskOwner,
   subscribeToTableChanges,
   type TaskOwner,
@@ -229,9 +228,7 @@ export function loadTasks(
         : reader
             .select(classColumns)
             .from(calendarEvents)
-            .where(
-              and(preferredClass, inArray(classEventId, [...byEvent.keys()])),
-            )
+            .where(and(preferredClass, classHasEventIdIn([...byEvent.keys()])))
             .all(),
     eventRows: first.rows.filter(({ uid }) => byEvent.has(uid)),
   }
