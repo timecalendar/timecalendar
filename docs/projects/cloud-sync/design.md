@@ -59,7 +59,7 @@ moves changes between that store and the server. Removing it leaves the app of t
 | `account` module | Start, read, delete an account, sign out other devices, clean-up jobs | `server/src/modules/account/` |
 | `sync` module | The endpoint, one definition per kind of data, calendar links | `server/src/modules/sync/` |
 | `client-configuration` module | Switches and minimum versions ([D11](decisions/D11-restore-pause-versions.md)) | `server/src/modules/client-configuration/` |
-| Realm, sender domain, alerts, backups | Written as code | platform repository |
+| Realm, sender domain, alerts | Written as code | platform repository |
 
 **When a device syncs:** at start, right after joining, at each return to the front, two seconds after an edit, when
 the network returns, on pull to refresh, and once when the app is left with something unsent. Every return to the front
@@ -633,7 +633,6 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 | Secret of the `app` web client, key that encrypts web sessions | Web sign-in | Sealed by a workflow | No |
 | Key that hashes accounts in the deletion record | Deletion proof | Sealed by a workflow | No |
 | Four buckets at Cloudflare R2: for preprod and for production, one with 30 day expiry and one with 40 day expiry. One key opens one bucket | Encrypted dumps, deletion records | Terraform | No |
-| Two `age` key pairs for the dumps | Encryption of the backups | Public keys in the repository. The production private key stays with the owner, never in GitHub or the cluster | Yes |
 | App Store and Play: privacy answers, deletion address, reviewer account | Store review | Texts in the repository, entered by hand | Yes |
 
 Locally, `pnpm worker up` starts a Keycloak from an exported realm with a seeded student and a stand-in for
@@ -655,7 +654,7 @@ Google and Apple. Agents need no real credential.
 
 **Metrics,** with no label that identifies a person: sync requests by outcome, platform and version group;
 duration; changes by kind and result; full downloads by reason; accounts; age of the oldest unfinished
-deletion; age of the last good dump; calendars deleted by the 365-day job.
+deletion; calendars deleted by the 365-day job.
 
 **Logs:** one line per sync with request id, outcome, counts per kind, client version, duration, and a hashed
 account reference.
@@ -668,9 +667,8 @@ account reference.
 | 2 | Sync failing | Above 5% of errors for 15 minutes, 20 requests at least | ticket |
 | 3 | Sync down | Above 50% for 10 minutes, 20 requests at least | page |
 | 4 | Account deletion stuck | Oldest above 1 hour | ticket |
-| 5 | Backup too old | Above 26 hours | ticket |
-| 6 | Records refused, or full downloads | Above a small floor for 30 minutes. One device ahead of the server is enough | ticket |
-| 7 | Sync slow | 95% of syncs above 2 seconds for 15 minutes, 20 requests at least | ticket |
+| 5 | Records refused, or full downloads | Above a small floor for 30 minutes. One device ahead of the server is enough | ticket |
+| 6 | Sync slow | 95% of syncs above 2 seconds for 15 minutes, 20 requests at least | ticket |
 
 A pause on purpose is its own outcome and triggers no alert.
 
@@ -773,7 +771,7 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 | Google and Apple were tested with stand-ins only | The screens are built against stand-ins with the same settings, and nothing opens before the proof on preprod with real credentials. Email and password alone is an acceptable opening |
 | The Apple extension could block a Keycloak upgrade for every product | It is used unmodified. If it falls behind, Apple sign-in is switched off, not the upgrade: the provider is first removed from the realms by Terraform, then the file from the image |
 | A rare script where devices disagree | Nightly runs, and the release run before the volunteers ([roadmap](roadmap.md#after-delivery)) |
-| The shared Postgres cluster runs an old version | The owner plans its move to the latest version as a project of its own. For our backups, the version is one value to change |
+| The shared Postgres cluster runs an old version | The owner plans its move to the latest version as a project of its own. |
 | Calendars whose classes have random ids | Counted on a sample of production calendars on 2026-12-23: well below the limit of [D06](decisions/D06-class-identity.md) |
 | The queue and the winning rule never ran on a real phone, and four details have no prototype: one request that both sends and downloads, the discarded text sent to every device, the repair field by field after one or several restores, and the memory of merged calendars | They are written first in their tickets, and no version is public before the random scripts pass on the real server |
 | An app without the queue on a phone that syncs would lose edits silently | 4.0.0, the first public version, contains the queue, and CI refuses a public build or update while one write path avoids it |

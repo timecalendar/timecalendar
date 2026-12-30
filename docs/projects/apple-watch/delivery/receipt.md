@@ -22,7 +22,7 @@ Before the setting of T02 opens in production: the server runs in UTC, the numbe
 
 Design amendment (2026-12-26, decided by the orchestrator after the second review of #1029): a rule on the watch that let an older revision win after a wrong clock could bring erased classes back. The watch keeps only a higher revision, without exception, and reports the one it holds; the iPhone numbers above it.
 
-Production deploy of #1024, done with `8df3a89ef`. It also brought #969, which moves the database in the browser to version 3 for good: afterwards the website is repaired forward and never goes back below #969. The server alone can go back to `e4965003f`, with the new column left in place. No deploy between 01:00 and 01:15 UTC (daily copy of the database).
+Production deploy of #1024, done with `8df3a89ef`. It also brought #969, which moves the database in the browser to version 3 for good: afterwards the website is repaired forward and never goes back below #969. The server alone can go back to `e4965003f`, with the new column left in place.
 
 Checked 25 minutes after the deploy: failed refreshes stay in their usual range (37%, usual 28 to 41%), database steps take as long as before. Timeouts of school servers rose from 19:50 UTC (5 to 18 per 5 minutes), but the evening before, on the old version, had as many at the same hour (8 to 12), and the code that asks the schools did not change. The duration charts jump at the deploy because their steps became finer: compare averages, not percentiles, across it.
 
