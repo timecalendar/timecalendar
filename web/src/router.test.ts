@@ -1,5 +1,7 @@
+import { QueryClient } from "@tanstack/react-query"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import * as i18nModule from "@/lib/i18n"
+import { Route as AppRoute } from "./app/app"
 import { getRouter } from "./router"
 
 afterEach(() => {
@@ -33,5 +35,19 @@ describe("router locale dehydration and hydration", () => {
     }) => Promise<void>
 
     await expect(hydrate({ i18n: [["fr", ["home"]]] })).resolves.toBeUndefined()
+  })
+
+  it("does not reject /app beforeLoad when locale chunk loading fails offline", async () => {
+    vi.spyOn(i18nModule, "loadNamespaces").mockRejectedValueOnce(
+      new TypeError("Failed to fetch calendar locale chunk"),
+    )
+
+    const beforeLoad = AppRoute.options.beforeLoad as (args: {
+      context: { queryClient: QueryClient }
+    }) => Promise<void>
+
+    await expect(
+      beforeLoad({ context: { queryClient: new QueryClient() } }),
+    ).resolves.toBeUndefined()
   })
 })

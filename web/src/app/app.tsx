@@ -64,7 +64,9 @@ export const Route = createFileRoute("/app")({
   beforeLoad: ({ context }) => {
     preloadGridForDesktop(context.queryClient)
     preloadRepeatOffer(context.queryClient)
-    return loadNamespaces("fr", ["calendar"])
+    // Never block offline access to locally stored calendars if the locale
+    // chunk cannot be fetched; CalendarWorkspacePage also bundles fr/calendar.
+    return loadNamespaces("fr", ["calendar"]).catch(() => undefined)
   },
   head: () => ({
     meta: [
