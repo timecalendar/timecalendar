@@ -10,13 +10,14 @@ import {
 } from "../contract"
 import { keepFamily } from "../comparison/families"
 import {
+  getEventOf,
   getUnknownNames,
   isSame,
   textsOf,
   toNormal,
   toOrdered,
 } from "../comparison/values"
-import { getDerivedId } from "./derivedIds"
+import { getDerivedId, isDerivedIdFormat } from "./derivedIds"
 import { isSeenBy, keyOf } from "./rows"
 
 // After a restore of the server, one item may have two texts that a deletion
@@ -90,20 +91,19 @@ export const hasTextBeside = (
     ([name]) => !(name in replacing),
   )
 
+/** Canonical JSON of an item's texts, as hashed by `getEarlierId`. */
+export const serializeEarlierTexts = (item: LocalRecord): string =>
+  JSON.stringify(
+    getTexts(item).map(([name, value]) => {
+      const normal = toNormal(name, value)
+      // The two parts of a time have an order of their own already.
+      return [name, name === "time" ? normal : toOrdered(normal)]
+    }),
+  )
+
 /** The same on every device that offers this text, like a restored id. */
 export const getEarlierId = (item: LocalRecord): string =>
-  getDerivedId(
-    "earlier",
-    item.kind,
-    item.record,
-    JSON.stringify(
-      getTexts(item).map(([name, value]) => {
-        const normal = toNormal(name, value)
-        // The two parts of a time have an order of their own already.
-        return [name, name === "time" ? normal : toOrdered(normal)]
-      }),
-    ),
-  )
+  getDerivedId("earlier", item.kind, item.record, serializeEarlierTexts(item))
 
 /** An earlier text of this item, that the newer one shows again. */
 const isShownAgain = (newer: LocalRecord) => (one: LocalRecord) =>
@@ -148,6 +148,159 @@ const getLater = (one: Instant, other: Instant): Instant =>
 const isShut = ({ closed, restored }: OfferedText): boolean =>
   closed && !restored
 
+/** Indexed lookup over a collection of offers. */
+export type OfferLookup = {
+  readonly get: (ref: RecordRef) => OfferedText | undefined
+}
+
+/**
+ * Maintains indexed views of offers by key, by owner `personalEvent` id (for
+ * open task offers), and by derived-id candidates per kind (for `isShownAgain`).
+ */
+export class OfferIndex implements OfferLookup {
+  readonly #byKey = new Map<string, OfferedText>()
+  readonly #openTasksByEvent = new Map<string, Set<string>>()
+  readonly #derivedByKind = new Map<string, Map<string, OfferedText>>()
+  #valuesCache: readonly OfferedText[] | null = null
+
+  constructor(initial: Iterable<OfferedText> = []) {
+    for (const offer of initial) this.set(offer)
+  }
+
+  get size(): number {
+    return this.#byKey.size
+  }
+
+  get(ref: RecordRef): OfferedText | undefined {
+    return this.#byKey.get(keyOf(ref))
+  }
+
+  has(ref: RecordRef): boolean {
+    return this.#byKey.has(keyOf(ref))
+  }
+
+  values(): readonly OfferedText[] {
+    this.#valuesCache ??= [...this.#byKey.values()]
+    return this.#valuesCache
+  }
+
+  entries(): IterableIterator<[string, OfferedText]> {
+    return this.#byKey.entries()
+  }
+
+  set(offer: OfferedText): void {
+    const key = keyOf(offer)
+    const prev = this.#byKey.get(key)
+    if (prev === offer) return
+    if (prev) this.#unindex(key, prev)
+    this.#byKey.set(key, offer)
+    this.#index(key, offer)
+    this.#valuesCache = null
+  }
+
+  delete(ref: RecordRef): boolean {
+    const key = keyOf(ref)
+    const prev = this.#byKey.get(key)
+    if (!prev) return false
+    this.#unindex(key, prev)
+    this.#byKey.delete(key)
+    this.#valuesCache = null
+    return true
+  }
+
+  openTaskOffersOfEvent(eventId: string): readonly OfferedText[] {
+    const keys = this.#openTasksByEvent.get(eventId)
+    if (!keys || keys.size === 0) return []
+    const result: OfferedText[] = []
+    for (const key of keys) {
+      const offer = this.#byKey.get(key)
+      if (offer) result.push(offer)
+    }
+    return result
+  }
+
+  openTaskEvents(): readonly string[] {
+    return [...this.#openTasksByEvent.keys()]
+  }
+
+  /** Offers of `next.kind` whose `record` matches `getEarlierId` for `next`. */
+  findShownAgain(next: LocalRecord): readonly OfferedText[] {
+    const derived = this.#derivedByKind.get(next.kind)
+    if (!derived || derived.size === 0) return []
+    const check = isShownAgain(next)
+    const normalized = getTexts(next).map(([name, value]) => {
+      const normal = toNormal(name, value)
+      return [name, name === "time" ? normal : toOrdered(normal)] as const
+    })
+    const candidates: OfferedText[] = []
+    if (normalized.length <= 5 && derived.size > 1 << normalized.length) {
+      const total = 1 << normalized.length
+      for (let mask = 0; mask < total; mask += 1) {
+        const subset: (readonly [string, Json])[] = []
+        for (let bit = 0; bit < normalized.length; bit += 1) {
+          if ((mask & (1 << bit)) !== 0) subset.push(normalized[bit]!)
+        }
+        const id = getDerivedId(
+          "earlier",
+          next.kind,
+          next.record,
+          JSON.stringify(subset),
+        )
+        const one = derived.get(id)
+        if (one && check(one)) candidates.push(one)
+      }
+    } else {
+      for (const one of derived.values()) {
+        if (check(one)) candidates.push(one)
+      }
+    }
+    // Not one that waits for the account: it is about its own item.
+    return candidates.filter(({ restored }) => !restored)
+  }
+
+  #index(key: string, offer: OfferedText): void {
+    if (!offer.closed) {
+      const event = getEventOf(offer.kind, offer.fields)
+      if (event !== null) {
+        let keys = this.#openTasksByEvent.get(event)
+        if (!keys) {
+          keys = new Set()
+          this.#openTasksByEvent.set(event, keys)
+        }
+        keys.add(key)
+      }
+    }
+    if (isDerivedIdFormat(offer.record)) {
+      let ofKind = this.#derivedByKind.get(offer.kind)
+      if (!ofKind) {
+        ofKind = new Map()
+        this.#derivedByKind.set(offer.kind, ofKind)
+      }
+      ofKind.set(offer.record, offer)
+    }
+  }
+
+  #unindex(key: string, offer: OfferedText): void {
+    if (!offer.closed) {
+      const event = getEventOf(offer.kind, offer.fields)
+      if (event !== null) {
+        const keys = this.#openTasksByEvent.get(event)
+        if (keys) {
+          keys.delete(key)
+          if (keys.size === 0) this.#openTasksByEvent.delete(event)
+        }
+      }
+    }
+    if (isDerivedIdFormat(offer.record)) {
+      const ofKind = this.#derivedByKind.get(offer.kind)
+      if (ofKind) {
+        ofKind.delete(offer.record)
+        if (ofKind.size === 0) this.#derivedByKind.delete(offer.kind)
+      }
+    }
+  }
+}
+
 /**
  * The line of an earlier text. A line that waits for the account is touched only for its
  * own item: when the line of this text waits already, it goes on, and the text gets one
@@ -155,26 +308,28 @@ const isShut = ({ closed, restored }: OfferedText): boolean =>
  */
 export function getFreeId(
   item: LocalRecord,
-  offers: readonly OfferedText[],
+  offers: readonly OfferedText[] | OfferLookup,
   isTaken: (line: LocalRecord) => boolean = () => false,
 ): string {
   const line = { ...item, record: getEarlierId(item) }
-  const isWaiting = offers.some(
-    (one) => one.restored && keyOf(one) === keyOf(line),
-  )
+  const isWaiting =
+    "get" in offers
+      ? offers.get(line)?.restored === true
+      : offers.some((one) => one.restored && keyOf(one) === keyOf(line))
   return isWaiting || isTaken(line)
     ? getFreeId(line, offers, isTaken)
     : line.record
 }
 
 type Lines = {
+  readonly offerIndex?: OfferIndex
   offer: (offer: OfferedText) => void
   dropOffer: (offer: RecordRef) => void
 }
 
 type NewLine = {
-  /** Every line of this device. */
-  readonly offers: readonly OfferedText[]
+  /** Every line of this device (optional when `lines.offerIndex` is provided). */
+  readonly offers?: readonly OfferedText[]
   readonly next: OfferedText
   /** The lines of single tasks that become a part of this one. */
   readonly joined?: readonly OfferedText[]
@@ -195,11 +350,19 @@ type NewLine = {
  */
 export function offerOver(
   lines: Lines,
-  { offers, next: newer, joined = [], held = [], isLost, now }: NewLine,
+  {
+    offers: rawOffers,
+    next: newer,
+    joined = [],
+    held = [],
+    isLost,
+    now,
+  }: NewLine,
 ): void {
+  const offers = lines.offerIndex ?? new OfferIndex(rawOffers ?? [])
   const isOf = (item: RecordRef) => (one: RecordRef) =>
     keyOf(one) === keyOf(item)
-  const present = offers.find(isOf(newer))
+  const present = offers.get(newer)
   // One that shows all of the newer text, and more: one line says both.
   const fuller = [
     ...(present ? [present] : []),
@@ -228,22 +391,21 @@ export function offerOver(
   const before = [...offered, ...held].filter((one) => isTask.has(keyOf(one)))
 
   // Not one that waits for the account: it is about its own item.
-  const again = offers
-    .filter(({ restored }) => !restored)
-    .filter(isShownAgain(next))
+  const again = offers.findShownAgain(next)
   // Nobody names here the tasks of a line under the id of an earlier text, nor those of
   // the line of this item when it was waiting. What the student closed stays so.
   const waiting = [
     ...(present?.restored ? [present] : []),
     ...again.filter(({ closed }) => !closed),
   ].flatMap(({ tasks }) => tasks)
-  for (const offer of [...joined, ...again]) lines.dropOffer(offer)
-  let others = offers
+
+  let movedToOffer: OfferedText | null = null
+  let others: OfferLookup = offers
   if (present && isOtherText(present, next.fields)) {
     const record = isShut(present)
       ? getEarlierId(present)
       : getFreeId(present, offers)
-    const there = offers.find(isOf({ kind: present.kind, record }))
+    const there = offers.get({ kind: present.kind, record })
     // It is one line with the one that is there. A task that nobody has read keeps it
     // open. One that waits for the account says the same, and stays as it is.
     const { offeredAt, tasks, closed } = there ?? {
@@ -265,20 +427,31 @@ export function offerOver(
       restored: false,
     }
     if (!there?.restored) {
-      lines.offer(moved)
-      others = [moved, ...offers.filter((one) => !isOf(moved)(one))]
+      movedToOffer = moved
+      const movedKey = keyOf(moved)
+      others = {
+        get: (ref) => (keyOf(ref) === movedKey ? moved : offers.get(ref)),
+      }
     }
   }
+
+  const heldToOffer: OfferedText[] = []
   for (const item of held.filter(isOf(next))) {
     const record = getFreeId(item, others)
-    const isThere = others.some(isOf({ kind: item.kind, record }))
+    const isThere = others.get({ kind: item.kind, record }) !== undefined
     if (isThere || !isOtherText(item, next.fields)) continue
     const { deletedHere } = next
     const { kind } = item
     const fields = keepFamily(item)
     const line = { kind, record, fields, tasks: [], deletedHere }
-    lines.offer({ ...line, offeredAt: now, closed: false, restored: false })
+    heldToOffer.push({
+      ...line,
+      offeredAt: now,
+      closed: false,
+      restored: false,
+    })
   }
+
   const line = {
     ...next,
     tasks: joinTasks([...waiting, ...before, ...next.tasks]),
@@ -293,6 +466,10 @@ export function offerOver(
       ),
   )
   const isAsked = olds.some(({ restored }) => restored)
+
+  for (const offer of [...joined, ...again]) lines.dropOffer(offer)
+  if (movedToOffer) lines.offer(movedToOffer)
+  for (const one of heldToOffer) lines.offer(one)
   lines.offer({
     ...line,
     ...(olds.length > 0 && {

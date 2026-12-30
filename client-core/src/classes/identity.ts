@@ -98,6 +98,11 @@ export function writeInstant(seconds: number): string {
   return new Date(seconds * 1000).toISOString().replace(".000Z", "Z")
 }
 
+/** Whether this class has a usable id and start, without hashing its key. */
+export function hasClassMarkKey(event: ClassIdentity): boolean {
+  return readClassId(event.uid) !== "" && readInstant(event.start) !== null
+}
+
 /**
  * The key of a new record of marks on this class, null when its id or its start
  * cannot be used. Frozen by examples/classes.json: another key for the same

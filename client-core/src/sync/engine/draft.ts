@@ -1,4 +1,5 @@
 import type {
+  AnyRecord,
   Fields,
   LocalRecord,
   OfferedText,
@@ -7,9 +8,13 @@ import type {
   Snapshot,
   SyncOperation,
 } from "../contract"
-import { isSame, keyOf } from "./rows"
+import { OfferIndex } from "./earlierOffers"
+import { getOwnerEvent } from "./items"
+import { isDeleting, isSame, keyOf } from "./rows"
 
 type Records = Map<string, LocalRecord>
+
+const EMPTY_ROWS: readonly QueueRow[] = []
 
 const byKey = (records: readonly LocalRecord[]): Records =>
   new Map(records.map((record) => [keyOf(record), record]))
@@ -22,6 +27,7 @@ function getPut(
   after: LocalRecord,
 ): SyncOperation | null {
   if (!before) return { do: "put", ...after }
+  if (before === after) return null
   const fields = Object.fromEntries(
     Object.entries(after.fields).filter(
       ([name, value]) => !isSame(value, before.fields[name]),
@@ -46,9 +52,12 @@ export class Draft {
   readonly #before: Records
   readonly #records: Records
   readonly #queueBefore: readonly QueueRow[]
-  #queue: QueueRow[]
+  readonly #queueById = new Map<string, QueueRow>()
+  readonly #rowsByRecord = new Map<string, Map<string, QueueRow>>()
+  readonly #deletedEvents = new Map<string, number>()
+  #queueCache: readonly QueueRow[] | null = null
   readonly #offersBefore: ReadonlyMap<string, OfferedText>
-  readonly #offers: Map<string, OfferedText>
+  readonly offerIndex: OfferIndex
   readonly #moves: SyncOperation[] = []
 
   constructor({
@@ -59,9 +68,9 @@ export class Draft {
     this.#before = byKey(records)
     this.#records = byKey(records)
     this.#queueBefore = queue
-    this.#queue = [...queue]
+    for (const row of queue) this.#addQueueRow(row)
     this.#offersBefore = new Map(offers.map((offer) => [keyOf(offer), offer]))
-    this.#offers = new Map(this.#offersBefore)
+    this.offerIndex = new OfferIndex(offers)
   }
 
   get records(): readonly LocalRecord[] {
@@ -69,11 +78,16 @@ export class Draft {
   }
 
   get queue(): readonly QueueRow[] {
-    return this.#queue
+    this.#queueCache ??= [...this.#queueById.values()]
+    return this.#queueCache
   }
 
   get offers(): readonly OfferedText[] {
-    return [...this.#offers.values()]
+    return this.offerIndex.values()
+  }
+
+  findOffer(ref: RecordRef): OfferedText | undefined {
+    return this.offerIndex.get(ref)
   }
 
   record(ref: RecordRef): LocalRecord | undefined {
@@ -110,33 +124,88 @@ export class Draft {
   }
 
   row(id: string): QueueRow | undefined {
-    return this.#queue.find((row) => row.id === id)
+    return this.#queueById.get(id)
   }
 
   rowsOf(ref: RecordRef): readonly QueueRow[] {
-    return this.#queue.filter(
-      ({ kind, record }) => kind === ref.kind && record === ref.record,
-    )
+    const bucket = this.#rowsByRecord.get(keyOf(ref))
+    return bucket ? [...bucket.values()] : EMPTY_ROWS
+  }
+
+  /** Its event is deleted here, which deletes it too, and the account will know. */
+  isEventDeletedHere({ fields = {} }: Pick<AnyRecord, "fields">): boolean {
+    if (this.#deletedEvents.size === 0) return false
+    const event = getOwnerEvent(fields)
+    return event !== null && this.#deletedEvents.has(event)
   }
 
   /** At the end, or in the place of the row with the same id. */
   enqueue(row: QueueRow): void {
-    const index = this.#queue.findIndex(({ id }) => id === row.id)
-    if (index === -1) this.#queue.push(row)
-    else this.#queue[index] = row
+    const prev = this.#queueById.get(row.id)
+    if (prev) this.#removeFromSecondary(prev)
+    this.#queueById.set(row.id, row)
+    this.#addToSecondary(row)
+    this.#queueCache = null
   }
 
   unqueue(rows: readonly QueueRow[]): void {
-    const ids = new Set(rows.map(({ id }) => id))
-    this.#queue = this.#queue.filter(({ id }) => !ids.has(id))
+    if (rows.length === 0) return
+    let changed = false
+    for (const row of rows) {
+      const prev = this.#queueById.get(row.id)
+      if (!prev) continue
+      this.#queueById.delete(row.id)
+      this.#removeFromSecondary(prev)
+      changed = true
+    }
+    if (changed) this.#queueCache = null
   }
 
   offer(offer: OfferedText): void {
-    this.#offers.set(keyOf(offer), offer)
+    this.offerIndex.set(offer)
   }
 
   dropOffer(ref: RecordRef): void {
-    this.#offers.delete(keyOf(ref))
+    this.offerIndex.delete(ref)
+  }
+
+  #addQueueRow(row: QueueRow): void {
+    const prev = this.#queueById.get(row.id)
+    if (prev) this.#removeFromSecondary(prev)
+    this.#queueById.set(row.id, row)
+    this.#addToSecondary(row)
+  }
+
+  #addToSecondary(row: QueueRow): void {
+    const recordKey = keyOf(row)
+    let bucket = this.#rowsByRecord.get(recordKey)
+    if (!bucket) {
+      bucket = new Map()
+      this.#rowsByRecord.set(recordKey, bucket)
+    }
+    bucket.set(row.id, row)
+    if (row.kind === "personalEvent" && isDeleting(row)) {
+      this.#deletedEvents.set(
+        row.record,
+        (this.#deletedEvents.get(row.record) ?? 0) + 1,
+      )
+    }
+  }
+
+  #removeFromSecondary(row: QueueRow): void {
+    const recordKey = keyOf(row)
+    const bucket = this.#rowsByRecord.get(recordKey)
+    if (bucket) {
+      bucket.delete(row.id)
+      if (bucket.size === 0) this.#rowsByRecord.delete(recordKey)
+    }
+    if (row.kind === "personalEvent" && isDeleting(row)) {
+      const count = this.#deletedEvents.get(row.record)
+      if (count !== undefined) {
+        if (count <= 1) this.#deletedEvents.delete(row.record)
+        else this.#deletedEvents.set(row.record, count - 1)
+      }
+    }
   }
 
   getOperations(): readonly SyncOperation[] {
@@ -150,16 +219,16 @@ export class Draft {
     }
 
     const before = new Map(this.#queueBefore.map((row) => [row.id, row]))
-    const kept = new Set(this.#queue.map(({ id }) => id))
-    const gone = [...before.keys()].filter((id) => !kept.has(id))
+    const gone: string[] = []
+    for (const id of before.keys()) if (!this.#queueById.has(id)) gone.push(id)
     if (gone.length > 0) operations.push({ do: "unqueue", ids: gone })
-    for (const row of this.#queue)
+    for (const row of this.#queueById.values())
       if (before.get(row.id) !== row) operations.push({ do: "queue", row })
 
-    for (const [key, offer] of this.#offersBefore)
-      if (!this.#offers.has(key))
+    for (const offer of this.#offersBefore.values())
+      if (!this.offerIndex.has(offer))
         operations.push({ do: "dropOffer", offer: refOf(offer) })
-    for (const [key, offer] of this.#offers)
+    for (const [key, offer] of this.offerIndex.entries())
       if (this.#offersBefore.get(key) !== offer)
         operations.push({ do: "offer", offer })
     return operations

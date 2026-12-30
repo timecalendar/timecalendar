@@ -96,7 +96,13 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     name: "takesWhatWaits",
     what: "the text of an item is thrown away again, and the line of the same text that waits goes",
     research: [],
-    patches: [[EARLIER, "    .filter(({ restored }) => !restored)\n", ""]],
+    patches: [
+      [
+        EARLIER,
+        "return candidates.filter(({ restored }) => !restored)",
+        "return candidates",
+      ],
+    ],
   },
   {
     name: "waitsSoWasRead",

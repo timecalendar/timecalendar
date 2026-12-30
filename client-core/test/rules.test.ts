@@ -125,4 +125,23 @@ describe("the shared rules", () => {
     })
     expect(exams.toExamOverridesLookup(lookup)).toBe(lookup)
   })
+
+  it("reflects mutations to a raw ExamOverridesSet without stale caching", () => {
+    const overrides = exams.emptyExamOverrides()
+    const event: exams.ExamSignals = {
+      uid: "ev-1",
+      source: "synced",
+      type: "class",
+      title: "Algèbre",
+      tags: [],
+    }
+    expect(exams.isExamEvent(event, overrides)).toBe(false)
+    overrides.forcedUids.push("ev-1")
+    expect(exams.isExamEvent(event, overrides)).toBe(true)
+    expect(exams.resolveExamStatus(event, overrides).source).toBe(
+      "manual-occurrence",
+    )
+    overrides.forcedUids = []
+    expect(exams.isExamEvent(event, overrides)).toBe(false)
+  })
 })

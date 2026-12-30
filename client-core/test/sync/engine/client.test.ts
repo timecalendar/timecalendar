@@ -25,6 +25,7 @@ import {
   ok,
   OFFLINE,
   page,
+  PERSON,
   row,
   setTitle,
   TASK,
@@ -924,5 +925,107 @@ describe("the memory", () => {
       ...MEMORY,
       lastSyncAt: iso(NOW),
     })
+  })
+})
+
+describe("joining across many pages", () => {
+  const identity = {
+    person: PERSON,
+    method: "email" as const,
+    address: "student@example.test",
+  }
+
+  it("reads the full storage and download only once on the final page, and recovers from a drop", async () => {
+    let readAllCalls = 0
+    let readDownloadCalls = 0
+    const backing = await createDevice([])
+    const wrappedStorage = {
+      ...backing.storage,
+      read(refs: Parameters<typeof backing.storage.read>[0]) {
+        if (refs === "all") readAllCalls += 1
+        return backing.storage.read(refs)
+      },
+      readDownload() {
+        readDownloadCalls += 1
+        return backing.storage.readDownload()
+      },
+    }
+    const measured = await createDevice([], {
+      storage: wrappedStorage,
+      network: {
+        readAccount: () =>
+          Promise.resolve(
+            ok({
+              person: PERSON,
+              status: "open",
+              account: { id: ACCOUNT, createdAt: iso(NOW) },
+            }),
+          ),
+      },
+    })
+
+    // First attempt: 3 pages downloaded, then drops on page 4.
+    measured.answer(
+      page({
+        position: 1,
+        more: true,
+        count: null,
+        restores: [],
+        records: [live(event({}, "e-1"), 1)],
+      }),
+      page({
+        position: 2,
+        more: true,
+        count: null,
+        records: [live(event({}, "e-2"), 2)],
+      }),
+      page({
+        position: 3,
+        more: true,
+        count: null,
+        records: [live(event({}, "e-3"), 3)],
+      }),
+      () => OFFLINE,
+    )
+    const dropped = await measured.client.beginJoin(identity)
+    expect(dropped).toEqual({ step: "failed", reason: "offline" })
+    // Never read all records or the full download while intermediate pages arrived.
+    expect(readAllCalls).toBe(0)
+    expect(readDownloadCalls).toBe(0)
+
+    // Second attempt: 4 pages finish cleanly.
+    measured.answer(
+      page({
+        position: 1,
+        more: true,
+        count: null,
+        restores: [],
+        records: [live(event({}, "e-1"), 1)],
+      }),
+      page({
+        position: 2,
+        more: true,
+        count: null,
+        records: [live(event({}, "e-2"), 2)],
+      }),
+      page({
+        position: 3,
+        more: true,
+        count: null,
+        records: [live(event({}, "e-3"), 3)],
+      }),
+      page({
+        position: 4,
+        more: false,
+        count: 4,
+        records: [live(event({}, "e-4"), 4)],
+      }),
+    )
+    const done = await measured.client.beginJoin(identity)
+    expect(done.step).toBe("done")
+    expect(readDownloadCalls).toBe(1)
+    // One full read for comparison plus one in #finishJoining (not per intermediate page).
+    expect(readAllCalls).toBe(2)
+    expect((await backing.storage.read("all")).records).toHaveLength(4)
   })
 })

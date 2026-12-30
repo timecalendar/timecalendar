@@ -16,7 +16,7 @@ import {
 import { mergeCalendar } from "./calendars"
 import { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
-import { getOwnerEvent, isEventDeletedHere } from "./items"
+import { getOwnerEvent } from "./items"
 import {
   applyDeletions,
   besideRef,
@@ -275,8 +275,7 @@ function receive(
     for (const row of sent) draft.enqueue(row)
   }
   const rows = draft.rowsOf(ref)
-  if (rows.some(isDeleting) || isEventDeletedHere(draft.queue, { fields }))
-    return
+  if (rows.some(isDeleting) || draft.isEventDeletedHere({ fields })) return
   const isHere = draft.record(ref) !== undefined
   // The tables were emptied: the rows name values that no longer exist.
   if (!isHere) draft.unqueue(rows)
@@ -420,7 +419,7 @@ export function applyPage(
   // the account may have replaced, and nothing says it later.
   const keptBack = new Map(
     live
-      .filter((record) => isEventDeletedHere(draft.queue, record))
+      .filter((record) => draft.isEventDeletedHere(record))
       .map((record) => [keyOf(record), find(record)]),
   )
   draft.unqueue(
