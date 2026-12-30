@@ -87,4 +87,64 @@ describe("what our API lets the website offer", () => {
     expect((await read()).repeat).toBe(true)
     expect(hits).toBe(1)
   })
+
+  it.each([
+    ["2s caller first, 10s caller second", "shortFirst"],
+    ["10s caller first, 2s caller second", "longFirst"],
+  ] as const)(
+    "applies shorter deadlines independently without poisoning the shared 10s fetch (%s)",
+    async (_label, order) => {
+      vi.useFakeTimers()
+      let hits = 0
+      let releaseResponse!: () => void
+      const responseGate = new Promise<void>((resolve) => {
+        releaseResponse = resolve
+      })
+      const bothOpen = {
+        sync: off,
+        signIn: { offered: true, minimumVersion: null },
+        newAccounts: off,
+        repeat: { offered: true, minimumVersion: null },
+      }
+      server.use(
+        http.get(URL, async () => {
+          hits += 1
+          await responseGate
+          return HttpResponse.json(bothOpen)
+        }),
+      )
+
+      const shortPromise =
+        order === "shortFirst" ? read({ timeout: 2_000 }) : undefined
+      const longPromise = read()
+      const finalShortPromise = shortPromise ?? read({ timeout: 2_000 })
+
+      let longResolved = false
+      void longPromise.then(() => {
+        longResolved = true
+      })
+
+      // At 2s, only the 2s caller times out; the shared 10s fetch stays alive.
+      await vi.advanceTimersByTimeAsync(2_000)
+      await expect(finalShortPromise).resolves.toMatchObject({
+        repeat: false,
+        signIn: false,
+      })
+      expect(longResolved).toBe(false)
+
+      // Backend responds at 3s: the 10s caller gets the real config and warms the cache.
+      await vi.advanceTimersByTimeAsync(1_000)
+      releaseResponse()
+      await expect(longPromise).resolves.toMatchObject({
+        repeat: true,
+        signIn: true,
+      })
+      expect(hits).toBe(1)
+      await expect(read({ timeout: 2_000 })).resolves.toMatchObject({
+        repeat: true,
+        signIn: true,
+      })
+      expect(hits).toBe(1)
+    },
+  )
 })

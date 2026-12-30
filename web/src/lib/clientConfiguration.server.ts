@@ -9,16 +9,15 @@ import {
 import { createApiInstance } from "./api"
 
 const CACHE_TTL_MS = 60_000
+const REQUEST_TIMEOUT_MS = 10_000
 
 let configuration: ClientConfiguration | null = null
 let freshUntil = 0
 let inFlight: Promise<ClientConfiguration | null> | null = null
 
-const fetchConfiguration = (
-  timeout?: number,
-): Promise<ClientConfiguration | null> => {
+const fetchConfiguration = (): Promise<ClientConfiguration | null> => {
   const request = createApiInstance(ClientConfigurationApi)
-    .getClientConfiguration(undefined, timeout === undefined ? {} : { timeout })
+    .getClientConfiguration(undefined, { timeout: REQUEST_TIMEOUT_MS })
     .then(
       ({ data }) => data,
       () => null,
@@ -44,8 +43,15 @@ const waitWithTimeout = <T>(
 ): Promise<T> => {
   if (timeout === undefined) return promise
   return new Promise<T>((resolve) => {
-    const timer = setTimeout(() => resolve(fallback()), timeout)
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      resolve(fallback())
+    }, timeout)
     void promise.then((value) => {
+      if (settled) return
+      settled = true
       clearTimeout(timer)
       resolve(value)
     })
@@ -66,7 +72,7 @@ export async function readWebOffer({
   if (configuration !== null && Date.now() < freshUntil) {
     return getOffer(configuration, { platform: "web" })
   }
-  const pending = inFlight ?? fetchConfiguration(timeout)
+  const pending = inFlight ?? fetchConfiguration()
   const resolved = await waitWithTimeout(pending, timeout, () => configuration)
   return getOffer(resolved, { platform: "web" })
 }

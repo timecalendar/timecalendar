@@ -221,6 +221,38 @@ describe("the first comparison with the old block", () => {
     )
   })
 
+  it("keeps the workspace unpublished when only metadata read fails", async () => {
+    const memory = createMemoryBackend()
+    await writeWorkspace(memory, (tx) =>
+      tx.add("calendars", {
+        id: "c1",
+        token: "token-one",
+        name: "L3",
+        color: "#E91E63",
+        visible: true,
+        position: 0,
+      }),
+    )
+    const brokenMeta: WorkspaceBackend = {
+      ...memory,
+      readTransaction: (tables, work) => {
+        if (tables.includes("meta")) {
+          return Promise.reject(new Error("meta unreadable"))
+        }
+        return memory.readTransaction!(tables, work)
+      },
+    }
+    await openWorkspace(() => Promise.resolve(brokenMeta))
+    expect(state()).toMatchObject({
+      status: "loading",
+      storage: "saved",
+      calendars: [],
+    })
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      "[calendar store] read: Error",
+    )
+  })
+
   it("does not say that an outdated page has no calendar", async () => {
     leave({ calendars: [calendar] })
     await openWorkspace(() => {

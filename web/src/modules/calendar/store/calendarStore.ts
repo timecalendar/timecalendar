@@ -27,7 +27,7 @@ import type {
   WorkspacePreferences,
   WorkspaceState,
 } from "../types"
-import { GIVEN_KEY, readGiven } from "./givenToAccount"
+import { readGiven } from "./givenToAccount"
 import { LEGACY_STORAGE_KEY, readLegacyBlock } from "./legacyWorkspace"
 import { openLocalDatabase } from "./localDatabase"
 import {
@@ -60,6 +60,7 @@ import {
 import {
   createEmptyBackend,
   createMemoryBackend,
+  readTransactionOf,
   type TableWrites,
   type WorkspaceBackend,
 } from "./workspaceBackend"
@@ -348,43 +349,49 @@ async function write<R>(
   }
 }
 
-/** Reads only `meta` to check account handoff without opening an 8-table RW transaction. */
-const readGivenOnce = (backend: WorkspaceBackend): Promise<boolean> =>
-  new Promise((resolve) => {
-    let settled = false
-    let unsubscribe: () => void = () => {}
-    const finish = (given: boolean) => {
-      if (settled) return
-      settled = true
-      unsubscribe()
-      resolve(given)
-    }
-    unsubscribe = backend.watch(
-      "meta",
-      (rows) =>
-        finish(
-          rows.some(({ key, value }) => key === GIVEN_KEY && Boolean(value)),
-        ),
-      () => finish(false),
-    )
-    if (settled) unsubscribe()
-  })
+type GivenStatus =
+  | { status: "given" }
+  | { status: "absent" }
+  | { status: "unreadable"; error: unknown }
+
+/**
+ * Reads only `meta` to check account handoff without opening an 8-table RW
+ * transaction. Distinguishes an unreadable marker from an absent one so a
+ * failed metadata read can never expose a handed-over local calendar.
+ */
+const readGivenOnce = async (
+  backend: WorkspaceBackend,
+): Promise<GivenStatus> => {
+  try {
+    const given = await readTransactionOf(backend, ["meta"], readGiven)
+    return given ? { status: "given" } : { status: "absent" }
+  } catch (error) {
+    return { status: "unreadable", error }
+  }
+}
 
 /** Imports what the old block holds; resolves to why it could not. */
 async function importOldBlock(backend: WorkspaceBackend) {
   if (readLegacyBlock() === null) {
-    if (await readGivenOnce(backend))
-      return { error: new ClosedCalendarError(), importFailed: false }
-    return { error: null, importFailed: false }
+    const given = await readGivenOnce(backend)
+    if (given.status === "given")
+      return {
+        error: new ClosedCalendarError(),
+        importFailed: false,
+        unreadable: false,
+      }
+    if (given.status === "unreadable")
+      return { error: given.error, importFailed: false, unreadable: true }
+    return { error: null, importFailed: false, unreadable: false }
   }
   try {
     const { isBlockMissing } = await write(backend, () => Promise.resolve())
-    return { error: null, importFailed: isBlockMissing }
+    return { error: null, importFailed: isBlockMissing, unreadable: false }
   } catch (error) {
     // An outdated page already asks to be reloaded, which imports again.
     const importFailed = failureOf(error) !== "outdated"
     if (importFailed) reportStoreError("import", error)
-    return { error, importFailed }
+    return { error, importFailed, unreadable: false }
   }
 }
 
@@ -495,7 +502,7 @@ async function readLocal(local: WorkspaceBackend): Promise<Read> {
       if (importFailed && isShown(backend)) setState({ importFailed })
     })
   })
-  const { error, importFailed } = await importOldBlock(backend)
+  const { error, importFailed, unreadable } = await importOldBlock(backend)
   if (error instanceof ClosedCalendarError) {
     // Another page just signed in, or the browser lost the signal of it.
     unfollow()
@@ -505,6 +512,10 @@ async function readLocal(local: WorkspaceBackend): Promise<Read> {
   let flags: Read["flags"] = {
     storage: backend.storage ?? "saved",
     importFailed,
+  }
+  if (unreadable) {
+    if (failureOf(error) !== "outdated") reportStoreError("read", error)
+    return { backend, view: null, flags, unfollow }
   }
   let view = mirror(backend)
   try {

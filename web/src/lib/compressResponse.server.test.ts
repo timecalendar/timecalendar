@@ -1,4 +1,10 @@
-import { brotliDecompressSync, gunzipSync } from "node:zlib"
+import {
+  brotliDecompressSync,
+  constants,
+  createBrotliDecompress,
+  createGunzip,
+  gunzipSync,
+} from "node:zlib"
 import { describe, expect, it } from "vitest"
 import { compressHttpResponse, selectEncoding } from "./compressResponse.server"
 
@@ -86,4 +92,121 @@ describe("compressHttpResponse", () => {
     })
     expect(compressHttpResponse(getReq, encodedRes)).toBe(encodedRes)
   })
+
+  it("sets and appends Vary: Accept-Encoding on eligible identity responses", async () => {
+    const noAcceptReq = new Request("https://example.test/")
+    const htmlRes = new Response(BIG_HTML, {
+      headers: { "content-type": "text/html; charset=utf-8" },
+    })
+    const identity = compressHttpResponse(noAcceptReq, htmlRes)
+    expect(identity.headers.has("content-encoding")).toBe(false)
+    expect(identity.headers.get("vary")).toBe("Accept-Encoding")
+    expect(await identity.text()).toBe(BIG_HTML)
+
+    const optOutReq = new Request("https://example.test/", {
+      headers: { "accept-encoding": "br;q=0, gzip;q=0" },
+    })
+    const withExistingVary = new Response(BIG_HTML, {
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        vary: "Cookie",
+      },
+    })
+    const appended = compressHttpResponse(optOutReq, withExistingVary)
+    expect(appended.headers.has("content-encoding")).toBe(false)
+    expect(appended.headers.get("vary")).toBe("Cookie, Accept-Encoding")
+
+    const brReq = new Request("https://example.test/", {
+      headers: { "accept-encoding": "br" },
+    })
+    const compressedWithVary = compressHttpResponse(
+      brReq,
+      new Response(BIG_HTML, {
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          vary: "Cookie",
+        },
+      }),
+    )
+    expect(compressedWithVary.headers.get("content-encoding")).toBe("br")
+    expect(compressedWithVary.headers.get("vary")).toBe(
+      "Cookie, Accept-Encoding",
+    )
+  })
+})
+
+describe("compressHttpResponse streaming", () => {
+  it.each(["gzip", "br"] as const)(
+    "flushes streamed %s HTML chunks before stream close",
+    async (encoding) => {
+      const encoder = new TextEncoder()
+      const shell =
+        "<!doctype html><html><head><title>TimeCalendar</title></head><body><div id='shell'>Loading</div>"
+      const tail = "<main>Ready</main></body></html>"
+
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      const source = new ReadableStream<Uint8Array>({
+        start(ctrl) {
+          controller = ctrl
+        },
+      })
+
+      const req = new Request("https://example.test/app", {
+        headers: { "accept-encoding": encoding },
+      })
+      const res = new Response(source, {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })
+
+      const compressed = compressHttpResponse(req, res)
+      expect(compressed.headers.get("content-encoding")).toBe(encoding)
+      expect(compressed.headers.get("vary")).toBe("Accept-Encoding")
+
+      const reader = compressed.body!.getReader()
+      const decompressor =
+        encoding === "br"
+          ? createBrotliDecompress({ flush: constants.BROTLI_OPERATION_FLUSH })
+          : createGunzip({ flush: constants.Z_SYNC_FLUSH })
+      let decoded = ""
+      decompressor.on("data", (chunk: Buffer) => {
+        decoded += chunk.toString("utf8")
+      })
+
+      // Enqueue only the initial shell without closing the stream.
+      controller.enqueue(encoder.encode(shell))
+
+      // Read compressed chunk(s) until the shell decodes — all before close().
+      while (!decoded.includes(shell)) {
+        const next = await reader.read()
+        if (next.done) throw new Error("stream closed before flushing shell")
+        await new Promise<void>((resolve, reject) => {
+          decompressor.write(Buffer.from(next.value), (err) =>
+            err ? reject(err) : resolve(),
+          )
+        })
+      }
+      expect(decoded).toBe(shell)
+
+      // Finish streaming the rest and verify the full document decodes cleanly.
+      controller.enqueue(encoder.encode(tail))
+      controller.close()
+
+      for (;;) {
+        const next = await reader.read()
+        if (next.done) break
+        await new Promise<void>((resolve, reject) => {
+          decompressor.write(Buffer.from(next.value), (err) =>
+            err ? reject(err) : resolve(),
+          )
+        })
+      }
+      await new Promise<void>((resolve, reject) => {
+        decompressor.once("error", reject)
+        decompressor.once("end", resolve)
+        decompressor.end()
+      })
+      expect(decoded).toBe(shell + tail)
+    },
+  )
 })

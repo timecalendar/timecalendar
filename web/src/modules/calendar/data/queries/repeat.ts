@@ -7,6 +7,8 @@ export const repeatOfferQuery = () =>
   queryOptions({
     queryKey: ["repeat-offer"],
     queryFn: () => readIsRepeatOffered(),
+    // Explicit so preload fetchQuery keeps the standard retry policy too.
+    retry: 3,
     staleTime: TEN_MINUTES,
     meta: { silentError: true },
   })

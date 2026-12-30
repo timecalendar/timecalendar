@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next"
-import { lazy, Suspense, useId, useRef } from "react"
+import { useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import {
   AppButton,
@@ -9,12 +9,7 @@ import {
 import { useRenameCalendarMutation } from "../../data/queries/calendars"
 import { openWorkspace, workspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
-
-const RenameCalendarForm = lazy(() =>
-  import("./RenameCalendarForm").then((m) => ({
-    default: m.RenameCalendarForm,
-  })),
-)
+import { RenameCalendarForm } from "./RenameCalendarForm"
 
 const renameErrorMessage = (error: unknown, t: TFunction<"calendar">) =>
   error instanceof Error && !(error instanceof TypeError) && error.message
@@ -84,43 +79,41 @@ export function RenameCalendarSheet({
       }
     >
       {calendar && (
-        <Suspense fallback={null}>
-          <RenameCalendarForm
-            key={calendar.id}
-            formId={formId}
-            defaultName={calendar.name}
-            pending={mutation.isPending}
-            error={error}
-            onSubmit={({ name }) => {
-              if (submitting.current || mutation.isPending) return
-              submitting.current = true
-              void openWorkspace().then(async ({ backend }) => {
-                // Before the server has a name that this page cannot save.
-                if (workspaceActions.refuseWhenOutdated()) {
-                  submitting.current = false
-                  return
-                }
-                if (backend.account) {
-                  await onRenamed(calendar.id, name, false)
-                  submitting.current = false
-                  return
-                }
-                mutation.mutate(
-                  { token: calendar.token, name },
-                  {
-                    onSuccess: ({ name: serverName }) => {
-                      void onRenamed(calendar.id, serverName, true)
-                      mutation.reset()
-                    },
-                    onSettled: () => {
-                      submitting.current = false
-                    },
+        <RenameCalendarForm
+          key={calendar.id}
+          formId={formId}
+          defaultName={calendar.name}
+          pending={mutation.isPending}
+          error={error}
+          onSubmit={({ name }) => {
+            if (submitting.current || mutation.isPending) return
+            submitting.current = true
+            void openWorkspace().then(async ({ backend }) => {
+              // Before the server has a name that this page cannot save.
+              if (workspaceActions.refuseWhenOutdated()) {
+                submitting.current = false
+                return
+              }
+              if (backend.account) {
+                await onRenamed(calendar.id, name, false)
+                submitting.current = false
+                return
+              }
+              mutation.mutate(
+                { token: calendar.token, name },
+                {
+                  onSuccess: ({ name: serverName }) => {
+                    void onRenamed(calendar.id, serverName, true)
+                    mutation.reset()
                   },
-                )
-              })
-            }}
-          />
-        </Suspense>
+                  onSettled: () => {
+                    submitting.current = false
+                  },
+                },
+              )
+            })
+          }}
+        />
       )}
     </ResponsiveSheet>
   )

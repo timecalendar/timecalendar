@@ -75,17 +75,26 @@ export function compressHttpResponse(
   }
 
   const encoding = selectEncoding(request.headers.get("accept-encoding"))
-  if (!encoding) return response
+  if (!encoding) {
+    const headers = new Headers(response.headers)
+    withVaryAcceptEncoding(headers)
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  }
 
   const compressor =
     encoding === "br"
       ? createBrotliCompress({
+          flush: constants.BROTLI_OPERATION_FLUSH,
           params: {
             [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
             [constants.BROTLI_PARAM_QUALITY]: 4,
           },
         })
-      : createGzip({ level: 6 })
+      : createGzip({ level: 6, flush: constants.Z_SYNC_FLUSH })
 
   const headers = new Headers(response.headers)
   headers.delete("content-length")

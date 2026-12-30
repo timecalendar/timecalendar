@@ -8,7 +8,7 @@ import {
 import type { TimedCalendarGridProps } from "./TimedCalendarGrid"
 
 // FullCalendar loads for a computer only: a phone never downloads it.
-const GRID = {
+export const GRID_MODULE = {
   name: "timed-grid",
   load: () => import("./TimedCalendarGrid"),
 }
@@ -17,7 +17,7 @@ const GRID = {
 const DESKTOP_MEDIA_QUERY = "(min-width: 900px)"
 
 /** What to reset to download it again. */
-export const GRID_KEY = downloadKey(GRID)
+export const GRID_KEY = downloadKey(GRID_MODULE)
 
 /**
  * Starts downloading FullCalendar immediately on desktop so the chunk fetches
@@ -30,11 +30,11 @@ export function preloadGridForDesktop(queryClient: QueryClient) {
     !window.matchMedia(DESKTOP_MEDIA_QUERY).matches
   )
     return
-  void queryClient.prefetchQuery(downloadQuery(GRID))
+  void queryClient.prefetchQuery(downloadQuery(GRID_MODULE))
 }
 
 export function DownloadedGrid(props: TimedCalendarGridProps) {
-  const grid = useNeededDownload(GRID)
+  const grid = useNeededDownload(GRID_MODULE)
   return <grid.TimedCalendarGrid {...props} />
 }
 
@@ -43,5 +43,5 @@ export function DownloadedGrid(props: TimedCalendarGridProps) {
  * without waiting for an idle callback.
  */
 export function useGridAhead(isComputer: boolean) {
-  useDownload({ ...GRID, isNeeded: isComputer })
+  useDownload({ ...GRID_MODULE, isNeeded: isComputer })
 }
