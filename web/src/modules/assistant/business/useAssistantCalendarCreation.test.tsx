@@ -8,6 +8,11 @@ import { server } from "@/test/msw"
 import { renderWithProviders } from "@/test/render"
 import { useAssistantCalendarCreation } from "./useAssistantCalendarCreation"
 
+vi.mock(
+  "@tanstack/react-start",
+  () => import("@/modules/calendar/testing/serverFnStub"),
+)
+
 const API_URL = "http://api.test"
 
 const ImportButton = () => {

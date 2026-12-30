@@ -8,9 +8,25 @@ import {
   MoreThan,
   Repository,
 } from "typeorm"
+import { CalendarCustomData } from "modules/calendar-sync/models/calendar-custom-data"
+import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { CalendarForPublic } from "modules/calendar/models/dto/calendar-for-public.dto"
 import { EventSubject } from "modules/subject/models/event-subject.model"
+
+export type CreateInitialCalendarParams = {
+  token: string
+  name: string
+  schoolName: string | null
+  url: string
+  customData: CalendarCustomData | null
+  schoolId: string | null
+  syncPlannedAt: Date | null
+  lastAccessedAt: Date | null
+  events: CalendarEvent[]
+  subjects: EventSubject[]
+  minSyncIntervalMinutes: number
+}
 
 type FindDueForSyncParams = {
   syncPlannedBefore: Date
@@ -262,6 +278,78 @@ export class CalendarRepository {
 
   save(calendar: DeepPartial<Calendar>) {
     return this.repository.save(calendar)
+  }
+
+  /**
+   * Inserts a brand-new calendar together with its initial content and
+   * subjects in one atomic PostgreSQL writable CTE.
+   *
+   * Refresh tracking is intentionally written best-effort AFTER this commit
+   * via `CalendarRefreshService.recordSuccess`, so a locked or failing
+   * `calendar_refresh` table can never roll back calendar creation.
+   */
+  async createInitialCalendar(
+    params: CreateInitialCalendarParams,
+  ): Promise<string> {
+    const attemptTime = new Date()
+    const rows: { id: string }[] = await this.repository.query(
+      `WITH new_cal AS (
+         INSERT INTO "calendar" (
+           "token",
+           "name",
+           "schoolName",
+           "url",
+           "customData",
+           "schoolId",
+           "lastUpdatedAt",
+           "syncPlannedAt",
+           "lastAccessedAt"
+         )
+         VALUES (
+           $1,
+           $2,
+           $3,
+           $4,
+           $5::json,
+           $6::uuid,
+           CAST($7 AS timestamp),
+           GREATEST(
+             COALESCE(CAST($8 AS timestamp), CAST($7 AS timestamp)),
+             CAST($7 AS timestamp) + make_interval(mins => $9)
+           ),
+           CAST($10 AS timestamp)
+         )
+         RETURNING "id"
+       ),
+       ins_content AS (
+         INSERT INTO "calendar_content" ("calendarId", "events")
+         SELECT nc."id", $11::json
+         FROM new_cal nc
+       ),
+       ins_subject AS (
+         INSERT INTO "calendar_subject" ("calendarId", "subjects")
+         SELECT nc."id", $12::json
+         FROM new_cal nc
+         WHERE $13::boolean
+       )
+       SELECT "id" FROM new_cal`,
+      [
+        params.token,
+        params.name,
+        params.schoolName,
+        params.url,
+        params.customData === null ? null : JSON.stringify(params.customData),
+        params.schoolId,
+        attemptTime,
+        params.syncPlannedAt,
+        params.minSyncIntervalMinutes,
+        params.lastAccessedAt,
+        JSON.stringify(params.events),
+        JSON.stringify(params.subjects),
+        params.subjects.length > 0,
+      ],
+    )
+    return rows[0].id
   }
 
   findDueForSync({ syncPlannedBefore, filterByTokens }: FindDueForSyncParams) {

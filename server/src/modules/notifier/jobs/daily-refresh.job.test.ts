@@ -14,14 +14,18 @@ import { NotificationSubscription } from "modules/notification-subscription/mode
 import { BackgroundSubscription } from "modules/notification-subscription/repositories/notification-subscription.repository"
 import { NotificationSubscriptionService } from "modules/notification-subscription/services/notification-subscription.service"
 import {
+  DAILY_REFRESH_BATCH_SIZE,
   DAILY_REFRESH_JOB,
   DAILY_REFRESH_PAGE_SIZE,
   DailyRefreshJob,
 } from "modules/notifier/jobs/daily-refresh.job"
 import {
+  SEND_PUSH_BATCH_JOB,
   SEND_PUSH_JOB,
+  SendPushBatchJobData,
   SendPushJobData,
 } from "modules/notifier/jobs/send-push.constants"
+import { SendPushBatchJob } from "modules/notifier/jobs/send-push-batch.job"
 import { SendPushJob } from "modules/notifier/jobs/send-push.job"
 import { NotifierModule } from "modules/notifier/notifier.module"
 import { now } from "modules/shared/dates/now"
@@ -32,7 +36,7 @@ jest.mock("modules/shared/dates/now")
 const itIs = (time: string) =>
   jest.mocked(now).mockImplementation(() => new Date(time))
 
-type Added = { name: string; data: SendPushJobData; opts: JobsOptions }
+type Added = { name: string; data: SendPushBatchJobData; opts: JobsOptions }
 
 beforeEach(() => {
   jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", true)
@@ -83,19 +87,23 @@ describe("the phones of the daily message", () => {
 
     expect(added).toEqual([
       expect.objectContaining({
-        name: SEND_PUSH_JOB,
+        name: SEND_PUSH_BATCH_JOB,
         data: {
-          subscriptionId: expected.id,
-          token: expected.fcmNotificationChannel.token,
-          calendarIds: expect.arrayContaining(
-            expected.calendars.map(({ id }) => id),
-          ),
+          recipients: [
+            {
+              subscriptionId: expected.id,
+              token: expected.fcmNotificationChannel.token,
+              calendarIds: expect.arrayContaining(
+                expected.calendars.map(({ id }) => id),
+              ),
+            },
+          ],
           push: { data: { action: "calendar_refresh" } },
           sendBefore: Date.parse("2026-12-26T05:00:00Z"),
         },
       }),
     ])
-    expect(added[0].data.calendarIds).toHaveLength(2)
+    expect(added[0].data.recipients[0].calendarIds).toHaveLength(2)
   })
 
   it("leaves out a deleted calendar, so that the sending job keeps the message", async () => {
@@ -107,7 +115,7 @@ describe("the phones of the daily message", () => {
 
     const [{ data }] = await run()
 
-    expect(data.calendarIds).toEqual([kept.id])
+    expect(data.recipients[0].calendarIds).toEqual([kept.id])
   })
 
   it.each([
@@ -167,11 +175,21 @@ describe("the daily message, sent once", () => {
       providers: [
         DailyRefreshJob,
         SendPushJob,
+        SendPushBatchJob,
         {
           provide: NotificationSubscriptionService,
           useValue: {
             findRefreshingInBackground,
             findActiveWithToken: async () => ({ refreshesInBackground: true }),
+            findActiveWithTokens: async (
+              items: Array<{ subscriptionId: string; token: string }>,
+            ) =>
+              new Map(
+                items.map(({ subscriptionId, token }) => [
+                  subscriptionId,
+                  { token, refreshesInBackground: true },
+                ]),
+              ),
           },
         },
         {
@@ -180,6 +198,14 @@ describe("the daily message, sent once", () => {
             notify: async (token: string) => {
               sent.push(token)
               return "message-id"
+            },
+            sendMulticast: async (tokens: string[]) => {
+              sent.push(...tokens)
+              return {
+                successTokens: [...tokens],
+                invalidTokens: [],
+                failedTokens: [],
+              }
             },
           },
         },
@@ -284,7 +310,9 @@ describe("the daily message, sent once", () => {
     const random = jest.spyOn(Math, "random").mockReturnValue(0.5)
     await runOnce()
     await waitUntilOnlyDelayed()
-    expect(await queue.getDelayedCount()).toBe(phones.length)
+    expect(await queue.getDelayedCount()).toBe(
+      Math.ceil(phones.length / DAILY_REFRESH_BATCH_SIZE),
+    )
     await Promise.all(servers.map((server) => server.close()))
 
     itIs("2026-12-27T04:00:00Z")
@@ -327,10 +355,56 @@ describe("the daily message, sent once", () => {
     await runOnce()
     await waitUntilOnlyDelayed()
 
-    const delays = (await queue.getDelayed()).map(({ delay }) => delay)
+    const delayed = await queue.getDelayed()
+    const delays = delayed.map(({ delay }) => delay)
+    const totalRecipients = delayed.reduce(
+      (sum, job) =>
+        sum + ((job.data as SendPushBatchJobData).recipients?.length ?? 0),
+      0,
+    )
     const minutes = new Set(delays.map((delay) => Math.floor(delay / 60_000)))
-    expect(delays.length).toBeGreaterThan(phones.length - 20)
+    expect(delayed.length).toBe(
+      Math.ceil(phones.length / DAILY_REFRESH_BATCH_SIZE),
+    )
+    expect(totalRecipients).toBe(phones.length)
     expect(Math.max(...delays)).toBeLessThan(60 * 60_000)
-    expect(minutes.size).toBeGreaterThan(50)
+    expect(minutes.size).toBeGreaterThanOrEqual(5)
+  })
+
+  it("keeps per-token claims intact when addBulk fails partway through so a retry never double-sends", async () => {
+    isSentWithoutWaiting()
+    const job = servers[0].get(DailyRefreshJob)
+    const queueService = servers[0].get(QueueService)
+    const realAddBulk = queueService.addBulk.bind(queueService)
+
+    // Simulate a partial BullMQ pipeline failure: first batch is enqueued,
+    // then addBulk throws.
+    const addBulkSpy = jest
+      .spyOn(queueService, "addBulk")
+      .mockImplementationOnce(async (jobs) => {
+        await realAddBulk(jobs.slice(0, 1))
+        throw new Error("redis pipeline error on later batch")
+      })
+
+    try {
+      await expect(job.process({ data: {} } as Job)).rejects.toThrow(
+        "redis pipeline error on later batch",
+      )
+      await waitUntilIdle()
+
+      // First batch was already delivered; its tokens must stay claimed.
+      expect(sent).toHaveLength(DAILY_REFRESH_BATCH_SIZE)
+
+      // A subsequent run (e.g. 04:30 retry) must NOT re-enqueue or double-send
+      // any of the tokens that were already claimed on the failed page.
+      addBulkSpy.mockRestore()
+      await runOnce()
+      await waitUntilIdle()
+
+      // Every delivered token was sent at most once (zero duplicates).
+      expect(new Set(sent).size).toBe(sent.length)
+    } finally {
+      addBulkSpy.mockRestore()
+    }
   })
 })

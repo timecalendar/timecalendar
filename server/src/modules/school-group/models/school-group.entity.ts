@@ -1,6 +1,9 @@
-import { Type } from "class-transformer"
-import { IsString, ValidateNested } from "class-validator"
-import { SchoolGroupItem } from "modules/school-group/models/school-group-item"
+import { ApiProperty } from "@nestjs/swagger"
+import { IsString, Validate } from "class-validator"
+import {
+  IsSchoolGroupTree,
+  SchoolGroupItem,
+} from "modules/school-group/models/school-group-item"
 import { School } from "modules/school/models/school.entity"
 import {
   Column,
@@ -20,8 +23,8 @@ export class SchoolGroup {
   school: School
 
   @Column("json")
-  @Type(() => SchoolGroupItem)
-  @ValidateNested()
+  @ApiProperty({ type: () => SchoolGroupItem, isArray: true })
+  @Validate(IsSchoolGroupTree)
   groups: SchoolGroupItem[]
 
   @Column("text")
