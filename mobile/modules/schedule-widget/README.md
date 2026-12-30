@@ -31,7 +31,7 @@ without JavaScript running. There are no Live Activities.
 - `ScheduleWidgetModule` writes the JSON to `UserDefaults(suiteName: group.<bundleIdentifier>)`,
   then calls `WidgetCenter.shared.reloadAllTimelines()`.
 - `app.plugin.js` does the Xcode-side work:
-  - copies `widget-ios/*.swift` into `ios/TimeCalendarWidget/`;
+  - copies `widget-ios/*.swift` and the privacy manifest of the widget into `ios/TimeCalendarWidget/`;
   - writes the extension's `Info.plist` and entitlements. Versions are literals equal to the
     host's, because App Store validation requires a match and `agvtool` bumps both;
   - adds the `TimeCalendarWidget` app-extension target (`<bundleIdentifier>.TimeCalendarWidget`);

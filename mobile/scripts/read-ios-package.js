@@ -233,6 +233,8 @@ function checkPart(folder, part, { app, owner, build, signed }) {
       "it is not a widget",
     )
 
+  need(files.includes("PrivacyInfo.xcprivacy"), "it has no privacy manifest")
+
   if (part.isWatch) {
     need(
       info.CFBundleSupportedPlatforms?.join() === "WatchOS" &&
@@ -253,7 +255,6 @@ function checkPart(folder, part, { app, owner, build, signed }) {
       ),
       "it is not built for both 32-bit and 64-bit watches",
     )
-    need(files.includes("PrivacyInfo.xcprivacy"), "it has no privacy manifest")
     need(
       !files.includes("Frameworks") &&
         !files.some((name) => name.endsWith(".jsbundle")) &&

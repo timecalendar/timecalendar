@@ -578,6 +578,20 @@ describe("a file that is not a package", () => {
   })
 })
 
+it("asks every part inside the iPhone app for its privacy manifest", () => {
+  for (const part of [WIDGET, WATCH, WATCH_WIDGET]) {
+    const app = writeApp(
+      ALL,
+      {},
+      path.join(folder, `${path.basename(part)}.x.app`),
+    )
+    fs.rmSync(path.join(app, part, "PrivacyInfo.xcprivacy"))
+    expect(checkPackage(app, { watch: true })).toEqual([
+      `${part}: it has no privacy manifest`,
+    ])
+  }
+})
+
 it("asks for a profile only in a signed file", () => {
   const app = writeApp(ALL, { [WATCH]: { profile: null } })
   expect(checkPackage(app, { watch: true })).toEqual([])

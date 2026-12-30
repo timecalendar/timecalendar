@@ -141,6 +141,28 @@ describe("schedule-widget app.plugin", () => {
       sources.files!.map((file) => file.comment.replaceAll('"', "")),
     ).toEqual(SWIFT_FILES.map((name) => `${name} in Sources`))
 
+    // In the widget, and in no other target: the app has its own.
+    const resources =
+      objects.PBXResourcesBuildPhase![
+        target.buildPhases!.find((phase) => phase.comment === "Resources")!
+          .value
+      ]!
+    expect(resources.files!.map((file) => file.comment)).toEqual([
+      "PrivacyInfo.xcprivacy in Resources",
+    ])
+    const { fileRef } = objects.PBXBuildFile![resources.files![0]!.value]!
+    expect(objects.PBXFileReference![fileRef as string]).toMatchObject({
+      path: "PrivacyInfo.xcprivacy",
+      lastKnownFileType: "text.xml",
+    })
+    expect(
+      Object.values(objects.PBXGroup!).filter((group) =>
+        (group.children as { value: string }[] | undefined)?.some(
+          ({ value }) => value === fileRef,
+        ),
+      ),
+    ).toEqual([expect.objectContaining({ path: "TimeCalendarWidget" })])
+
     for (const configuration of targetConfigurations(project, target)) {
       expect(configuration.buildSettings).toMatchObject({
         PRODUCT_BUNDLE_IDENTIFIER: '"com.example.app.TimeCalendarWidget"',
@@ -243,6 +265,21 @@ describe("schedule-widget app.plugin", () => {
       expect(readFileSync(join(dir, "ScheduleWidget.swift"), "utf8")).toContain(
         "@main",
       )
+      // 1C8F.1: defaults shared inside one App Group, which is all it reads.
+      expect(
+        plist.parse(readFileSync(join(dir, "PrivacyInfo.xcprivacy"), "utf8")),
+      ).toEqual({
+        NSPrivacyTracking: false,
+        NSPrivacyTrackingDomains: [],
+        NSPrivacyCollectedDataTypes: [],
+        NSPrivacyAccessedAPITypes: [
+          {
+            NSPrivacyAccessedAPIType:
+              "NSPrivacyAccessedAPICategoryUserDefaults",
+            NSPrivacyAccessedAPITypeReasons: ["1C8F.1"],
+          },
+        ],
+      })
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
