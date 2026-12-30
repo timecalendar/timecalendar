@@ -12,6 +12,7 @@ import {
   renameCalendarInput,
   schoolGroupsIcalUrlInput,
   syncCalendarsInput,
+  type SyncMode,
   validateWith,
 } from "./calendarSchemas"
 import { parseCalendarRefresh } from "./mappers/calendarRefresh"
@@ -96,6 +97,9 @@ const passthroughJsonResponse = (
   })
   const etag = readHeader(response.headers, "etag")
   if (etag) headers.set("ETag", etag)
+  if (readHeader(response.headers, "x-sync-revalidating") === "1") {
+    headers.set("X-Sync-Revalidating", "1")
+  }
   headers.set("Content-Type", "application/json; charset=utf-8")
   if (response.status === 304) {
     // Nitro/h3 rewrites 304 on POST to 200 with an empty body; return a tiny
@@ -114,10 +118,13 @@ const passthroughJsonResponse = (
   })
 }
 
-const syncTokens = async (tokens: string[]) => {
+const syncTokens = async (tokens: string[], mode?: SyncMode) => {
   const { data } = await createApiInstance(
     CalendarsApi,
-  ).syncCalendarsWithStatuses({ tokens })
+  ).syncCalendarsWithStatuses(
+    { tokens },
+    mode && mode !== "sync" ? { headers: { "X-Sync-Mode": mode } } : undefined,
+  )
   return parseCalendarRefresh(data, tokens)
 }
 
@@ -128,7 +135,7 @@ const syncTokens = async (tokens: string[]) => {
 export const refreshCalendarsFn = createServerFn({ method: "POST" })
   .validator(validateWith(syncCalendarsInput, INVALID_TOKENS_MESSAGE))
   .handler(({ data }) =>
-    syncTokens(data.tokens).catch((error: unknown) => {
+    syncTokens(data.tokens, data.mode).catch((error: unknown) => {
       throw toUserError(
         error,
         "L’actualisation a échoué. Vos cours déjà enregistrés restent affichés.",
@@ -153,6 +160,7 @@ export const refreshCalendarsRawFn = createServerFn({ method: "POST" })
           headers: {
             "Accept-Encoding": wantsGzip ? "gzip" : "identity",
             ...(data.etag ? { "If-None-Match": data.etag } : {}),
+            ...(data.mode ? { "X-Sync-Mode": data.mode } : {}),
           },
           validateStatus: (status) =>
             (status >= 200 && status < 300) || status === 304,

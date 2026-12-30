@@ -10,12 +10,17 @@ jest.mock("modules/fetch/fetchers/ical-fetcher", () => ({
     .mockImplementation(() => ({ fetch: icalFetcher.fetch })),
 }))
 
+import { randomUUID } from "node:crypto"
 import { NestExpressApplication } from "@nestjs/platform-express"
-import { Job, UnrecoverableError } from "bullmq"
+import { Job, Queue, QueueEvents, UnrecoverableError, Worker } from "bullmq"
+import * as constants from "config/constants"
+import { SYNC_QUEUE } from "config/queues"
 import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
 import {
+  SYNC_CALENDAR_JOB,
   SyncCalendarJob,
   SyncCalendarJobData,
+  syncCalendarJobOptions,
 } from "modules/calendar-sync/jobs/sync-calendar.job"
 import { CalendarSyncService } from "modules/calendar-sync/services/calendar-sync.service"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
@@ -114,5 +119,52 @@ describe("SyncCalendarJob", () => {
     await expect(job.process(buildJob(calendar.id))).resolves.toBeUndefined()
 
     expect(icalFetcher.fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("removes failed deduplicated jobs immediately so re-enqueue succeeds after a terminal failure", async () => {
+    expect(syncCalendarJobOptions.removeOnFail).toBe(true)
+    const calendar = await calendarFactory().create()
+    syncSpy
+      .mockRejectedValueOnce(
+        new CalendarSyncFailure("invalid_ical", new Error("bad feed")),
+      )
+      .mockResolvedValueOnce(undefined)
+
+    const connection = { url: constants.REDIS_URL }
+    const prefix = `test-swr-fail-${randomUUID()}`
+    const queue = new Queue<SyncCalendarJobData>(SYNC_QUEUE, {
+      connection,
+      prefix,
+    })
+    const events = new QueueEvents(SYNC_QUEUE, { connection, prefix })
+    const worker = new Worker<SyncCalendarJobData>(
+      SYNC_QUEUE,
+      (bullJob) => job.process(bullJob),
+      { connection, prefix },
+    )
+
+    try {
+      const first = await queue.add(
+        SYNC_CALENDAR_JOB,
+        { calendarId: calendar.id },
+        { jobId: calendar.id, ...syncCalendarJobOptions },
+      )
+      await expect(first.waitUntilFinished(events, 9000)).rejects.toThrow(
+        "bad feed",
+      )
+
+      // Failed job is removed immediately; re-enqueueing with the same jobId runs cleanly.
+      const second = await queue.add(
+        SYNC_CALENDAR_JOB,
+        { calendarId: calendar.id },
+        { jobId: calendar.id, ...syncCalendarJobOptions },
+      )
+      await second.waitUntilFinished(events, 9000)
+      expect(syncSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      await worker.close()
+      await queue.obliterate({ force: true })
+      await Promise.all([queue.close(), events.close()])
+    }
   })
 })

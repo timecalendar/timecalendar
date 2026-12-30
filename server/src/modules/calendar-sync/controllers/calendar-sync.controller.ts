@@ -11,7 +11,9 @@ import {
 } from "config/observability/client-requests"
 import { Request, Response } from "express"
 import {
+  parseSyncMode,
   sendSerializedCalendars,
+  SYNC_MODE_HEADER,
   withSyncAbortSignal,
 } from "modules/calendar-sync/helpers/sync-http.helper"
 import { CreateCalendarDto } from "modules/calendar-sync/models/dto/create-calendar.dto"
@@ -86,10 +88,12 @@ export class CalendarSyncController {
           "function" &&
         this.calendarSyncAllService.supportsSerializedFastPath()
 
+      const syncMode = parseSyncMode(request.headers?.[SYNC_MODE_HEADER])
       if (!useSerializedFastPath) {
         const result = await this.calendarSyncAllService.syncAllForUser(
           payload,
           { signal },
+          { syncMode },
         )
         if (typeof response?.json === "function") {
           response.status(HttpStatus.CREATED).json(result)
@@ -105,6 +109,7 @@ export class CalendarSyncController {
           {
             encoding: pickEncoding(request.headers?.["accept-encoding"]),
             ifNoneMatch: request.headers?.["if-none-match"],
+            syncMode,
           },
         )
       sendSerializedCalendars(response, HttpStatus.CREATED, serialized)

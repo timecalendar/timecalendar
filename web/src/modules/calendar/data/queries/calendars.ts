@@ -5,11 +5,12 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query"
-import { useEffect } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import type { ImportFailureReason } from "@timecalendar/client-core/import-recovery"
 import { getSchools } from "@/modules/school/data/queries/schools"
 import { openWorkspace, useWorkspaceStore } from "../../store/calendarStore"
 import type { CalendarRefresh, SchoolGroup } from "../../types"
+import type { SyncMode } from "../calendarSchemas"
 import {
   findSchoolGroupsRawFn,
   getSchoolGroupsIcalUrlFn,
@@ -21,6 +22,17 @@ import { parseCalendarRefresh } from "../mappers/calendarRefresh"
 import { mapSchoolGroups, mapSchoolOptions } from "../mappers/schools"
 
 const FIVE_MINUTES = 5 * 60_000
+
+/** Delay before polling the server's cache after an SWR response flagged `X-Sync-Revalidating: 1`. */
+export const REVALIDATION_FOLLOWUP_DELAY_MS = 2_500
+
+/** Hard cap on `cache-only` follow-up reads per SWR cycle so polling always terminates. */
+export const MAX_REVALIDATION_FOLLOWUP_ATTEMPTS = 2
+
+const manualRefetches = new Map<string, number>()
+const cacheOnlyFollowups = new Map<string, number>()
+
+const refreshKeyOf = (queryKey: readonly unknown[]) => JSON.stringify(queryKey)
 
 export const calendarKeys = {
   syncRoot: () => ["calendar-sync"] as const,
@@ -34,6 +46,10 @@ export type SyncQueryData = CalendarRefresh & {
   /** Server ETag for this response; only becomes reusable after workspace apply succeeds. */
   responseEtag?: string
   unchanged?: boolean
+  /** True while the server returned cached data and a bounded follow-up has not yet finished. */
+  revalidating?: boolean
+  /** Number of `cache-only` follow-up reads completed in the current SWR cycle. */
+  followupAttempt?: number
 }
 
 type AppliedSyncEtag = {
@@ -169,6 +185,8 @@ export type CalendarSyncHistory = {
   allSyncedAt: string | undefined
   /** Milliseconds since the epoch; 0 unless the latest request failed. */
   failedAt: number
+  /** True while a stale SWR response has not yet completed its bounded follow-up. */
+  revalidating?: boolean
 }
 
 const syncHistory = (query: {
@@ -177,6 +195,7 @@ const syncHistory = (query: {
   allSyncedAt: query.state.data?.syncedAt,
   // React Query keeps the time of an old failure after a success.
   failedAt: query.state.status === "error" ? query.state.errorUpdatedAt : 0,
+  revalidating: query.state.data?.revalidating === true,
 })
 
 /**
@@ -192,8 +211,20 @@ export function useCalendarSyncQuery(
   const activeKey = calendarKeys.sync(tokens)
   const activeKeySignature = JSON.stringify(activeKey)
   const activeTokensSignature = tokensSignature(tokens)
+  const activeKeyRef = useRef(activeKey)
+  const followupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const firedFollowupForDataRef = useRef<SyncQueryData | null>(null)
+
+  const clearPendingFollowup = useCallback(() => {
+    if (followupTimerRef.current !== null) {
+      clearTimeout(followupTimerRef.current)
+      followupTimerRef.current = null
+    }
+  }, [])
 
   useEffect(() => {
+    clearPendingFollowup()
+    firedFollowupForDataRef.current = null
     // Discard any in-flight or cached sync for a previous token set so a late
     // response or a later return to that token set cannot replay stale names.
     const isSuperseded = (query: { queryKey: readonly unknown[] }) =>
@@ -212,20 +243,45 @@ export function useCalendarSyncQuery(
         if (key !== activeTokensSignature) etagMap.delete(key)
       }
     }
-  }, [queryClient, activeKeySignature, activeTokensSignature])
+  }, [
+    queryClient,
+    activeKeySignature,
+    activeTokensSignature,
+    clearPendingFollowup,
+  ])
 
-  return useQuery({
+  const query = useQuery({
     queryKey: activeKey,
     queryFn: async ({ queryKey, client }): Promise<SyncQueryData> => {
+      const keySig = refreshKeyOf(queryKey)
+      const isManual = (manualRefetches.get(keySig) ?? 0) > 0
+      const cacheOnlyAttempt = isManual
+        ? 0
+        : (cacheOnlyFollowups.get(keySig) ?? 0)
+      const mode: SyncMode | undefined = isManual
+        ? undefined
+        : cacheOnlyAttempt > 0
+          ? "cache-only"
+          : "swr"
       const syncedAt = new Date().toISOString()
       const previous = client.getQueryData<SyncQueryData>(queryKey)
       const reusable = readReusableAppliedEtag(client, tokens, previous)
       const etag = reusable?.etag
       const answer = await refreshCalendarsRawFn({
-        data: { tokens: [...tokens], ...(etag ? { etag } : {}) },
+        data: {
+          tokens: [...tokens],
+          ...(etag ? { etag } : {}),
+          ...(mode ? { mode } : {}),
+        },
       })
       if (answer instanceof Response) {
         const responseEtag = answer.headers.get("etag") ?? undefined
+        const responseRevalidating =
+          answer.headers.get("x-sync-revalidating") === "1"
+        // Keep `revalidating: true` whenever the server still reports an active
+        // background refresh so stopping bounded follow-ups never locks out a
+        // subsequent foreground return for 15 minutes.
+        const stillRevalidating = !isManual && responseRevalidating
         const isNotModified = answer.status === 304
         const payload: unknown = isNotModified ? null : await answer.json()
         if (
@@ -242,6 +298,8 @@ export function useCalendarSyncQuery(
             syncedAt,
             unchanged: true,
             responseEtag: responseEtag ?? reusable.etag,
+            revalidating: stillRevalidating,
+            followupAttempt: cacheOnlyAttempt,
           }
         }
         // A fresh 200 supersedes any previously applied ETag until applied.
@@ -252,6 +310,8 @@ export function useCalendarSyncQuery(
           syncedAt,
           unchanged: false,
           ...(responseEtag ? { responseEtag } : {}),
+          revalidating: stillRevalidating,
+          followupAttempt: cacheOnlyAttempt,
         }
       }
       clearAppliedSyncEtag(client, tokens)
@@ -259,6 +319,8 @@ export function useCalendarSyncQuery(
         ...(answer as CalendarRefresh),
         syncedAt,
         unchanged: false,
+        revalidating: false,
+        followupAttempt: 0,
       }
     },
     enabled: tokens.length > 0,
@@ -268,9 +330,84 @@ export function useCalendarSyncQuery(
     // requests of this tab. A request already running is never doubled.
     refetchOnWindowFocus: (query) =>
       refreshesOnReturn(syncHistory(query)) ? "always" : false,
-    retry: 1,
+    retry: (failureCount) =>
+      (cacheOnlyFollowups.get(activeKeySignature) ?? 0) === 0 &&
+      failureCount < 1,
     meta: { silentError: true },
   })
+
+  const refetchRef = useRef(query.refetch)
+  useEffect(() => {
+    refetchRef.current = query.refetch
+    activeKeyRef.current = activeKey
+  }, [query.refetch, activeKey])
+
+  useEffect(() => {
+    const data = query.data
+    if (
+      tokens.length === 0 ||
+      query.isError ||
+      !data?.revalidating ||
+      firedFollowupForDataRef.current === data
+    ) {
+      return
+    }
+    const nextAttempt = (data.followupAttempt ?? 0) + 1
+    if (nextAttempt > MAX_REVALIDATION_FOLLOWUP_ATTEMPTS) return
+
+    clearPendingFollowup()
+    const timer = setTimeout(() => {
+      if (followupTimerRef.current !== timer) return
+      followupTimerRef.current = null
+      firedFollowupForDataRef.current = data
+      if (
+        queryClient.isFetching({ queryKey: activeKeyRef.current }) > 0 ||
+        (manualRefetches.get(activeKeySignature) ?? 0) > 0
+      ) {
+        return
+      }
+      cacheOnlyFollowups.set(activeKeySignature, nextAttempt)
+      void refetchRef.current().finally(() => {
+        if (cacheOnlyFollowups.get(activeKeySignature) === nextAttempt) {
+          cacheOnlyFollowups.delete(activeKeySignature)
+        }
+      })
+    }, REVALIDATION_FOLLOWUP_DELAY_MS)
+    followupTimerRef.current = timer
+
+    return () => {
+      if (followupTimerRef.current === timer) {
+        clearTimeout(timer)
+        followupTimerRef.current = null
+      }
+    }
+  }, [
+    query.data,
+    query.isError,
+    queryClient,
+    activeKeySignature,
+    tokens.length,
+    clearPendingFollowup,
+  ])
+
+  const refreshNow = async () => {
+    clearPendingFollowup()
+    cacheOnlyFollowups.delete(activeKeySignature)
+    if (tokens.length === 0) return query.refetch()
+    manualRefetches.set(
+      activeKeySignature,
+      (manualRefetches.get(activeKeySignature) ?? 0) + 1,
+    )
+    try {
+      return await query.refetch()
+    } finally {
+      const next = (manualRefetches.get(activeKeySignature) ?? 1) - 1
+      if (next <= 0) manualRefetches.delete(activeKeySignature)
+      else manualRefetches.set(activeKeySignature, next)
+    }
+  }
+
+  return { ...query, refreshNow }
 }
 
 /**

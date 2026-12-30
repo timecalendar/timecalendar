@@ -34,12 +34,33 @@ export const withSyncAbortSignal = async <T>(
   }
 }
 
+export type SyncMode = "sync" | "swr" | "cache-only"
+
+export const SYNC_MODE_HEADER = "x-sync-mode"
+export const SYNC_REVALIDATING_HEADER = "X-Sync-Revalidating"
+
+/**
+ * Parses `X-Sync-Mode` without rejecting unknown values: older servers ignore
+ * unknown headers and newer ones safely fall back to synchronous refresh.
+ */
+export const parseSyncMode = (
+  header: string | string[] | undefined,
+): SyncMode => {
+  const raw = Array.isArray(header) ? header[0] : header
+  const normalized = raw?.trim().toLowerCase()
+  if (normalized === "swr" || normalized === "cache-only") return normalized
+  return "sync"
+}
+
 export const sendSerializedCalendars = (
   response: Response,
   status: number,
   payload: SerializedCalendarsPayload,
 ): void => {
   response.setHeader("ETag", payload.etag)
+  if (payload.revalidating) {
+    response.setHeader(SYNC_REVALIDATING_HEADER, "1")
+  }
   if (typeof response.vary === "function") {
     response.vary("Accept-Encoding")
   } else {

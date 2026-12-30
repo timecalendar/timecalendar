@@ -5,7 +5,11 @@ import { onOnlineRegained } from "@/api/query-managers"
 import { findAll } from "@/features/calendar-sources/data/user-calendars"
 import { readRefreshProblems } from "@/features/calendar-sources/data/user-calendars/refresh-problems"
 
-import { isPassiveRefreshDue, useSyncCalendars } from "./sync"
+import {
+  cancelRevalidationFollowup,
+  isPassiveRefreshDue,
+  useSyncCalendars,
+} from "./sync"
 
 // The startup sync trigger (design D5): a fire-and-forget sync kicked once at app
 // start, mirroring `void runMigrations()` / `import "@/i18n"`. Because the sync is
@@ -36,7 +40,7 @@ export function useStartupSync(): void {
     let backgrounded = AppState.currentState === "background"
 
     const refresh = async (): Promise<void> => {
-      await syncRef.current()
+      await syncRef.current({ staleWhileRevalidate: true })
     }
     const refreshWhenDue = async (): Promise<void> => {
       const isDue = await isPassiveRefreshDue()
@@ -90,6 +94,7 @@ export function useStartupSync(): void {
     )
     return () => {
       mounted = false
+      cancelRevalidationFollowup()
       reconnect()
       subscription.remove()
     }

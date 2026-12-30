@@ -8,7 +8,11 @@ import type {
   SyncCalendarsDto,
   SyncCalendarsV1Response,
 } from "@/api/generated/timeCalendar.schemas"
-import { ApiError, readResponseEtag } from "@/api/mutator"
+import {
+  ApiError,
+  readResponseEtag,
+  readResponseRevalidating,
+} from "@/api/mutator"
 import { isScreenshotDemoActive } from "@/config/screenshot-mode"
 import { refreshNewestPage } from "@/features/activity"
 import {
@@ -36,6 +40,14 @@ import { readRefreshAnswer } from "./refresh-answer"
 import { commitSync, readPopulatedCalendarIds } from "./repository"
 import { tryDtoToRow } from "./types"
 
+export type SyncMode = "sync" | "swr" | "cache-only"
+
+/** Delay before polling the server's cache after an SWR response flagged `X-Sync-Revalidating: 1`. */
+export const REVALIDATION_FOLLOWUP_DELAY_MS = 2_500
+
+/** Hard cap on `cache-only` follow-up reads per SWR cycle so polling always terminates. */
+export const MAX_REVALIDATION_FOLLOWUP_ATTEMPTS = 2
+
 export type CalendarSyncOutcome =
   | {
       status: "events-ready"
@@ -44,6 +56,8 @@ export type CalendarSyncOutcome =
       received: ReadonlySet<string>
       /** True when the server answered 304 Not Modified and SQLite was already up to date. */
       notModified?: true
+      /** True when the server returned cached data while a background revalidation is running. */
+      revalidating?: true
       /**
        * For a refresh in the background only: when it began to write the classes, in
        * milliseconds since 1970.
@@ -57,6 +71,17 @@ export type CalendarSyncOutcome =
 
 export interface CalendarSyncOptions {
   freshAfterCurrent?: boolean
+  /**
+   * Serve the server's saved classes right away when a calendar is due and let
+   * the server refresh it in the background. Used for automatic startup and
+   * foreground refreshes; manual pull-to-refresh leaves it off.
+   */
+  staleWhileRevalidate?: boolean
+  /**
+   * Read-only cache follow-up after an SWR response carried `X-Sync-Revalidating: 1`.
+   * Sends `X-Sync-Mode: cache-only` so the server never enqueues another revalidation.
+   */
+  cacheOnly?: boolean
 }
 
 /** When a refresh in the background must stop writing. */
@@ -85,6 +110,7 @@ export interface UseSyncCalendars {
 interface SyncPass {
   run: () => Promise<CalendarSyncOutcome>
   background: BackgroundLimits | undefined
+  syncMode: SyncMode
 }
 
 interface HeldPass {
@@ -94,9 +120,69 @@ interface HeldPass {
 
 let activePass: HeldPass | null = null
 let queuedFreshPass: HeldPass | null = null
+let revalidationFollowupTimer: ReturnType<typeof setTimeout> | null = null
+let revalidationFollowupAttempt = 0
+let revalidationGeneration = 0
 
 const isInBackground = ({ background }: SyncPass): boolean =>
   background !== undefined
+
+const resolveSyncMode = (
+  options: Pick<CalendarSyncOptions, "staleWhileRevalidate" | "cacheOnly">,
+  background?: BackgroundLimits,
+): SyncMode => {
+  if (background !== undefined) return "sync"
+  if (options.cacheOnly) return "cache-only"
+  if (options.staleWhileRevalidate) return "swr"
+  return "sync"
+}
+
+const buildSyncHeaders = (
+  ifNoneMatch?: string,
+  syncMode?: SyncMode,
+): Record<string, string> | undefined => {
+  const headers: Record<string, string> = {}
+  if (ifNoneMatch) headers["If-None-Match"] = ifNoneMatch
+  if (syncMode === "swr" || syncMode === "cache-only") {
+    headers["X-Sync-Mode"] = syncMode
+  }
+  return Object.keys(headers).length > 0 ? headers : undefined
+}
+
+/** Cancels any pending `cache-only` follow-up poll scheduled after an SWR response. */
+export function cancelRevalidationFollowup(): void {
+  revalidationGeneration += 1
+  revalidationFollowupAttempt = 0
+  if (revalidationFollowupTimer !== null) {
+    clearTimeout(revalidationFollowupTimer)
+    revalidationFollowupTimer = null
+  }
+}
+
+function scheduleRevalidationFollowup(
+  generation: number,
+  nextAttempt: number,
+): void {
+  if (nextAttempt > MAX_REVALIDATION_FOLLOWUP_ATTEMPTS) return
+  if (generation !== revalidationGeneration) return
+  if (revalidationFollowupTimer !== null) {
+    clearTimeout(revalidationFollowupTimer)
+    revalidationFollowupTimer = null
+  }
+  revalidationFollowupAttempt = nextAttempt
+  const timer = setTimeout(() => {
+    if (
+      revalidationFollowupTimer !== timer ||
+      generation !== revalidationGeneration
+    ) {
+      return
+    }
+    revalidationFollowupTimer = null
+    if (activePass !== null || queuedFreshPass !== null) return
+    void syncCalendars({ cacheOnly: true }).catch(() => undefined)
+  }, REVALIDATION_FOLLOWUP_DELAY_MS)
+  revalidationFollowupTimer = timer
+}
 
 // Startup and manual refreshes use different hook instances. Only the first
 // download needs to show progress across screens.
@@ -113,6 +199,9 @@ export const useCalendarSyncRunning = () =>
   useSyncExternalStore(subscribe, running)
 
 function startPass(pass: SyncPass): Promise<CalendarSyncOutcome> {
+  if (!isInBackground(pass) && pass.syncMode !== "cache-only") {
+    cancelRevalidationFollowup()
+  }
   const started = { pass, outcome: pass.run() }
   activePass = started
   for (const listener of listeners) listener()
@@ -124,11 +213,24 @@ function startPass(pass: SyncPass): Promise<CalendarSyncOutcome> {
   return started.outcome
 }
 
+const passStrength = (pass: SyncPass): number => {
+  if (pass.background !== undefined) return 0
+  if (pass.syncMode === "cache-only") return 1
+  if (pass.syncMode === "swr") return 2
+  return 3
+}
+
 /** The pass that is enough for both. */
 function pickPass(one: SyncPass, other: SyncPass): SyncPass {
-  if (!one.background) return one
-  if (!other.background) return other
-  return one.background.until >= other.background.until ? one : other
+  const oneStrength = passStrength(one)
+  const otherStrength = passStrength(other)
+  if (oneStrength !== otherStrength) {
+    return oneStrength > otherStrength ? one : other
+  }
+  if (one.background && other.background) {
+    return one.background.until >= other.background.until ? one : other
+  }
+  return one
 }
 
 function coordinateSync(
@@ -136,7 +238,8 @@ function coordinateSync(
   options: CalendarSyncOptions,
 ): Promise<CalendarSyncOutcome> {
   if (activePass === null) return startPass(pass)
-  // A pass in the background is not enough for a normal refresh.
+  // A weaker pass (background, cache-only, or automatic SWR) is not enough for
+  // a stronger refresh (such as a manual synchronous refresh).
   const canJoin = pickPass(activePass.pass, pass) === activePass.pass
   if (canJoin && !options.freshAfterCurrent) return activePass.outcome
   if (queuedFreshPass !== null) {
@@ -237,6 +340,7 @@ const readReusableSyncEtag = (
 
 /** Test-only reset for the module coordinator; production callers never need it. */
 export function resetCalendarSyncCoordinatorForTests(): void {
+  cancelRevalidationFollowup()
   activePass = null
   queuedFreshPass = null
   downloadCount = 0
@@ -268,14 +372,17 @@ export async function isPassiveRefreshDue(): Promise<boolean> {
 type AskServer = (input: {
   data: SyncCalendarsDto
   ifNoneMatch?: string
+  syncMode?: SyncMode
 }) => Promise<SyncCalendarsV1Response>
 
 /** One refresh: the same steps for a screen and without one. */
 function passThatAsks(
   askServer: AskServer,
   background?: BackgroundLimits,
+  syncMode: SyncMode = "sync",
 ): SyncPass {
   const isSeen = background === undefined
+  const effectiveSyncMode: SyncMode = isSeen ? syncMode : "sync"
   // The clock last: the other check reads the database, and iOS can stop the app in it.
   const mustStop = (): boolean =>
     background !== undefined &&
@@ -287,7 +394,10 @@ function passThatAsks(
   const failed = (
     reason: Extract<CalendarSyncOutcome, { status: "failed" }>["reason"],
   ): CalendarSyncOutcome => {
-    if (isSeen) recordRefreshFailure()
+    if (isSeen) {
+      revalidationFollowupAttempt = 0
+      recordRefreshFailure()
+    }
     return { status: "failed", reason }
   }
 
@@ -299,6 +409,31 @@ function passThatAsks(
         received: new Set(),
       }
     }
+    const passGeneration = revalidationGeneration
+    const finalizeForegroundFreshness = (
+      isRevalidating: boolean,
+      calendarIds: readonly string[],
+    ): boolean => {
+      if (!isSeen) return false
+      if (isRevalidating && effectiveSyncMode !== "sync") {
+        const nextAttempt =
+          effectiveSyncMode === "cache-only"
+            ? revalidationFollowupAttempt + 1
+            : 1
+        if (nextAttempt <= MAX_REVALIDATION_FOLLOWUP_ATTEMPTS) {
+          scheduleRevalidationFollowup(passGeneration, nextAttempt)
+        } else {
+          // Stop bounded polling after max attempts, but do NOT mark fresh for
+          // 15 minutes while the server still reports an in-progress refresh.
+          revalidationFollowupAttempt = 0
+        }
+        return true
+      }
+      revalidationFollowupAttempt = 0
+      recordRefreshSuccess(calendarIds)
+      return false
+    }
+
     try {
       // It may have waited behind another refresh.
       if (mustStop()) return failed("remote-read")
@@ -313,6 +448,9 @@ function passThatAsks(
         rawResponse = await askServer({
           data: { tokens },
           ...(reusableEtag ? { ifNoneMatch: reusableEtag.etag } : {}),
+          ...(effectiveSyncMode !== "sync"
+            ? { syncMode: effectiveSyncMode }
+            : {}),
         })
       } catch (error) {
         if (
@@ -329,20 +467,30 @@ function passThatAsks(
             tokens = calendars.map((calendar) => calendar.token)
             if (tokens.length === 0) return { status: "no-calendars" }
             dbGenerationBefore = readCalendarSyncDbGeneration()
-            rawResponse = await askServer({ data: { tokens } })
+            rawResponse = await askServer({
+              data: { tokens },
+              ...(effectiveSyncMode !== "sync"
+                ? { syncMode: effectiveSyncMode }
+                : {}),
+            })
           } else {
             if (error.etag && error.etag !== reusableEtag.etag) {
               saveSyncEtag({ ...reusableEtag, etag: error.etag })
             }
             downloadCount += 1
-            if (isSeen) void refreshNewestPage({ force: true })
-            if (isSeen)
-              recordRefreshSuccess(calendars.map((calendar) => calendar.id))
+            if (isSeen && effectiveSyncMode !== "cache-only") {
+              void refreshNewestPage({ force: true })
+            }
+            const stillRevalidating = finalizeForegroundFreshness(
+              error.revalidating === true,
+              calendars.map((calendar) => calendar.id),
+            )
             return {
               status: "events-ready",
               metadata: "current",
               received: new Set(reusableEtag.receivedIds),
               notModified: true,
+              ...(stillRevalidating ? { revalidating: true } : {}),
               ...(!isSeen && { savedAt: Date.now(), hasNameError: false }),
             }
           }
@@ -352,6 +500,7 @@ function passThatAsks(
       }
 
       const responseEtag = readResponseEtag(rawResponse)
+      const responseRevalidating = readResponseRevalidating(rawResponse)
       const answer = readRefreshAnswer(
         rawResponse,
         new Map(calendars.map(({ id, token }) => [token, id])),
@@ -363,10 +512,12 @@ function passThatAsks(
       const ready = (
         metadata: "current" | "stale",
         hasNameError = false,
+        stillRevalidating = false,
       ): CalendarSyncOutcome => ({
         status: "events-ready",
         metadata,
         received,
+        ...(stillRevalidating ? { revalidating: true } : {}),
         ...(!isSeen && { savedAt, hasNameError }),
       })
       try {
@@ -447,7 +598,10 @@ function passThatAsks(
         clearSyncEtag()
         report(error, "calendar/sync-names")
         // The events are stored but a new name is not: retried like a failure.
-        if (isSeen) recordRefreshFailure()
+        if (isSeen) {
+          revalidationFollowupAttempt = 0
+          recordRefreshFailure()
+        }
         // Event readiness is established by the committed replace. Activity is an
         // isolated fire-and-forget consequence and still runs even when name
         // convergence fails.
@@ -475,15 +629,18 @@ function passThatAsks(
       // isolated fire-and-forget consequence and cannot change this outcome.
       if (isSeen) void refreshNewestPage({ force: true })
 
-      if (isSeen) recordRefreshSuccess(calendars.map((calendar) => calendar.id))
-      return ready("current")
+      const stillRevalidating = finalizeForegroundFreshness(
+        responseRevalidating,
+        calendars.map((calendar) => calendar.id),
+      )
+      return ready("current", false, stillRevalidating)
     } catch {
       // Token reads, remote fetches and unclear answers are recoverable. They never
       // enter the transactional replacement, so last-good offline rows remain intact.
       return failed("remote-read")
     }
   }
-  return { run, background }
+  return { run, background, syncMode: effectiveSyncMode }
 }
 
 /** In the background, the message that started the app leaves little time. */
@@ -536,20 +693,25 @@ const askInBackground =
 export const syncCalendars = ({
   background,
   ...options
-}: BackgroundSyncOptions = {}): Promise<CalendarSyncOutcome> =>
-  coordinateSync(
+}: BackgroundSyncOptions = {}): Promise<CalendarSyncOutcome> => {
+  const syncMode = resolveSyncMode(options, background)
+  return coordinateSync(
     background === undefined
-      ? passThatAsks(({ data, ifNoneMatch }) =>
-          calendarSyncV1ControllerSyncCalendarsWithStatuses(
-            data,
-            ifNoneMatch
-              ? { headers: { "If-None-Match": ifNoneMatch } }
-              : undefined,
-          ),
+      ? passThatAsks(
+          ({ data, ifNoneMatch, syncMode: mode }) => {
+            const headers = buildSyncHeaders(ifNoneMatch, mode)
+            return calendarSyncV1ControllerSyncCalendarsWithStatuses(
+              data,
+              headers ? { headers } : undefined,
+            )
+          },
+          undefined,
+          syncMode,
         )
       : passThatAsks(askInBackground(background), background),
     options,
   )
+}
 
 /**
  * Request options shared with the generated screen mutation hook. Safe because
@@ -563,9 +725,10 @@ type ScreenMutateAsync = ReturnType<
 
 const makeScreenAsker =
   (mutateAsync: ScreenMutateAsync): AskServer =>
-  async ({ data, ifNoneMatch }) => {
-    if (ifNoneMatch) {
-      screenSyncRequestOptions.headers = { "If-None-Match": ifNoneMatch }
+  async ({ data, ifNoneMatch, syncMode }) => {
+    const headers = buildSyncHeaders(ifNoneMatch, syncMode)
+    if (headers) {
+      screenSyncRequestOptions.headers = headers
     } else {
       delete screenSyncRequestOptions.headers
     }
@@ -593,8 +756,9 @@ export function useSyncCalendars(): UseSyncCalendars {
   ): Promise<CalendarSyncOutcome> => {
     setIsSyncing(true)
     setFailedAt(null)
+    const syncMode = resolveSyncMode(options)
     return coordinateSync(
-      passThatAsks(makeScreenAsker(mutateAsync)),
+      passThatAsks(makeScreenAsker(mutateAsync), undefined, syncMode),
       options,
     ).then(
       (outcome) => {

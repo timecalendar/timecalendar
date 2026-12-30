@@ -30,6 +30,9 @@ const ETAG_MAX_LENGTH = 256
 // Printable ASCII without CR/LF so forwarding to `If-None-Match` cannot inject headers.
 const ETAG_RE = /^[\x21-\x7E ]+$/
 
+export const syncModeSchema = z.enum(["sync", "swr", "cache-only"])
+export type SyncMode = z.infer<typeof syncModeSchema>
+
 export const syncCalendarsInput = z
   .object({
     // Undoing a removal can bring a workspace over its limit.
@@ -38,10 +41,12 @@ export const syncCalendarsInput = z
       .min(1)
       .max(2 * MAX_CALENDARS),
     etag: z.string().min(1).max(ETAG_MAX_LENGTH).regex(ETAG_RE).optional(),
+    mode: syncModeSchema.optional(),
   })
-  .transform(({ tokens, etag }) => ({
+  .transform(({ tokens, etag, mode }) => ({
     tokens: [...new Set(tokens)],
     ...(etag ? { etag } : {}),
+    ...(mode && mode !== "sync" ? { mode } : {}),
   }))
 
 export const renameCalendarInput = z.object({

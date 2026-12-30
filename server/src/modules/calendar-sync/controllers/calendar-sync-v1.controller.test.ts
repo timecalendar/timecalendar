@@ -1,8 +1,17 @@
-import { Logger } from "@nestjs/common"
+import { QueueService } from "@lyrolab/nest-shared/queue"
+import { Logger, ValidationPipe } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
+import { Job } from "bullmq"
+import { IsArray, IsBoolean, IsString, ValidateIf } from "class-validator"
 import { subDays, subMinutes } from "date-fns"
 import request from "lib/supertest"
 import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
+import {
+  SYNC_CALENDAR_JOB,
+  SyncCalendarJob,
+  SyncCalendarJobData,
+  syncCalendarJobOptions,
+} from "modules/calendar-sync/jobs/sync-calendar.job"
 import { ActiveUsersMetricsService } from "modules/calendar-sync/services/active-users-metrics.service"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
@@ -222,6 +231,325 @@ describe("CalendarSyncV1Controller", () => {
     it.each(["yes", null])("refuses %j", async (background) => {
       const calendar = await createCalendar()
       await refresh(calendar, { background }).expect(400)
+    })
+
+    it("serves saved classes, returns X-Sync-Revalidating, and enqueues background refresh with X-Sync-Mode: swr", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const countStudent = jest.spyOn(
+        app.get(ActiveUsersMetricsService),
+        "recordSync",
+      )
+      const calendar = await createCalendar(isDue)
+
+      const { body, headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
+
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(headers["x-sync-revalidating"]).toBe("1")
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(addBulk).toHaveBeenCalledWith([
+        {
+          name: SYNC_CALENDAR_JOB,
+          data: { calendarId: calendar.id },
+          opts: { jobId: calendar.id, ...syncCalendarJobOptions },
+        },
+      ])
+      expect(countStudent).toHaveBeenCalledWith([calendar.token])
+      const { lastAccessedAt } = await reload(calendar)
+      expect(lastAccessedAt!.getTime()).toBeGreaterThan(
+        isDue.lastAccessedAt.getTime(),
+      )
+    })
+
+    it("returns X-Sync-Revalidating on 304 Not Modified when SWR enqueues background refresh", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const calendar = await createCalendar(isDue)
+
+      const first = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
+      const etag = first.headers["etag"]
+      expect(etag).toBeTruthy()
+      expect(first.headers["x-sync-revalidating"]).toBe("1")
+
+      const conditional = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .set("If-None-Match", etag)
+        .expect(304)
+
+      expect(conditional.headers["etag"]).toBe(etag)
+      expect(conditional.headers["x-sync-revalidating"]).toBe("1")
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(addBulk).toHaveBeenCalledTimes(2)
+    })
+
+    it("keeps request body compatible with old strict forbidNonWhitelisted validation", async () => {
+      class OldSyncCalendarsDto {
+        @IsArray()
+        @IsString({ each: true })
+        tokens!: string[]
+
+        @ValidateIf((_, value) => value !== undefined)
+        @IsBoolean()
+        background?: boolean
+      }
+
+      const strictPipe = new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      })
+      const calendar = await createCalendar(isDue)
+      const swrBody = { tokens: [calendar.token] }
+
+      await expect(
+        strictPipe.transform(swrBody, {
+          type: "body",
+          metatype: OldSyncCalendarsDto,
+        }),
+      ).resolves.toMatchObject({ tokens: [calendar.token] })
+
+      // Unknown body fields like `staleWhileRevalidate` are rejected with 400.
+      await refresh(calendar, { staleWhileRevalidate: true }).expect(400)
+    })
+
+    it("still syncs synchronously when X-Sync-Mode is absent or unknown", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const calendar = await createCalendar(isDue)
+
+      const { headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "sync")
+        .expect(status)
+
+      expect(fetchEvents).toHaveBeenCalledTimes(1)
+      expect(addBulk).not.toHaveBeenCalled()
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
+    })
+
+    it("still syncs synchronously for a calendar with no saved content", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const calendar = await createCalendar(isDue)
+      await dataSource
+        .getRepository(CalendarContent)
+        .delete({ calendar: { id: calendar.id } })
+      fetchEvents.mockResolvedValue([
+        fetcherCalendarEventFactory.build({ uid: "class-1" }),
+      ])
+
+      const { body, headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
+
+      expect(fetchEvents).toHaveBeenCalledTimes(1)
+      expect(addBulk).not.toHaveBeenCalled()
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+    })
+
+    it("returns saved classes without X-Sync-Revalidating when enqueueing background refresh fails", async () => {
+      jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockRejectedValue(new Error("Redis unavailable"))
+      const log = jest.spyOn(Logger.prototype, "error").mockReturnValue()
+      const calendar = await createCalendar(isDue)
+
+      const { body, headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
+
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(log).toHaveBeenCalledWith(
+        "Background calendar refresh enqueue failed: Error",
+      )
+    })
+
+    it("enqueues nothing when both background and X-Sync-Mode: swr are set", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const calendar = await createCalendar(isDue)
+
+      const { headers } = await refresh(calendar, { background: true })
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
+
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(addBulk).not.toHaveBeenCalled()
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
+    })
+
+    it("serves read-only cache without fetching or enqueueing with X-Sync-Mode: cache-only", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const countStudent = jest.spyOn(
+        app.get(ActiveUsersMetricsService),
+        "recordSync",
+      )
+      const calendar = await createCalendar(isDue)
+      const before = await reload(calendar)
+
+      const { body, headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(addBulk).not.toHaveBeenCalled()
+      expect(countStudent).not.toHaveBeenCalled()
+      expect(await reload(calendar)).toEqual(before)
+    })
+
+    it("makes a manual refresh wait for an active SWR worker holding syncPlannedAt and return updated content", async () => {
+      const calendar = await createCalendar(isDue)
+      let releaseUpstream!: () => void
+      const upstreamStarted = new Promise<void>((resolve) => {
+        fetchEvents.mockImplementationOnce(
+          () =>
+            new Promise((resolveFetch) => {
+              resolve()
+              releaseUpstream = () =>
+                resolveFetch([
+                  fetcherCalendarEventFactory.build({
+                    uid: "class-updated",
+                    location: "Room B2",
+                  }),
+                ])
+            }),
+        )
+      })
+
+      const workerPromise = app.get(SyncCalendarJob).process({
+        data: { calendarId: calendar.id },
+      } as Job<SyncCalendarJobData>)
+      await upstreamStarted
+
+      // Worker has already moved syncPlannedAt forward while upstream is in flight.
+      const claimedRow = await reload(calendar)
+      expect(claimedRow.syncPlannedAt.getTime()).toBeGreaterThan(Date.now())
+
+      // A cache-only follow-up while worker is active observes X-Sync-Revalidating: 1.
+      const duringWorker = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+      expect(duringWorker.headers["x-sync-revalidating"]).toBe("1")
+      expect(duringWorker.body.calendars ?? duringWorker.body).toEqual([
+        withItsClass(calendar),
+      ])
+
+      // A manual (non-SWR) refresh waits for the worker instead of returning stale rows.
+      let manualDone = false
+      const manualPromise = refresh(calendar, {})
+        .expect(status)
+        .then((res) => {
+          manualDone = true
+          return res
+        })
+
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      expect(manualDone).toBe(false)
+
+      releaseUpstream()
+      const [, manualRes] = await Promise.all([workerPromise, manualPromise])
+      const returned = manualRes.body.calendars ?? manualRes.body
+      expect(returned).toHaveLength(1)
+      expect(returned[0].events).toEqual([
+        expect.objectContaining({
+          uid: "class-updated",
+          location: "Room B2",
+        }),
+      ])
+      expect(manualRes.headers["x-sync-revalidating"]).toBeUndefined()
+
+      // Once worker finishes, cache-only no longer sets X-Sync-Revalidating.
+      const afterWorker = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+      expect(afterWorker.headers["x-sync-revalidating"]).toBeUndefined()
+    })
+
+    it("returns X-Sync-Revalidating on a cache-only poll while the SWR job is still queued in BullMQ", async () => {
+      jest.spyOn(app.get(QueueService), "addBulk").mockResolvedValue([])
+      const calendar = await createCalendar(isDue)
+
+      // 1. SWR enqueues the job; worker has NOT started executing yet.
+      const swrRes = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
+      expect(swrRes.headers["x-sync-revalidating"]).toBe("1")
+
+      // 2. A cache-only poll while the job is still waiting in BullMQ observes X-Sync-Revalidating: 1.
+      const whileQueued = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+      expect(whileQueued.headers["x-sync-revalidating"]).toBe("1")
+      expect(fetchEvents).not.toHaveBeenCalled()
+
+      // 3. Once the worker finishes, the queued marker is cleared.
+      fetchEvents.mockResolvedValueOnce([
+        fetcherCalendarEventFactory.build({ uid: "class-after-queue" }),
+      ])
+      await app.get(SyncCalendarJob).process({
+        data: { calendarId: calendar.id },
+      } as Job<SyncCalendarJobData>)
+
+      const afterRun = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+      expect(afterRun.headers["x-sync-revalidating"]).toBeUndefined()
+    })
+
+    it("bounds stalled addBulk enqueue latency and handles late rejections without blocking cached data", async () => {
+      let rejectLater!: (error: Error) => void
+      jest.spyOn(app.get(QueueService), "addBulk").mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            rejectLater = reject
+          }),
+      )
+      const warnLog = jest.spyOn(Logger.prototype, "warn").mockReturnValue()
+      const errorLog = jest.spyOn(Logger.prototype, "error").mockReturnValue()
+      const calendar = await createCalendar(isDue)
+
+      const startedAt = Date.now()
+      const { body, headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
+      const elapsedMs = Date.now() - startedAt
+
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
+      expect(elapsedMs).toBeLessThan(2_000)
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(warnLog).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "Background calendar refresh enqueue timed out",
+        ),
+      )
+
+      // Late rejection after the timeout must be caught cleanly (no unhandledRejection)
+      // and clear the queued marker.
+      rejectLater(new Error("Redis connection reset"))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(errorLog).toHaveBeenCalledWith(
+        "Background calendar refresh enqueue failed: Error",
+      )
+      const afterLateFailure = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+      expect(afterLateFailure.headers["x-sync-revalidating"]).toBeUndefined()
     })
   })
 

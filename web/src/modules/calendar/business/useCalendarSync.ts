@@ -22,8 +22,10 @@ const shownTimetables = ({
   calendars.map(({ token }) => ({ lastSyncedAt: eventCache[token]?.syncedAt }))
 
 // The store is read when the event happens, so a success that another tab just
-// wrote counts too.
+// wrote counts too. A stale-while-revalidate response whose follow-up has not
+// finished never locks out foreground refreshes for 15 minutes.
 const refreshesOnReturn = (history: CalendarSyncHistory) =>
+  Boolean(history.revalidating) ||
   isRefreshDue({
     ...history,
     calendars: shownTimetables(useWorkspaceStore.getState()),
@@ -71,7 +73,10 @@ export function useCalendarSync() {
     }
   }, [query.data, queryClient, tokens])
 
-  const unchangedSyncedAt = query.data?.unchanged ? query.data.syncedAt : null
+  const unchangedSyncedAt =
+    query.data?.unchanged && !query.data.revalidating
+      ? query.data.syncedAt
+      : null
   const lastSyncedAt = useMemo(() => {
     const times = shownTimetables({ calendars, eventCache })
       .map(({ lastSyncedAt: time }) => time)
@@ -86,6 +91,6 @@ export function useCalendarSync() {
     isFetching: query.isFetching,
     isError: query.isError,
     lastSyncedAt,
-    refetch: query.refetch,
+    refetch: query.refreshNow,
   }
 }

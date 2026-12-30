@@ -130,9 +130,11 @@ describe("CalendarWorkspacePage", () => {
 
   it("syncs the saved calendars in the background", async () => {
     let requested: unknown = null
+    let syncMode: string | null = null
     server.use(
       http.post(`${TEST_API_URL}/v1/calendars/sync`, async ({ request }) => {
         requested = await request.json()
+        syncMode = request.headers.get("x-sync-mode")
         return HttpResponse.json(
           refreshAnswer([
             {
@@ -159,6 +161,7 @@ describe("CalendarWorkspacePage", () => {
       ).toHaveLength(1),
     )
     expect(requested).toEqual({ tokens: [TOKEN] })
+    expect(syncMode).toBe("swr")
     // A sync converges the calendar name from the server.
     expect(useWorkspaceStore.getState().calendars[0]?.name).toBe("Serveur")
     expect(await within(sidebar()).findByText("Serveur")).toBeVisible()

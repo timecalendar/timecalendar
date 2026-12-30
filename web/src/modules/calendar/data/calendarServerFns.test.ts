@@ -264,6 +264,62 @@ describe("refreshCalendarsRawFn", () => {
     expect(seenIfNoneMatch).toEqual([null, ETAG])
   })
 
+  it("forwards X-Sync-Mode header without adding unknown body fields and passes through X-Sync-Revalidating on 200 and 304", async () => {
+    const ETAG = '"swr-etag-1"'
+    const seen: Array<{
+      body: unknown
+      syncMode: string | null
+      ifNoneMatch: string | null
+    }> = []
+    server.use(
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, async ({ request }) => {
+        const body = await request.json()
+        const syncMode = request.headers.get("x-sync-mode")
+        const ifNoneMatch = request.headers.get("if-none-match")
+        seen.push({ body, syncMode, ifNoneMatch })
+        if (ifNoneMatch === ETAG) {
+          return new HttpResponse(null, {
+            status: 304,
+            headers: {
+              ETag: ETAG,
+              "Cache-Control": "no-store",
+              "X-Sync-Revalidating": "1",
+            },
+          })
+        }
+        return HttpResponse.json(
+          {
+            calendars: [],
+            statuses: [{ token: TOKEN, status: "found" }],
+          },
+          {
+            headers: {
+              ETag: ETAG,
+              "Cache-Control": "no-store",
+              "X-Sync-Revalidating": "1",
+            },
+          },
+        )
+      }),
+    )
+
+    const swrRes = await refreshCalendarsRawFn({
+      data: { tokens: [TOKEN], mode: "swr" },
+    })
+    expect(swrRes.headers.get("x-sync-revalidating")).toBe("1")
+
+    const followupRes = await refreshCalendarsRawFn({
+      data: { tokens: [TOKEN], etag: ETAG, mode: "cache-only" },
+    })
+    expect(followupRes.headers.get("x-sync-revalidating")).toBe("1")
+    expect(await followupRes.json()).toEqual({ unchanged: true })
+
+    expect(seen).toEqual([
+      { body: { tokens: [TOKEN] }, syncMode: "swr", ifNoneMatch: null },
+      { body: { tokens: [TOKEN] }, syncMode: "cache-only", ifNoneMatch: ETAG },
+    ])
+  })
+
   it("rejects header-injection characters in etag without calling the backend", async () => {
     const handler = vi.fn()
     server.use(http.post(`${TEST_API_URL}/v1/calendars/sync`, handler))

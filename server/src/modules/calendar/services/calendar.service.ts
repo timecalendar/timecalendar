@@ -43,12 +43,14 @@ export type SerializedCalendarsBodyPayload = {
   etag: string
   body: Buffer
   encoding: ContentEncoding
+  revalidating?: boolean
 }
 
 export type SerializedCalendarsPayload =
   | {
       notModified: true
       etag: string
+      revalidating?: boolean
     }
   | SerializedCalendarsBodyPayload
 

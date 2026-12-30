@@ -15,6 +15,7 @@ import { CalendarModule } from "modules/calendar/calendar.module"
 import { FetchModule } from "modules/fetch/fetch.module"
 import { SchoolModule } from "modules/school/school.module"
 import { SubjectModule } from "modules/subject/subject.module"
+import { CalendarRevalidationTracker } from "./services/calendar-revalidation-tracker.service"
 import { CalendarSyncMetricsService } from "./services/calendar-sync-metrics.service"
 import { ActiveUsersMetricsService } from "./services/active-users-metrics.service"
 
@@ -30,6 +31,7 @@ import { ActiveUsersMetricsService } from "./services/active-users-metrics.servi
   providers: [
     CalendarSyncService,
     CalendarSyncAllService,
+    CalendarRevalidationTracker,
     SyncCalendarsFanoutJob,
     SyncCalendarJob,
     LegacySchedulerCleanupService,

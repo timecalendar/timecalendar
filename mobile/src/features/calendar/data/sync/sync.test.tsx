@@ -1,7 +1,12 @@
 import { onlineManager } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react-native"
 
-import { ApiError, customFetch, readResponseEtag } from "@/api/mutator"
+import {
+  ApiError,
+  customFetch,
+  readResponseEtag,
+  readResponseRevalidating,
+} from "@/api/mutator"
 import { refreshNewestPage } from "@/features/activity"
 import {
   findAll as findAllUserCalendars,
@@ -16,6 +21,8 @@ import { refreshAnswer } from "@/test-support/refresh-answer"
 import * as repository from "./repository"
 import {
   isPassiveRefreshDue,
+  MAX_REVALIDATION_FOLLOWUP_ATTEMPTS,
+  REVALIDATION_FOLLOWUP_DELAY_MS,
   resetCalendarSyncCoordinatorForTests,
   syncCalendars,
   useSyncCalendars,
@@ -36,6 +43,7 @@ jest.mock("@/api/mutator", () => {
     ...actual,
     customFetch: jest.fn(),
     readResponseEtag: jest.fn(),
+    readResponseRevalidating: jest.fn(() => false),
   }
 })
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
@@ -65,6 +73,7 @@ jest.spyOn(repository, "commitSync").mockImplementation(takeAll)
 
 const mockFetch = customFetch as jest.Mock
 const mockReadResponseEtag = readResponseEtag as jest.Mock
+const mockReadResponseRevalidating = readResponseRevalidating as jest.Mock
 const mockFindAll = findAllUserCalendars as jest.Mock
 const mockUpdateNames = updateUserCalendarNames as jest.Mock
 const mockUpsert = upsertUserCalendar as jest.Mock
@@ -122,6 +131,7 @@ const syncResponse = refreshAnswer([
 beforeEach(() => {
   resetCalendarSyncCoordinatorForTests()
   jest.clearAllMocks()
+  mockReadResponseRevalidating.mockReturnValue(false)
   mockReplaceAll.mockImplementation(takeAll)
   mockFindAll.mockResolvedValue([calendarToken])
   mockUpdateNames.mockResolvedValue(undefined)
@@ -132,7 +142,9 @@ afterEach(() => {
   queryHarness.clear()
   mockFetch.mockReset()
   mockReadResponseEtag.mockReset()
+  mockReadResponseRevalidating.mockReset()
   mockReplaceAll.mockReset()
+  jest.useRealTimers()
 })
 
 describe("useSyncCalendars", () => {
@@ -900,6 +912,217 @@ describe("syncCalendars, without React", () => {
       { tokens: ["tok_123"], background: true },
       { tokens: ["tok_123"] },
     ])
+  })
+
+  const syncModes = () =>
+    mockFetch.mock.calls.map(
+      ([, init]) =>
+        (init?.headers as Record<string, string> | undefined)?.["X-Sync-Mode"],
+    )
+
+  it("does not let a plain manual sync join an in-flight automatic staleWhileRevalidate pass", async () => {
+    const first = deferred<typeof syncResponse>()
+    mockFetch
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(syncResponse)
+
+    const automatic = syncCalendars({ staleWhileRevalidate: true })
+    // Plain manual sync() without freshAfterCurrent MUST NOT join the SWR pass.
+    const manual = syncCalendars()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    first.resolve(syncResponse)
+    await Promise.all([automatic, manual])
+
+    expect(bodies()).toEqual([{ tokens: ["tok_123"] }, { tokens: ["tok_123"] }])
+    expect(syncModes()).toEqual(["swr", undefined])
+  })
+
+  it("runs a synchronous refresh after an in-flight staleWhileRevalidate pass when freshAfterCurrent is set", async () => {
+    const first = deferred<typeof syncResponse>()
+    mockFetch
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(syncResponse)
+
+    const automatic = syncCalendars({ staleWhileRevalidate: true })
+    const manual = syncCalendars({ freshAfterCurrent: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    first.resolve(syncResponse)
+    await Promise.all([automatic, manual])
+
+    expect(bodies()).toEqual([{ tokens: ["tok_123"] }, { tokens: ["tok_123"] }])
+    expect(syncModes()).toEqual(["swr", undefined])
+  })
+
+  it("upgrades a queued staleWhileRevalidate pass to synchronous when a synchronous pass queues behind the same active pass", async () => {
+    const first = deferred<typeof syncResponse>()
+    mockFetch
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(syncResponse)
+
+    const active = syncCalendars({
+      background: { until: Date.now() + 20_000, isAllowed: () => true },
+    })
+    const queuedAutomatic = syncCalendars({ staleWhileRevalidate: true })
+    const queuedManual = syncCalendars()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    first.resolve(syncResponse)
+    await Promise.all([active, queuedAutomatic, queuedManual])
+
+    expect(bodies()).toEqual([
+      { tokens: ["tok_123"], background: true },
+      { tokens: ["tok_123"] },
+    ])
+    expect(syncModes()).toEqual([undefined, undefined])
+  })
+
+  it("lets a staleWhileRevalidate pass join an in-flight synchronous refresh", async () => {
+    const first = deferred<typeof syncResponse>()
+    mockFetch.mockReturnValueOnce(first.promise)
+
+    const manual = syncCalendars()
+    const automatic = syncCalendars({ staleWhileRevalidate: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    first.resolve(syncResponse)
+    await Promise.all([manual, automatic])
+
+    expect(bodies()).toEqual([{ tokens: ["tok_123"] }])
+    expect(syncModes()).toEqual([undefined])
+  })
+
+  describe("stale-while-revalidate bounded follow-up", () => {
+    const updatedResponse = refreshAnswer([
+      {
+        calendar: { id: "cal-1", token: "tok_123", name: "ENSEEIHT" },
+        events: [{ ...dtoEvent, location: "Room B2" }],
+      },
+    ])
+
+    it("follows up with X-Sync-Mode: cache-only + If-None-Match and commits the updated room", async () => {
+      jest.useFakeTimers()
+      mockFetch
+        .mockResolvedValueOnce(syncResponse)
+        .mockResolvedValueOnce(updatedResponse)
+      mockReadResponseEtag
+        .mockReturnValueOnce('"v1"')
+        .mockReturnValueOnce('"v2"')
+      mockReadResponseRevalidating
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(false)
+
+      const outcome = await syncCalendars({ staleWhileRevalidate: true })
+      expect(outcome).toMatchObject({
+        status: "events-ready",
+        revalidating: true,
+      })
+      // Stale response does NOT mark passive refresh fresh yet.
+      expect(await isPassiveRefreshDue()).toBe(true)
+
+      await jest.advanceTimersByTimeAsync(REVALIDATION_FOLLOWUP_DELAY_MS)
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+      expect(bodies()).toEqual([
+        { tokens: ["tok_123"] },
+        { tokens: ["tok_123"] },
+      ])
+      expect(mockFetch.mock.calls[0]?.[1].headers).toMatchObject({
+        "X-Sync-Mode": "swr",
+      })
+      expect(mockFetch.mock.calls[1]?.[1].headers).toMatchObject({
+        "If-None-Match": '"v1"',
+        "X-Sync-Mode": "cache-only",
+      })
+      const secondRows = mockReplaceAll.mock.calls[1]?.[0]
+      expect(secondRows[0].location).toBe("Room B2")
+      expect(await isPassiveRefreshDue()).toBe(false)
+
+      await jest.advanceTimersByTimeAsync(REVALIDATION_FOLLOWUP_DELAY_MS * 3)
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+    })
+
+    it("handles 304 unchanged on follow-up without rewriting SQLite and marks fresh", async () => {
+      jest.useFakeTimers()
+      mockFetch
+        .mockResolvedValueOnce(syncResponse)
+        .mockRejectedValueOnce(
+          new ApiError(304, undefined, null, '"v1"', false),
+        )
+      mockReadResponseEtag.mockReturnValueOnce('"v1"')
+      mockReadResponseRevalidating.mockReturnValueOnce(true)
+
+      await syncCalendars({ staleWhileRevalidate: true })
+      expect(mockReplaceAll).toHaveBeenCalledTimes(1)
+      expect(await isPassiveRefreshDue()).toBe(true)
+
+      await jest.advanceTimersByTimeAsync(REVALIDATION_FOLLOWUP_DELAY_MS)
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+      expect(mockFetch.mock.calls[1]?.[1].headers).toMatchObject({
+        "If-None-Match": '"v1"',
+        "X-Sync-Mode": "cache-only",
+      })
+      expect(mockReplaceAll).toHaveBeenCalledTimes(1)
+      expect(await isPassiveRefreshDue()).toBe(false)
+
+      await jest.advanceTimersByTimeAsync(REVALIDATION_FOLLOWUP_DELAY_MS * 3)
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+    })
+
+    it("stops without looping on follow-up failure and keeps passive refresh unlocked", async () => {
+      jest.useFakeTimers()
+      mockFetch
+        .mockResolvedValueOnce(syncResponse)
+        .mockRejectedValueOnce(new Error("offline"))
+      mockReadResponseEtag.mockReturnValueOnce('"v1"')
+      mockReadResponseRevalidating.mockReturnValueOnce(true)
+
+      await syncCalendars({ staleWhileRevalidate: true })
+      await jest.advanceTimersByTimeAsync(REVALIDATION_FOLLOWUP_DELAY_MS)
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+
+      await jest.advanceTimersByTimeAsync(REVALIDATION_FOLLOWUP_DELAY_MS * 3)
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+
+      // 5 minutes after failure (not 15), foreground return can retry.
+      jest.advanceTimersByTime(5 * 60_000)
+      expect(await isPassiveRefreshDue()).toBe(true)
+    })
+
+    it("terminates after MAX_REVALIDATION_FOLLOWUP_ATTEMPTS without locking out foreground refresh when still revalidating", async () => {
+      jest.useFakeTimers()
+      mockFetch
+        .mockResolvedValueOnce(syncResponse)
+        .mockRejectedValueOnce(new ApiError(304, undefined, null, '"v1"', true))
+        .mockRejectedValueOnce(new ApiError(304, undefined, null, '"v1"', true))
+        .mockResolvedValueOnce(updatedResponse)
+      mockReadResponseEtag
+        .mockReturnValueOnce('"v1"')
+        .mockReturnValueOnce('"v2"')
+      mockReadResponseRevalidating
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(false)
+
+      await syncCalendars({ staleWhileRevalidate: true })
+      await jest.advanceTimersByTimeAsync(REVALIDATION_FOLLOWUP_DELAY_MS * 10)
+
+      expect(mockFetch).toHaveBeenCalledTimes(
+        1 + MAX_REVALIDATION_FOLLOWUP_ATTEMPTS,
+      )
+      expect(syncModes()).toEqual(["swr", "cache-only", "cache-only"])
+      // Stopping bounded polling while still revalidating must NOT lock out a
+      // subsequent foreground return for 15 minutes.
+      expect(await isPassiveRefreshDue()).toBe(true)
+
+      // Next foreground refresh runs and locks in 15-minute freshness once done.
+      await syncCalendars({ staleWhileRevalidate: true })
+      expect(mockFetch).toHaveBeenCalledTimes(4)
+      expect(await isPassiveRefreshDue()).toBe(false)
+    })
   })
 
   describe("conditional sync with ETag and 304 Not Modified", () => {

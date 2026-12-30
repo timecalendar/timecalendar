@@ -10,7 +10,9 @@ import {
 import { ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger"
 import { Request, Response } from "express"
 import {
+  parseSyncMode,
   sendSerializedCalendars,
+  SYNC_MODE_HEADER,
   withSyncAbortSignal,
 } from "modules/calendar-sync/helpers/sync-http.helper"
 import { SyncCalendarsV1Response } from "modules/calendar-sync/models/dto/sync-calendars-v1-response.dto"
@@ -52,6 +54,7 @@ export class CalendarSyncV1Controller {
             encoding: pickEncoding(request.headers?.["accept-encoding"]),
             withStatuses: true,
             ifNoneMatch: request.headers["if-none-match"],
+            syncMode: parseSyncMode(request.headers?.[SYNC_MODE_HEADER]),
           },
         )
       sendSerializedCalendars(response, HttpStatus.OK, serialized)

@@ -34,6 +34,10 @@ const navigation = {
   today: vi.fn(),
 } as unknown as TimetableNavigation
 
+/** The bodies of every request the server received. */
+let requestBodies: Array<{ tokens: string[] }> = []
+/** The X-Sync-Mode header of every request the server received. */
+let requestModes: Array<string | null> = []
 /** The tokens of every request the server received. */
 let requests: string[][] = []
 let serverDown = false
@@ -122,16 +126,20 @@ beforeEach(async () => {
   backend = await openTestWorkspace()
   pointApiAtTestServer()
   requests = []
+  requestBodies = []
+  requestModes = []
   serverDown = false
   responseDelay = 0
   visibility = "visible"
   server.use(
     http.post(`${TEST_API_URL}/v1/calendars/sync`, async ({ request }) => {
-      const { tokens } = (await request.json()) as { tokens: string[] }
-      requests.push(tokens)
+      const body = (await request.json()) as { tokens: string[] }
+      requestBodies.push(body)
+      requestModes.push(request.headers.get("x-sync-mode"))
+      requests.push(body.tokens)
       await delay(responseDelay)
       if (serverDown) return new HttpResponse(null, { status: 503 })
-      return HttpResponse.json(refreshAnswer(tokens.map(synced)))
+      return HttpResponse.json(refreshAnswer(body.tokens.map(synced)))
     }),
   )
   await workspaceActions.addCalendar({ token: TOKEN, name: "L3" })
@@ -184,6 +192,12 @@ describe("WorkspaceToolbar: coming back to the tab", () => {
     expect(requests).toHaveLength(2)
     await returnAt(29)
     expect(requests).toHaveLength(3)
+    expect(requestBodies).toEqual([
+      { tokens: [TOKEN] },
+      { tokens: [TOKEN] },
+      { tokens: [TOKEN] },
+    ])
+    expect(requestModes).toEqual(["swr", null, "swr"])
   })
 
   it("forgets a failure after a success, even when the clock went back", async () => {
