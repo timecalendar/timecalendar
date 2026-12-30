@@ -54,16 +54,21 @@ export class SyncRepository {
     run: (manager: EntityManager) => Promise<T>,
   ): Promise<T> {
     const runner = this.dataSource.createQueryRunner()
-    await runner.connect()
-    await runner.query(
-      "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
-    )
+    let started = false
     try {
+      await runner.connect()
+      await runner.query(
+        "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+      )
+      started = true
       const result = await run(runner.manager)
       await runner.query("COMMIT")
+      started = false
       return result
     } catch (error) {
-      await runner.query("ROLLBACK").catch(() => undefined)
+      if (started) {
+        await runner.query("ROLLBACK").catch(() => undefined)
+      }
       throw error
     } finally {
       await runner.release()
@@ -84,13 +89,17 @@ export class SyncRepository {
     })
   }
 
+  needsMarkUsed(account: Pick<Account, "lastUsedAt">, now: Date): boolean {
+    return account.lastUsedAt.getTime() <= now.getTime() - DAY
+  }
+
   /**
    * Writes at most once a day, and otherwise takes no lock. It takes back the
    * warning of an unused account, as `AccountRepository.markUsed` does.
    */
   async markUsed(manager: EntityManager, account: Account, now: Date) {
+    if (!this.needsMarkUsed(account, now)) return
     const aDayAgo = new Date(now.getTime() - DAY)
-    if (account.lastUsedAt > aDayAgo) return
     await manager.update(
       Account,
       { id: account.id, lastUsedAt: LessThanOrEqual(aDayAgo) },

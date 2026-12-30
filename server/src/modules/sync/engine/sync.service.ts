@@ -82,26 +82,33 @@ export class SyncService {
 
   /**
    * Answers read-only requests (`changes: []`) without acquiring a `FOR UPDATE`
-   * write lock. Returns null only when `position > account.version`, which must
-   * serialize under the account lock to start a single new epoch.
+   * write lock when the account does not need a daily `markUsed()` activity
+   * update. Returns null when `position > account.version` (to serialize
+   * starting a single new epoch) or when `lastUsedAt` is stale (so activity
+   * updates stay serialized with unused-account deletion under the account
+   * lock).
    */
   private async answerReadOnlyOrNoOp(
     person: Login,
     request: ReadRequest,
     now: Date,
   ): Promise<Done | null> {
-    // When `NamedAccountGuard` already loaded the account and its version is
-    // ahead of `request.position`, enter the REPEATABLE READ snapshot directly
-    // instead of reading `account` twice.
-    if (!isHintedDownload(person, request)) {
+    // When `NamedAccountGuard` already loaded the account, its version is
+    // ahead of `request.position`, and `lastUsedAt` is already recent, enter
+    // the REPEATABLE READ snapshot directly instead of reading `account` twice.
+    if (
+      !isHintedDownload(person, request, now, (account, at) =>
+        this.store.needsMarkUsed(account, at),
+      )
+    ) {
       const { manager } = this.store
       const found = await this.store.findAccount(manager, person)
       const account = await this.checkAccount(manager, person, request, found)
       if (isOfAnotherEpoch(request, account))
         return { answer: restart(account), fullDownload: "other_epoch" }
       if (request.position > account.version) return null
+      if (this.store.needsMarkUsed(account, now)) return null
       if (request.position === account.version) {
-        await this.store.markUsed(manager, account, now)
         const page = new SyncPage(
           account.epoch,
           restoresFor(request, account),
@@ -116,16 +123,15 @@ export class SyncService {
       }
     }
 
-    let accountForMarkUsed: Account | null = null
-    const done = await this.store.inReadOnlyTransaction(
+    return this.store.inReadOnlyTransaction(
       async (manager): Promise<Done | null> => {
         const found = await this.store.findAccount(manager, person)
         const account = await this.checkAccount(manager, person, request, found)
         if (isOfAnotherEpoch(request, account))
           return { answer: restart(account), fullDownload: "other_epoch" }
         if (request.position > account.version) return null
+        if (this.store.needsMarkUsed(account, now)) return null
 
-        accountForMarkUsed = account
         if (request.position === account.version) {
           const page = new SyncPage(
             account.epoch,
@@ -184,11 +190,6 @@ export class SyncService {
         }
       },
     )
-
-    if (accountForMarkUsed) {
-      await this.store.markUsed(this.store.manager, accountForMarkUsed, now)
-    }
-    return done
   }
 
   /** The account of the token, when this request may use it. */
@@ -332,10 +333,18 @@ export class SyncService {
 
 const none = () => undefined
 
-const isHintedDownload = (person: Login, request: ReadRequest): boolean =>
+const isHintedDownload = (
+  person: Login,
+  request: ReadRequest,
+  now: Date,
+  needsMarkUsed: (account: Pick<Account, "lastUsedAt">, now: Date) => boolean,
+): boolean =>
   "version" in person &&
   "epoch" in person &&
+  "lastUsedAt" in person &&
   typeof (person as Account).version === "number" &&
+  (person as Account).lastUsedAt instanceof Date &&
+  !needsMarkUsed(person as Account, now) &&
   (request.epoch === null || request.epoch === (person as Account).epoch) &&
   request.position < (person as Account).version
 

@@ -380,6 +380,116 @@ describe("a sync beside something else on the same account", () => {
       expect(preSerializedJsonOf(answer)).toBe(JSON.stringify(answer))
     })
 
+    it("serializes a returning deletion-eligible download behind an in-flight deletion", async () => {
+      await service.sync(
+        ALICE,
+        requestOf(account, [eventChange("one", "event-1")]),
+        NOW,
+      )
+      const oldUse = new Date(NOW.getTime() - 25 * 30 * 24 * HOUR)
+      const oldWarning = new Date(NOW.getTime() - 35 * 24 * HOUR)
+      await manager.update(
+        Account,
+        { id: account.id },
+        { lastUsedAt: oldUse, unusedWarningSentAt: oldWarning },
+      )
+      const hintedAccount = await manager.findOneByOrFail(Account, {
+        id: account.id,
+      })
+
+      await lockAccount()
+      const download = service.sync(
+        hintedAccount,
+        requestOf(account, [], 0),
+        NOW,
+      )
+      const refused = expect(download).rejects.toMatchObject({
+        code: "ACCOUNT_DELETED",
+      })
+      await untilWaiting(1)
+
+      const { issuer, subject } = ALICE
+      await other.manager.insert(ClosedAccount, {
+        id: account.id,
+        issuer,
+        subject,
+      })
+      await other.manager.delete(Account, { id: account.id })
+      await other.commitTransaction()
+
+      await refused
+    })
+
+    it("preserves a returning deletion-eligible account when its download acquires the lock first", async () => {
+      await service.sync(
+        ALICE,
+        requestOf(account, [eventChange("one", "event-1")]),
+        NOW,
+      )
+      const oldUse = new Date(NOW.getTime() - 25 * 30 * 24 * HOUR)
+      const oldWarning = new Date(NOW.getTime() - 35 * 24 * HOUR)
+      await manager.update(
+        Account,
+        { id: account.id },
+        { lastUsedAt: oldUse, unusedWarningSentAt: oldWarning },
+      )
+      const hintedAccount = await manager.findOneByOrFail(Account, {
+        id: account.id,
+      })
+
+      const repository = serviceRepository()
+      const itemsAbove = repository.itemsAbove.bind(repository)
+      let releaseDownload = () => {}
+      const gate = new Promise<void>((resolve) => (releaseDownload = resolve))
+      const downloadLocked = new Promise<void>((resolve) => {
+        jest
+          .spyOn(repository, "itemsAbove")
+          .mockImplementationOnce(async function* (
+            ...args: Parameters<typeof itemsAbove>
+          ) {
+            resolve()
+            await gate
+            yield* itemsAbove(...args)
+          })
+      })
+
+      const download = service.sync(
+        hintedAccount,
+        requestOf(account, [], 0),
+        NOW,
+      )
+      await downloadLocked
+
+      // Simulate UnusedAccountsService's locked deletion check waiting behind the download.
+      const deletionAttempt = (async () => {
+        await other.startTransaction()
+        const locked = await other.manager.findOne(Account, {
+          where: { id: account.id },
+          lock: { mode: "pessimistic_write" },
+        })
+        const mayClose =
+          locked !== null &&
+          locked.lastUsedAt <= new Date(NOW.getTime() - 24 * 30 * 24 * HOUR) &&
+          locked.unusedWarningSentAt !== null &&
+          locked.unusedWarningSentAt > locked.lastUsedAt
+        if (mayClose) {
+          await other.manager.delete(Account, { id: account.id })
+        }
+        await other.commitTransaction()
+        return mayClose
+      })()
+
+      await untilWaiting(1)
+      releaseDownload()
+
+      const [answer, deleted] = await Promise.all([download, deletionAttempt])
+      expect(answer).toMatchObject({ position: 1, count: 1, more: false })
+      expect(deleted).toBe(false)
+      expect(
+        await manager.findOneByOrFail(Account, { id: account.id }),
+      ).toMatchObject({ lastUsedAt: NOW, unusedWarningSentAt: null })
+    })
+
     it.each([
       ["of another person", personOf("bob"), "OTHER_ACCOUNT"],
       ["refused for its form", ALICE, "INVALID_REQUEST"],

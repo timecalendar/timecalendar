@@ -24,8 +24,10 @@ const ensureValidConcurrentIndex = async (
 
 export class AddApiAndSyncPerformanceIndexes1799000000000 implements MigrationInterface {
   name = "AddApiAndSyncPerformanceIndexes1799000000000"
-  // Required by PostgreSQL for `CREATE INDEX CONCURRENTLY` so index builds
-  // never block concurrent production reads or writes.
+  // Required by PostgreSQL for `CREATE INDEX CONCURRENTLY` and
+  // `DROP INDEX CONCURRENTLY` so index builds and rollbacks never block
+  // concurrent production reads or writes. Note: reverting via TypeORM CLI
+  // requires `--transaction none` (`migration:revert --transaction none`).
   transaction = false
 
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -76,20 +78,22 @@ export class AddApiAndSyncPerformanceIndexes1799000000000 implements MigrationIn
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    // Drop concurrently to avoid ACCESS EXCLUSIVE locks across production
+    // tables. TypeORM CLI revert must be invoked with `--transaction none`.
     await queryRunner.query(
-      `DROP INDEX IF EXISTS "public"."IDX_closed_account_unfinished_closedAt"`,
+      `DROP INDEX CONCURRENTLY IF EXISTS "IDX_closed_account_unfinished_closedAt"`,
     )
     await queryRunner.query(
-      `DROP INDEX IF EXISTS "public"."IDX_notification_subscription_bg_active_id"`,
+      `DROP INDEX CONCURRENTLY IF EXISTS "IDX_notification_subscription_bg_active_id"`,
     )
     await queryRunner.query(
-      `DROP INDEX IF EXISTS "public"."IDX_sync_record_task_personal_event"`,
+      `DROP INDEX CONCURRENTLY IF EXISTS "IDX_sync_record_task_personal_event"`,
     )
     await queryRunner.query(
-      `DROP INDEX IF EXISTS "public"."IDX_calendar_refresh_host_workedAt_cover"`,
+      `DROP INDEX CONCURRENTLY IF EXISTS "IDX_calendar_refresh_host_workedAt_cover"`,
     )
     await queryRunner.query(
-      `DROP INDEX IF EXISTS "public"."IDX_calendar_active_due"`,
+      `DROP INDEX CONCURRENTLY IF EXISTS "IDX_calendar_active_due"`,
     )
   }
 }
