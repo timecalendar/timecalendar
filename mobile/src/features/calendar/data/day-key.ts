@@ -4,12 +4,44 @@ import { createLruCache } from "./lru-cache"
 
 // Two instants for each class of a full year, and some room.
 const KEPT_DAYS = 4096
-const DAY_KEYS = createLruCache<string, string>(KEPT_DAYS)
+// Every IANA timezone offset and DST transition since 1986-01-01 falls on a
+// 15-minute UTC boundary, so instants inside the same 15-minute bucket share
+// the exact same local civil day without per-millisecond LRU thrashing.
+const QUARTER_HOUR_MS = 15 * 60_000
+const MODERN_TZ_START_MS = 504_921_600_000 // 1986-01-01T00:00:00.000Z
+const MAX_ZONE_DAY_KEYS = 8192
+const DAY_KEY_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
+const DAY_KEYS_BY_ZONE = createLruCache<string, Map<number, string>>(16)
+let lastDayKeyZone: string | undefined
+let lastDayKeyCache: Map<number, string> | undefined
 const DAY_STARTS = createLruCache<string, number>(KEPT_DAYS)
 // The same for the two readings a calendar page needs for each of its classes: a
 // change of one class builds the page again.
 const MINUTES_OF_DAY = createLruCache<string, number>(KEPT_DAYS)
 const ZONE_OFFSETS = createLruCache<string, number>(KEPT_DAYS)
+
+function dayKeyFormatter(zone: string): Intl.DateTimeFormat {
+  return DAY_KEY_FORMATTERS.getOrCreate(
+    zone,
+    () =>
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: zone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }),
+  )
+}
+
+function zoneDayKeyCache(zone: string): Map<number, string> {
+  if (zone === lastDayKeyZone && lastDayKeyCache !== undefined) {
+    return lastDayKeyCache
+  }
+  const cache = DAY_KEYS_BY_ZONE.getOrCreate(zone, () => new Map())
+  lastDayKeyZone = zone
+  lastDayKeyCache = cache
+  return cache
+}
 
 // The display-zone calendar day of an instant as a `YYYY-MM-DD` string — the
 // machine day-key for TIMED events (NOT locale-aware display; formatting is
@@ -21,9 +53,20 @@ const ZONE_OFFSETS = createLruCache<string, number>(KEPT_DAYS)
 // Kept, because the zone arithmetic is slow on a phone and the Agenda asks for the
 // days of all its events again at each change of one of them.
 export function dayKey(date: Date, zone: string): string {
-  return DAY_KEYS.getOrCreate(`${zone}|${date.getTime()}`, () =>
-    formatInTimeZone(date, zone, "yyyy-MM-dd"),
-  )
+  const ms = date.getTime()
+  if (!Number.isFinite(ms)) throw new RangeError("Invalid time value")
+  if (zone === "UTC") return utcDayKey(date)
+  if (ms < MODERN_TZ_START_MS) return dayKeyFormatter(zone).format(date)
+  const bucket = Math.floor(ms / QUARTER_HOUR_MS)
+  const cache = zoneDayKeyCache(zone)
+  const cached = cache.get(bucket)
+  if (cached !== undefined) return cached
+  const formatted = dayKeyFormatter(zone).format(date)
+  if (cache.size >= MAX_ZONE_DAY_KEYS) {
+    cache.delete(cache.keys().next().value as number)
+  }
+  cache.set(bucket, formatted)
+  return formatted
 }
 
 const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/

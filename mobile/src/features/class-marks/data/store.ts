@@ -231,11 +231,13 @@ export const getMarkBook = (): MarkBook => book
  * The marks as the database has them now, for a read without a screen: the book of the
  * screens stays the last good one when a read fails. This one throws then.
  */
-export function readMarkBook(): MarkBook {
+export function readMarkBook(
+  getTimetable: () => StudentTimetable = loadTimetable,
+): MarkBook {
   const rows = readMarkRows(db)
   return buildMarkBook(
     rows,
-    needsTimetable(rows) ? placeMarks(rows, loadTimetable()) : null,
+    needsTimetable(rows) ? placeMarks(rows, getTimetable()) : null,
   )
 }
 

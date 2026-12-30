@@ -28,6 +28,7 @@ import {
   resetClassReminderRuntimeState,
   settleClassReminderRuntime,
   useClassReminderTapRouting,
+  useClassRemindersDisabledSync,
   useClassRemindersSync,
 } from "./runtime"
 import { useExamEventUids } from "./sources"
@@ -281,6 +282,27 @@ describe("useClassRemindersSync", () => {
     await act(() => i18n.changeLanguage("fr"))
     await flushApply()
     expect(ensureClassReminderChannel).not.toHaveBeenCalled()
+  })
+})
+
+describe("useClassRemindersDisabledSync", () => {
+  it("cancels scheduled reminders without subscribing to calendar or exam live queries", async () => {
+    mockList.mockResolvedValue(["tc-class-reminder:stale"])
+    await renderHook(() => useClassRemindersDisabledSync())
+    await flushApply()
+    expect(mockSnapshot).not.toHaveBeenCalled()
+    expect(useExamEventUids).not.toHaveBeenCalled()
+    expect(mockCancel).toHaveBeenCalledWith("tc-class-reminder:stale")
+    expect(mockSchedule).not.toHaveBeenCalled()
+  })
+
+  it("does nothing while OS permission is still unknown", async () => {
+    mockPermission.mockReturnValue("unknown")
+    mockList.mockResolvedValue(["tc-class-reminder:kept"])
+    await renderHook(() => useClassRemindersDisabledSync())
+    await flushApply()
+    expect(mockList).not.toHaveBeenCalled()
+    expect(mockCancel).not.toHaveBeenCalled()
   })
 })
 

@@ -32,7 +32,9 @@ import { useStartupSync } from "@/features/calendar"
 import { usePendingCalendarDeletesRuntime } from "@/features/calendar-sources"
 import { touchesOfApp } from "@/features/calendar/data"
 import {
+  useClassReminderPrefs,
   useClassReminderTapRouting,
+  useClassRemindersDisabledSync,
   useClassRemindersSync,
 } from "@/features/class-reminders"
 import { EnvironmentRuntimeGate } from "@/features/environment"
@@ -132,10 +134,20 @@ function NotificationTapRouting() {
 // off, so nothing is ever scheduled for a student who did not opt in), and
 // routes a tap on one to the class details or Home. Needs the mounted <Stack>
 // for the cold-start tap, like NotificationTapRouting; renders nothing.
-function ClassRemindersRuntime() {
+function ActiveClassRemindersSync() {
   useClassRemindersSync()
-  useClassReminderTapRouting()
   return null
+}
+
+function DisabledClassRemindersSync() {
+  useClassRemindersDisabledSync()
+  return null
+}
+
+function ClassRemindersRuntime() {
+  const { enabled } = useClassReminderPrefs()
+  useClassReminderTapRouting()
+  return enabled ? <ActiveClassRemindersSync /> : <DisabledClassRemindersSync />
 }
 
 // The two app-lifetime Activity triggers (TIM-399 / ADR 049), mounted once

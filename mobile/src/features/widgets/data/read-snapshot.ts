@@ -5,7 +5,7 @@ import {
 } from "@/features/settings/prefs"
 import i18n from "@/i18n"
 
-import { readShownEvents } from "./shown-events"
+import { readShownEvents, type SharedTimetableSnapshot } from "./shown-events"
 import {
   buildWidgetSnapshot,
   selectWidgetEvents,
@@ -19,11 +19,15 @@ import { widgetEventPath } from "./use-widget-snapshot-sync"
  * the database as it is now. It throws when the database cannot be read: keep the last
  * snapshot then.
  */
-export function readWidgetSnapshot(now = new Date()): WidgetSnapshotV1 {
+export function readWidgetSnapshot(
+  now = new Date(),
+  snapshot?: SharedTimetableSnapshot,
+): WidgetSnapshotV1 {
   const timeZone = resolveTimezone(getTimezonePreference())
   return buildWidgetSnapshot({
     ...readShownEvents(widgetRange(now, timeZone), {
       select: (events) => selectWidgetEvents(events, now),
+      snapshot,
     }),
     now,
     locale: resolveLocale(i18n.language),

@@ -35,6 +35,7 @@ import { DENTIST, WEEKLY_SERIES } from "@/test-support/weekly-series"
 
 import { WIDGET_PUBLISH_DEBOUNCE_MS } from "./publisher"
 import { readWidgetSnapshot } from "./read-snapshot"
+import { createSharedTimetableSnapshot } from "./shown-events"
 import type { WidgetSnapshotV1 } from "./snapshot"
 import { useWidgetSnapshotSync } from "./use-widget-snapshot-sync"
 
@@ -508,4 +509,31 @@ it("gives at once what an app that was already open gives after the changes", as
     generatedAt: expect.any(Number) as number,
   })
   await app.unmount()
+})
+
+it("shares one timetable load across widget and watch reads when given a shared snapshot", () => {
+  saveTwoClasses()
+  addTask("algebra", "Read")
+  hideClass("physics")
+
+  const expectedWidget = readWidgetSnapshot(NOW)
+  const expectedWatch = readWatchTimetable(NOW)
+
+  let fullTableLoads = 0
+  database.onExecute = (source) => {
+    if (/from\s+"calendar_events"/i.test(source) && /order by/i.test(source)) {
+      fullTableLoads += 1
+    }
+  }
+  const shared = createSharedTimetableSnapshot()
+  const actualWidget = readWidgetSnapshot(NOW, shared)
+  const actualWatch = readWatchTimetable(NOW, shared)
+  database.onExecute = undefined
+
+  expect(fullTableLoads).toBe(1)
+  expect(actualWidget).toEqual({
+    ...expectedWidget,
+    generatedAt: actualWidget.generatedAt,
+  })
+  expect(actualWatch).toEqual(expectedWatch)
 })

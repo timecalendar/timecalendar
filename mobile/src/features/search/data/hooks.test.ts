@@ -10,6 +10,7 @@ import {
   syncedRow,
 } from "@/test-support/search-fixtures"
 
+import * as searchDocumentsModule from "./documents"
 import { useSearchIndex } from "./hooks"
 
 const NOW = new Date("2026-12-14T08:00:00.000Z")
@@ -21,6 +22,9 @@ jest.mock("@/features/class-marks/data", () =>
   jest.requireActual<object>("@/test-support/class-marks"),
 )
 jest.mock("@/db", () => ({
+  dateToIso: (date: Date) => date.toISOString(),
+  isoToDate: (iso: string) => new Date(iso),
+  readJsonObject: (text: string) => JSON.parse(text) as Record<string, unknown>,
   calendarEvents: { name: "calendar_events" },
   personalEvents: { name: "personal_events" },
   dateMarks: { name: "date_marks" },
@@ -215,5 +219,37 @@ describe("useSearchIndex", () => {
       title: "INF3042_GR2_TD_S1",
       color: "#112233",
     })
+  })
+
+  it("does not rebuild documents on sub-minute clock updates with repeating personal events", async () => {
+    mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
+    mockReads.set(mockTables.personalEvents, {
+      data: [
+        personalRow({
+          uid: "weekly",
+          repeat: JSON.stringify({
+            version: 1,
+            every: "week",
+            interval: 1,
+            days: ["mon"],
+            zone: "Europe/Paris",
+          }),
+        }),
+      ],
+    })
+    const spy = jest.spyOn(searchDocumentsModule, "buildSearchDocuments")
+    try {
+      const { rerender } = await renderHook(
+        ({ at }: { at: Date }) => useSearchIndex(at),
+        { initialProps: { at: NOW } },
+      )
+      const callsAfterMount = spy.mock.calls.length
+      for (let step = 1; step <= 5; step += 1) {
+        await rerender({ at: new Date(NOW.getTime() + step * 150) })
+      }
+      expect(spy).toHaveBeenCalledTimes(callsAfterMount)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

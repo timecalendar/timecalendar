@@ -17,7 +17,11 @@ import {
   StatusView,
 } from "@/design"
 import { useOffersFirstLaunchSignIn } from "@/features/account"
-import { schoolMatches, useSchools } from "@/features/school-selection/data"
+import {
+  filterIndexedSchools,
+  indexSchools,
+  useSchools,
+} from "@/features/school-selection/data"
 import { useTheme } from "@/theme"
 
 import { SchoolRow } from "./school-row"
@@ -59,10 +63,12 @@ export default function SchoolPickerScreen() {
   }
   const offersSignIn = useOffersFirstLaunchSignIn() && !opensJourneyDirectly
 
+  const indexedSchools = useMemo(() => indexSchools(schools), [schools])
+
   const visible = useMemo(
-    // Accent-insensitive name/code match.
-    () => schools.filter((s) => schoolMatches(filter, s)),
-    [schools, filter],
+    // Accent-insensitive name/code match over the pre-normalized index.
+    () => filterIndexedSchools(indexedSchools, filter),
+    [indexedSchools, filter],
   )
 
   // UIKit gives a nested stack's first screen no back button; Android's

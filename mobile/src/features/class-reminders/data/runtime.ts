@@ -243,6 +243,39 @@ export function useClassRemindersSync(): void {
   }, [signature, clock])
 }
 
+/**
+ * Lightweight disabled-mode counterpart to `useClassRemindersSync`: avoids
+ * mounting the 7 SQLite live queries and the 15-minute clock timer while
+ * reminders are turned off, while still reconciling an empty plan once OS
+ * permission settles (including when the student turns reminders off).
+ */
+export function useClassRemindersDisabledSync(): void {
+  const { t } = useTranslation()
+  const permission = useNotificationPermissionStatus()
+
+  useEffect(() => {
+    installClassReminderPresentation()
+  }, [])
+
+  const channel = {
+    name: t("classReminders.channel.name"),
+    description: t("classReminders.channel.description"),
+  }
+  const latest = useRef(channel)
+  useEffect(() => {
+    latest.current = channel
+  })
+
+  useEffect(() => {
+    if (permission === "unknown") return
+    const timer = setTimeout(
+      () => apply(() => [], latest.current),
+      RECONCILE_DEBOUNCE_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [permission])
+}
+
 function responseKey(response: NotificationResponse): string {
   return `${response.notification.request.identifier}@${response.notification.date}`
 }
