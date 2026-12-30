@@ -166,10 +166,15 @@ function addPrivacyManifest(project, target) {
     PBXResourcesBuildPhase: phases,
   } = project.hash.project.objects
   const comment = `${PRIVACY_MANIFEST} in Resources`
-  const { files } =
-    phases[
-      target.buildPhases.find((phase) => phase.comment === "Resources").value
-    ]
+  const phase = target.buildPhases.find(
+    (candidate) => candidate.comment === "Resources",
+  )
+  const group = Object.values(PBXGroup).find(
+    (candidate) => candidate.path === TARGET_NAME,
+  )
+  if (!phase || !group)
+    throw new Error(`${TARGET_NAME} has no Resources phase or no group`)
+  const { files } = phases[phase.value]
   if (files.some((file) => file.comment === comment)) return
 
   const fileRef = project.generateUuid()
@@ -180,9 +185,7 @@ function addPrivacyManifest(project, target) {
     sourceTree: '"<group>"',
   }
   PBXFileReference[`${fileRef}_comment`] = PRIVACY_MANIFEST
-  Object.values(PBXGroup)
-    .find((group) => group.path === TARGET_NAME)
-    .children.push({ value: fileRef, comment: PRIVACY_MANIFEST })
+  group.children.push({ value: fileRef, comment: PRIVACY_MANIFEST })
 
   const value = project.generateUuid()
   PBXBuildFile[value] = {
