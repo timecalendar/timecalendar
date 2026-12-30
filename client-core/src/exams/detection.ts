@@ -48,17 +48,40 @@ export const EXAM_EVENT_TYPE = "exam"
 const COMBINING_FIRST = 0x0300
 const COMBINING_LAST = 0x036f
 
-const LIGATURES: Readonly<Record<string, string>> = { œ: "oe", æ: "ae" }
+const LIGATURE_OE = 0x0153
+const LIGATURE_AE = 0x00e6
 
 /** Lower-cases and strips diacritics: "Contrôle" → "controle". */
 export function foldExamText(text: string): string {
-  let folded = ""
-  for (const char of text.toLowerCase().normalize("NFD")) {
-    const code = char.codePointAt(0) ?? 0
-    if (code >= COMBINING_FIRST && code <= COMBINING_LAST) continue
-    folded += LIGATURES[char] ?? char
+  let isAscii = true
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) >= 0x80) {
+      isAscii = false
+      break
+    }
   }
-  return folded
+  if (isAscii) return text.toLowerCase()
+
+  const normalized = text.toLowerCase().normalize("NFD")
+  let folded = ""
+  let start = 0
+  for (let i = 0; i < normalized.length; i += 1) {
+    const code = normalized.charCodeAt(i)
+    if (code >= COMBINING_FIRST && code <= COMBINING_LAST) {
+      if (i > start) folded += normalized.slice(start, i)
+      start = i + 1
+    } else if (code === LIGATURE_OE) {
+      if (i > start) folded += normalized.slice(start, i)
+      folded += "oe"
+      start = i + 1
+    } else if (code === LIGATURE_AE) {
+      if (i > start) folded += normalized.slice(start, i)
+      folded += "ae"
+      start = i + 1
+    }
+  }
+  if (start === 0) return normalized
+  return start < normalized.length ? folded + normalized.slice(start) : folded
 }
 
 function words(text: string): string[] {
@@ -313,6 +336,13 @@ export interface ExamSignals {
 
 export type ExamOverridesInput = ExamOverridesSet | ExamOverridesLookup
 
+const EMPTY_LOOKUP: ExamOverridesLookup = {
+  forcedUids: new Set(),
+  dismissedUids: new Set(),
+  forcedSubjects: new Set(),
+  dismissedSubjects: new Set(),
+}
+
 function isLookup(
   overrides: ExamOverridesInput,
 ): overrides is ExamOverridesLookup {
@@ -323,7 +353,16 @@ function asLookup(
   overrides: ExamOverridesInput | undefined,
 ): ExamOverridesLookup | undefined {
   if (overrides === undefined) return undefined
-  return isLookup(overrides) ? overrides : toExamOverridesLookup(overrides)
+  if (isLookup(overrides)) return overrides
+  if (
+    overrides.forcedUids.length === 0 &&
+    overrides.dismissedUids.length === 0 &&
+    overrides.forcedSubjects.length === 0 &&
+    overrides.dismissedSubjects.length === 0
+  ) {
+    return EMPTY_LOOKUP
+  }
+  return toExamOverridesLookup(overrides)
 }
 
 function findKeywordInSignals(
@@ -362,29 +401,34 @@ export function resolveExamStatus(
 
   const lookup = asLookup(overrides)
   if (lookup !== undefined) {
-    const cleanUid = uid?.trim()
-    if (cleanUid !== undefined && cleanUid.length > 0) {
-      if (lookup.forcedUids.has(cleanUid)) {
-        return {
-          isExam: true,
-          source: "manual-occurrence",
-          autoDetected,
-          isOverridden: true,
-          matchedKeyword,
+    if (lookup.forcedUids.size > 0 || lookup.dismissedUids.size > 0) {
+      const cleanUid = uid?.trim()
+      if (cleanUid !== undefined && cleanUid.length > 0) {
+        if (lookup.forcedUids.has(cleanUid)) {
+          return {
+            isExam: true,
+            source: "manual-occurrence",
+            autoDetected,
+            isOverridden: true,
+            matchedKeyword,
+          }
         }
-      }
-      if (lookup.dismissedUids.has(cleanUid)) {
-        return {
-          isExam: false,
-          source: "dismissed-occurrence",
-          autoDetected,
-          isOverridden: true,
-          matchedKeyword,
+        if (lookup.dismissedUids.has(cleanUid)) {
+          return {
+            isExam: false,
+            source: "dismissed-occurrence",
+            autoDetected,
+            isOverridden: true,
+            matchedKeyword,
+          }
         }
       }
     }
 
-    if (source !== "personal") {
+    if (
+      source !== "personal" &&
+      (lookup.forcedSubjects.size > 0 || lookup.dismissedSubjects.size > 0)
+    ) {
       const feedTitle = originalTitle ?? title ?? undefined
       const subjectKey = normalizeSubjectKey(feedTitle)
       if (subjectKey.length > 0) {
@@ -437,8 +481,30 @@ export function resolveExamStatus(
 
 /** Whether an event is an exam: overrides first, then server type, then keywords. */
 export function isExamEvent(
-  signals: ExamSignals,
+  { uid, source, type, title, originalTitle, tags }: ExamSignals,
   overrides?: ExamOverridesInput,
 ): boolean {
-  return resolveExamStatus(signals, overrides).isExam
+  const lookup = asLookup(overrides)
+  if (lookup !== undefined) {
+    if (lookup.forcedUids.size > 0 || lookup.dismissedUids.size > 0) {
+      const cleanUid = uid?.trim()
+      if (cleanUid !== undefined && cleanUid.length > 0) {
+        if (lookup.forcedUids.has(cleanUid)) return true
+        if (lookup.dismissedUids.has(cleanUid)) return false
+      }
+    }
+    if (
+      source !== "personal" &&
+      (lookup.forcedSubjects.size > 0 || lookup.dismissedSubjects.size > 0)
+    ) {
+      const feedTitle = originalTitle ?? title ?? undefined
+      const subjectKey = normalizeSubjectKey(feedTitle)
+      if (subjectKey.length > 0) {
+        if (lookup.forcedSubjects.has(subjectKey)) return true
+        if (lookup.dismissedSubjects.has(subjectKey)) return false
+      }
+    }
+  }
+  if (isExamType(type)) return true
+  return findKeywordInSignals(title, originalTitle, tags) !== undefined
 }

@@ -11,6 +11,7 @@ export {
   type ClassMarkKey,
   getClassMarkKey,
   getIdOnlyMarkKey,
+  hasClassMarkKey,
 } from "./identity"
 export {
   type ClassMark,

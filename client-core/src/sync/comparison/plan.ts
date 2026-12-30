@@ -12,6 +12,7 @@ import type {
   SyncOperation,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
+import { OfferIndex } from "../engine/earlierOffers"
 import { sendRefused, splitCreation } from "../engine/rows"
 import { dateDifferences, type Sides } from "./dates"
 import {
@@ -45,7 +46,9 @@ export class Plan {
   /** The records once the calendars have moved. */
   readonly #present: Map<string, LocalRecord>
   readonly #moves: { from: string; to: string }[] = []
-  readonly #offers = new Map<string, OfferedText | null>()
+  readonly #offersBefore: ReadonlyMap<string, OfferedText>
+  readonly offerIndex: OfferIndex
+  readonly #touchedOffers = new Map<string, RecordRef>()
   readonly #seenByRepairs: number
   #sides: Sides = { onDevice: [], inAccount: [] }
 
@@ -60,6 +63,10 @@ export class Plan {
     this.#seenByRepairs = seenByRepairs
     this.records = new Map(device.records.map((item) => [keyOf(item), item]))
     this.#present = new Map(this.records)
+    this.#offersBefore = new Map(
+      device.offers.map((offer) => [keyOf(offer), offer]),
+    )
+    this.offerIndex = new OfferIndex(device.offers)
     for (const row of queue) this.addRow(row)
   }
 
@@ -142,18 +149,27 @@ export class Plan {
   }
 
   get offers(): readonly OfferedText[] {
-    const present = this.#device.offers.filter(
-      (offer) => !this.#offers.has(keyOf(offer)),
-    )
-    return [...present, ...[...this.#offers.values()].filter((one) => !!one)]
+    return this.offerIndex.values()
+  }
+
+  findOffer(ref: RecordRef): OfferedText | undefined {
+    return this.offerIndex.get(ref)
   }
 
   offer(offer: OfferedText) {
-    this.#offers.set(keyOf(offer), offer)
+    this.offerIndex.set(offer)
+    this.#touchedOffers.set(keyOf(offer), {
+      kind: offer.kind,
+      record: offer.record,
+    })
   }
 
   dropOffer(offer: RecordRef) {
-    this.#offers.set(keyOf(offer), null)
+    this.offerIndex.delete(offer)
+    this.#touchedOffers.set(keyOf(offer), {
+      kind: offer.kind,
+      record: offer.record,
+    })
   }
 
   /** The value of the account was kept. Not said for what changes nothing here. */
@@ -201,16 +217,19 @@ export class Plan {
 
   /** What changes in the lines until now. */
   getOfferOperations(): SyncOperation[] {
-    const present = new Map(
-      this.#device.offers.map((offer) => [keyOf(offer), offer]),
-    )
-    return [...this.#offers].flatMap(([key, offer]): SyncOperation[] => {
-      const old = present.get(key)
-      if (offer) return isIdentical(offer, old) ? [] : [{ do: "offer", offer }]
-      if (!old) return []
-      const { kind, record } = old
-      return [{ do: "dropOffer", offer: { kind, record } }]
-    })
+    const operations: SyncOperation[] = []
+    for (const [key, ref] of this.#touchedOffers) {
+      const old = this.#offersBefore.get(key)
+      const current = this.offerIndex.get(ref)
+      if (current) {
+        if (!isIdentical(current, old))
+          operations.push({ do: "offer", offer: current })
+      } else if (old) {
+        const { kind, record } = old
+        operations.push({ do: "dropOffer", offer: { kind, record } })
+      }
+    }
+    return operations
   }
 
   #getRecords(): SyncOperation[] {

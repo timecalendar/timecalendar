@@ -40,3 +40,12 @@ export function getDerivedId(...origin: Origin): string {
 /** The id under which a deleted item is created again. */
 export const getRestoredId = ({ kind, record }: RecordRef): string =>
   getDerivedId("restored", kind, record)
+
+/** Whether `id` has the UUIDv8 shape produced by `getDerivedId`. */
+export const isDerivedIdFormat = (id: string): boolean =>
+  id.length === 36 &&
+  id.charCodeAt(14) === 56 &&
+  id.charCodeAt(8) === 45 &&
+  id.charCodeAt(13) === 45 &&
+  id.charCodeAt(18) === 45 &&
+  id.charCodeAt(23) === 45
