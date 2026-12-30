@@ -134,7 +134,13 @@ it("reuses one prepared statement when holding many download records", async () 
   const prepare = jest.spyOn(database, "prepareSync")
   const holdOp = (count: number): SyncOperation => ({
     do: "hold",
-    download: { revision: 1, cursor: "c1" },
+    download: {
+      account: "account-1",
+      epoch: "epoch-1",
+      position: count,
+      restores: [],
+      count,
+    },
     records: Array.from({ length: count }, (_, index) => ({
       kind: "task",
       record: `held-${index}`,
