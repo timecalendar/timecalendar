@@ -3,7 +3,13 @@ import { useWindowDimensions } from "react-native"
 
 import { EVENT_ACCENT_BAR_WIDTH } from "@/design"
 import type { DayCounts } from "@/features/home/data"
-import { isAccessibilityTextSize, ListGeometry, Spacing } from "@/theme"
+import {
+  isAccessibilityTextSize,
+  ListGeometry,
+  resolveResponsiveLayout,
+  Spacing,
+} from "@/theme"
+import { useWorkspaceLayout } from "@/workspace"
 
 // Home's column grammar: every agenda row puts a time column first, then the
 // course bar, then the text, so times, bars and titles line up down the
@@ -19,10 +25,6 @@ const TIME_COLUMN_BASE = { h24: 52, h12: 72 } as const
 // over it.
 const TITLE_WIDTH_BASE = 112
 const NOTE_WIDTH_BASE = 96
-
-// Beside a sidebar the page is narrower than the window: a wide window counts
-// as a large phone, never as more room than the card has.
-const WIDEST_PHONE = 440
 
 export const AGENDA_COLUMN_GAP = Spacing.twoHalf
 
@@ -47,6 +49,13 @@ export function useAgendaColumns(
   uses24HourClock: boolean | null,
 ): AgendaColumns {
   const { width, fontScale } = useWindowDimensions()
+  const { mainWidth } = useWorkspaceLayout()
+  // Home uses RootPage's standard lane inside the space left by navigation
+  // and the open companion. Fall back to the window before layout is known.
+  const { contentWidth } = resolveResponsiveLayout(
+    mainWidth > 0 ? mainWidth : width,
+    "standard",
+  )
   const base =
     uses24HourClock === false ? TIME_COLUMN_BASE.h12 : TIME_COLUMN_BASE.h24
   const scale = Math.max(1, fontScale)
@@ -54,8 +63,8 @@ export function useAgendaColumns(
   const barLeadingWidth =
     EVENT_ACCENT_BAR_WIDTH + AGENDA_COLUMN_GAP - ListGeometry.leadingGap
   const wordsWidth =
-    Math.min(width, WIDEST_PHONE) -
-    2 * (Spacing.four + ListGeometry.rowPaddingHorizontal) -
+    contentWidth -
+    2 * ListGeometry.rowPaddingHorizontal -
     EVENT_ACCENT_BAR_WIDTH -
     AGENDA_COLUMN_GAP
   const besideTime = wordsWidth - timeWidth - AGENDA_COLUMN_GAP

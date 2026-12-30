@@ -1121,6 +1121,49 @@ describe("what Home says about the account", () => {
   })
 })
 
+describe("Home in the Android tablet workspace", () => {
+  usePlatform("android")
+
+  it("moves the live countdown below the class when details narrow the pane", async () => {
+    mockWindowWidth = 665
+    mockWindowHeight = 1182
+    setEvents([
+      makeEvent(
+        "live",
+        new Date(2026, 11, 11, 14),
+        new Date(2026, 11, 11, 15, 30),
+        {
+          title: "Graph Theory",
+          location: "Turing Hall",
+        },
+      ),
+      makeEvent("next", new Date(2026, 11, 11, 16), new Date(2026, 11, 11, 17)),
+    ])
+
+    const home = () => (
+      <WorkspaceProvider>
+        <PaneProvider presentation="pane" role="main">
+          <HomeView />
+        </PaneProvider>
+      </WorkspaceProvider>
+    )
+    const { rerender } = await render(home())
+    const liveText = () => within(screen.getByTestId("home-event-text-live"))
+    expect(liveText().queryByText("24 min left")).toBeNull()
+
+    await fireEvent.press(screen.getByTestId("home-event-next"))
+    expect(liveText().getByText("Graph Theory")).toBeTruthy()
+    expect(liveText().getByText("Turing Hall")).toBeTruthy()
+    expect(liveText().getByText("24 min left")).toBeTruthy()
+
+    mockWindowWidth = 1182
+    mockWindowHeight = 665
+    await rerender(home())
+    expect(liveText().queryByText("24 min left")).toBeNull()
+    expect(screen.getByText("24 min left")).toBeTruthy()
+  })
+})
+
 // Android opens the anchored menu from the tile's long press; iOS wraps the
 // tile in a native context menu.
 describe("Home under Android's floating tab bar", () => {
