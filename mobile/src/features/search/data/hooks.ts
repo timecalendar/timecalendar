@@ -1,7 +1,6 @@
-import { useMemo } from "react"
-
 import {
   calendarEvents,
+  type CalendarClassRow,
   classColumns,
   preferredClass,
   db,
@@ -28,7 +27,11 @@ import {
   useSubjectOverrideSnapshot,
 } from "@/features/subject-customization/data"
 
-import { buildSearchDocuments, type SearchDocument } from "./documents"
+import {
+  buildSearchDocuments,
+  type SearchDocument,
+  type SearchSources,
+} from "./documents"
 
 export interface SearchIndex {
   documents: readonly SearchDocument[]
@@ -39,45 +42,103 @@ export interface SearchIndex {
 
 const INDEX_CLOCK_BUCKET_MS = 60_000
 
-interface SerializedSubjectOverride {
-  normalizedKey: string
-  rawTitle: string
-  customTitle: string | undefined
-  customColor: string | undefined
-  emoji: string | undefined
-  note: string | undefined
-  updatedAt: number
+let cachedMinute = Number.NaN
+let cachedMinuteDate = new Date(0)
+
+function minuteDate(minute: number): Date {
+  if (minute !== cachedMinute) {
+    cachedMinute = minute
+    cachedMinuteDate = new Date(minute * INDEX_CLOCK_BUCKET_MS)
+  }
+  return cachedMinuteDate
 }
 
 function encodeSubjects(subjects: SubjectOverrideMap): string {
   if (subjects.size === 0) return ""
-  const entries: [string, SerializedSubjectOverride][] = []
+  const entries: unknown[] = []
   for (const [key, value] of subjects) {
     entries.push([
       key,
-      {
-        normalizedKey: value.normalizedKey,
-        rawTitle: value.rawTitle,
-        customTitle: value.customTitle,
-        customColor: value.customColor,
-        emoji: value.emoji,
-        note: value.note,
-        updatedAt: value.updatedAt.getTime(),
-      },
+      value.normalizedKey,
+      value.rawTitle,
+      value.customTitle,
+      value.customColor,
+      value.emoji,
+      value.note,
+      value.updatedAt.getTime(),
     ])
   }
   return JSON.stringify(entries)
 }
 
-function parseSubjects(encoded: string): SubjectOverrideMap {
-  if (encoded.length === 0) return new Map()
-  const entries = JSON.parse(encoded) as [string, SerializedSubjectOverride][]
-  return new Map(
-    entries.map(([key, value]) => [
-      key,
-      { ...value, updatedAt: new Date(value.updatedAt) },
-    ]),
-  )
+function encodePersonalRows(
+  rows: readonly PersonalEventRow[],
+  taskRows: readonly PersonalEventRow[],
+): string {
+  if (rows.length === 0 && taskRows.length === 0) return ""
+  return JSON.stringify([rows, taskRows])
+}
+
+interface CachedIndexBuild {
+  syncedRows: readonly CalendarClassRow[]
+  tasksByDate: SearchSources["tasksByDate"]
+  personalKey: string
+  hiddenKey: string
+  visibleKey: string
+  subjectsKey: string
+  examOverridesKey: string
+  documents: readonly SearchDocument[]
+}
+
+let lastIndexBuild: CachedIndexBuild | undefined
+
+function getSearchDocuments(input: {
+  syncedRows: readonly CalendarClassRow[]
+  personalRows: readonly PersonalEventRow[]
+  taskRows: readonly PersonalEventRow[]
+  personalKey: string
+  tasksByDate: SearchSources["tasksByDate"]
+  hiddenKey: string
+  visibleKey: string
+  subjects: SubjectOverrideMap
+  subjectsKey: string
+  examOverridesKey: string
+}): readonly SearchDocument[] {
+  if (
+    lastIndexBuild !== undefined &&
+    lastIndexBuild.syncedRows === input.syncedRows &&
+    lastIndexBuild.tasksByDate === input.tasksByDate &&
+    lastIndexBuild.personalKey === input.personalKey &&
+    lastIndexBuild.hiddenKey === input.hiddenKey &&
+    lastIndexBuild.visibleKey === input.visibleKey &&
+    lastIndexBuild.subjectsKey === input.subjectsKey &&
+    lastIndexBuild.examOverridesKey === input.examOverridesKey
+  ) {
+    return lastIndexBuild.documents
+  }
+  const documents = buildSearchDocuments({
+    syncedRows: input.syncedRows,
+    personalRows: input.personalRows,
+    taskRows: input.taskRows,
+    tasksByDate: input.tasksByDate,
+    hidden: parseHiddenEvents(input.hiddenKey),
+    visibleCalendarIds: new Set(
+      input.visibleKey.length > 0 ? input.visibleKey.split("\n") : [],
+    ),
+    subjects: input.subjects,
+    examOverrides: parseExamOverrides(input.examOverridesKey),
+  })
+  lastIndexBuild = {
+    syncedRows: input.syncedRows,
+    tasksByDate: input.tasksByDate,
+    personalKey: input.personalKey,
+    hiddenKey: input.hiddenKey,
+    visibleKey: input.visibleKey,
+    subjectsKey: input.subjectsKey,
+    examOverridesKey: input.examOverridesKey,
+    documents,
+  }
+  return documents
 }
 
 /**
@@ -96,10 +157,8 @@ export function useSearchIndex(now: Date): SearchIndex {
   )
   // Quantize the clock for personal-series next-occurrence resolution so
   // sub-minute clock churn (e.g. typing) never invalidates the whole index.
-  const indexMinute = Math.floor(now.getTime() / INDEX_CLOCK_BUCKET_MS)
-  const personalNow = useMemo(
-    () => new Date(indexMinute * INDEX_CLOCK_BUCKET_MS),
-    [indexMinute],
+  const personalNow = minuteDate(
+    Math.floor(now.getTime() / INDEX_CLOCK_BUCKET_MS),
   )
   const personal = usePersonalEventRows(personalNow)
   const tasks = useTasks()
@@ -120,37 +179,20 @@ export function useSearchIndex(now: Date): SearchIndex {
     .flatMap((calendar) => (calendar.visible ? [calendar.id] : []))
     .sort()
     .join("\n")
-  const personalKey = useMemo(
-    () => JSON.stringify([personal.rows, personal.taskRows]),
-    [personal.rows, personal.taskRows],
-  )
+  const personalKey = encodePersonalRows(personal.rows, personal.taskRows)
 
-  const documents = useMemo(() => {
-    const [personalRows, taskRows] = JSON.parse(personalKey) as [
-      PersonalEventRow[],
-      PersonalEventRow[],
-    ]
-    return buildSearchDocuments({
-      syncedRows: synced.data,
-      personalRows,
-      taskRows,
-      tasksByDate: tasks.byDate,
-      hidden: parseHiddenEvents(hiddenKey),
-      visibleCalendarIds: new Set(
-        visibleKey.length > 0 ? visibleKey.split("\n") : [],
-      ),
-      subjects: parseSubjects(subjectsKey),
-      examOverrides: parseExamOverrides(examOverridesKey),
-    })
-  }, [
-    synced.data,
+  const documents = getSearchDocuments({
+    syncedRows: synced.data,
+    personalRows: personal.rows,
+    taskRows: personal.taskRows,
     personalKey,
-    tasks.byDate,
+    tasksByDate: tasks.byDate,
     hiddenKey,
     visibleKey,
+    subjects: subjects.map,
     subjectsKey,
     examOverridesKey,
-  ])
+  })
 
   return {
     documents,

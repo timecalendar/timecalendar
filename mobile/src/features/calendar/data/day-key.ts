@@ -20,17 +20,17 @@ const DAY_STARTS = createLruCache<string, number>(KEPT_DAYS)
 const MINUTES_OF_DAY = createLruCache<string, number>(KEPT_DAYS)
 const ZONE_OFFSETS = createLruCache<string, number>(KEPT_DAYS)
 
+function createDayKeyFormatter(zone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+}
+
 function dayKeyFormatter(zone: string): Intl.DateTimeFormat {
-  return DAY_KEY_FORMATTERS.getOrCreate(
-    zone,
-    () =>
-      new Intl.DateTimeFormat("en-CA", {
-        timeZone: zone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }),
-  )
+  return DAY_KEY_FORMATTERS.getOrCreate(zone, () => createDayKeyFormatter(zone))
 }
 
 function zoneDayKeyCache(zone: string): Map<number, string> {

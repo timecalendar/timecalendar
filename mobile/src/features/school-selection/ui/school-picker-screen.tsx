@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { FlatList, RefreshControl, useWindowDimensions } from "react-native"
 
@@ -63,13 +63,9 @@ export default function SchoolPickerScreen() {
   }
   const offersSignIn = useOffersFirstLaunchSignIn() && !opensJourneyDirectly
 
-  const indexedSchools = useMemo(() => indexSchools(schools), [schools])
-
-  const visible = useMemo(
-    // Accent-insensitive name/code match over the pre-normalized index.
-    () => filterIndexedSchools(indexedSchools, filter),
-    [indexedSchools, filter],
-  )
+  const indexedSchools = indexSchools(schools)
+  // Accent-insensitive name/code match over the pre-normalized index.
+  const visible = filterIndexedSchools(indexedSchools, filter)
 
   // UIKit gives a nested stack's first screen no back button; Android's
   // native one already walks up to the parent stack.

@@ -35,15 +35,24 @@ export interface IndexedSchool {
   code: string
 }
 
-/** Pre-normalize each school's name and code once when the list loads. */
+const SCHOOL_INDEX_CACHE = new WeakMap<
+  readonly SchoolListItem[],
+  IndexedSchool[]
+>()
+
+/** Pre-normalize each school's name and code once per list identity. */
 export function indexSchools(
   schools: readonly SchoolListItem[],
 ): IndexedSchool[] {
-  return schools.map((school) => ({
+  const cached = SCHOOL_INDEX_CACHE.get(schools)
+  if (cached !== undefined) return cached
+  const indexed = schools.map((school) => ({
     school,
     name: normalize(school.name),
     code: normalize(school.code),
   }))
+  SCHOOL_INDEX_CACHE.set(schools, indexed)
+  return indexed
 }
 
 /** Filter a pre-normalized school index, normalizing `needle` once per keystroke. */

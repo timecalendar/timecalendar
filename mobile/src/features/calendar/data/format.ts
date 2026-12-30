@@ -45,17 +45,17 @@ function hour12Formatter(
   )
 }
 
+function createHour24Formatter(zone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: zone,
+  })
+}
+
 function hour24Formatter(zone: string): Intl.DateTimeFormat {
-  return HOUR_24_FORMATTERS.getOrCreate(
-    zone,
-    () =>
-      new Intl.DateTimeFormat("en-GB", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-        timeZone: zone,
-      }),
-  )
+  return HOUR_24_FORMATTERS.getOrCreate(zone, () => createHour24Formatter(zone))
 }
 
 // Map the i18next language tag (e.g. "fr", "fr-FR", "en-US") to the app locale —
