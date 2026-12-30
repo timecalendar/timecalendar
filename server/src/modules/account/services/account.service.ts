@@ -59,7 +59,7 @@ export class AccountService {
   }
 
   private async use(account: Account, person: string): Promise<AccountState> {
-    await this.accounts.markUsed(account.id)
+    await this.accounts.markUsed(account.id, account.lastUsedAt)
     return {
       status: "open",
       account: { id: account.id, createdAt: account.createdAt.toISOString() },

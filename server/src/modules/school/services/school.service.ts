@@ -9,11 +9,16 @@ import { SearchSchoolsDto } from "modules/school/models/dto/search-schools.dto"
 import { School } from "modules/school/models/school.entity"
 import { SchoolRepository } from "modules/school/repositories/school.repository"
 import { ExportGuideCatalogueStore } from "modules/export-guide/stores/export-guide-catalogue.store"
-import { gzipFastAsync } from "modules/shared/http/accept-encoding"
+import {
+  brotliFastAsync,
+  ContentEncoding,
+  gzipFastAsync,
+} from "modules/shared/http/accept-encoding"
 
 export type SerializedSchoolsResponse = {
   jsonBuffer: Buffer
   gzipBuffer?: Buffer
+  brotliBuffer?: Buffer
 }
 
 @Injectable()
@@ -63,15 +68,25 @@ export class SchoolService {
   }
 
   async findSchoolsSerialized(
-    wantsGzip = false,
+    encodingOrWantsGzip: ContentEncoding | boolean = "identity",
   ): Promise<SerializedSchoolsResponse> {
+    const encoding: ContentEncoding =
+      typeof encodingOrWantsGzip === "boolean"
+        ? encodingOrWantsGzip
+          ? "gzip"
+          : "identity"
+        : encodingOrWantsGzip
     const entry = await this.resolveSchoolsList()
     if (!entry.serialized) {
       entry.serialized = {
         jsonBuffer: Buffer.from(JSON.stringify(entry.dto), "utf8"),
       }
     }
-    if (wantsGzip && !entry.serialized.gzipBuffer) {
+    if (encoding === "br" && !entry.serialized.brotliBuffer) {
+      entry.serialized.brotliBuffer = await brotliFastAsync(
+        entry.serialized.jsonBuffer,
+      )
+    } else if (encoding === "gzip" && !entry.serialized.gzipBuffer) {
       entry.serialized.gzipBuffer = await gzipFastAsync(
         entry.serialized.jsonBuffer,
       )

@@ -228,10 +228,8 @@ function offerBack({ plan, account, now }: Context, lost: Lost[]) {
     ({ discarded }) => discarded,
   )
   // Read again for each item: the one before it may have moved a line, or ended it.
-  const findOffer = (key: string): OfferedText | undefined =>
-    plan.offers.find((offer) => keyOf(offer) === key)
-  const getOpenEventOf = ({ kind, fields, closed }: OfferedText) =>
-    closed ? null : getEventOf(kind, fields)
+  const findOffer = (ref: RecordRef): OfferedText | undefined =>
+    plan.findOffer(ref)
 
   const offerItem = (
     item: Pick<Lost, "kind" | "record" | "fields" | "deletedHere">,
@@ -239,7 +237,7 @@ function offerBack({ plan, account, now }: Context, lost: Lost[]) {
     lines: Pick<Parameters<typeof offerOver>[1], "joined" | "held">,
   ) => {
     const { kind, record, fields } = item
-    const old = findOffer(keyOf(item))
+    const old = findOffer(item)
     const next = {
       kind,
       record,
@@ -250,7 +248,7 @@ function offerBack({ plan, account, now }: Context, lost: Lost[]) {
       closed: old?.closed ?? false,
       restored: false,
     }
-    offerOver(plan, { ...lines, offers: plan.offers, next, now })
+    offerOver(plan, { ...lines, next, now })
   }
 
   const offered = new Set<string>()
@@ -258,7 +256,7 @@ function offerBack({ plan, account, now }: Context, lost: Lost[]) {
     if (offered.has(event)) return true
     const marker = account.deleted.get(eventKey(event))
     if (!marker) return false
-    const old = findOffer(eventKey(event))
+    const old = findOffer({ kind: "personalEvent", record: event })
     const own = events.get(event)
     // Nobody misses a text that was seen: what was offered before it stays.
     const fields = own?.isUnseen
@@ -270,9 +268,7 @@ function offerBack({ plan, account, now }: Context, lost: Lost[]) {
     const add = ({ kind, record }: RecordRef, content: Fields) =>
       tasks.set(keyOf({ kind, record }), { kind, record, fields: content })
     for (const task of old?.tasks ?? []) add(task, task.fields)
-    const joined = plan.offers.filter(
-      (offer) => getOpenEventOf(offer) === event,
-    )
+    const joined = plan.offerIndex.openTaskOffersOfEvent(event)
     for (const offer of joined) add(offer, offer.fields)
     // A task deleted for itself before its event was not part of it any more.
     const isPartOfIt = (task: RecordRef) => {
@@ -308,6 +304,5 @@ function offerBack({ plan, account, now }: Context, lost: Lost[]) {
     offerItem(item, [], { held: item.held ? [item.held] : [] })
   }
   // A task that is offered has nowhere to go back to without its event.
-  for (const event of plan.offers.map(getOpenEventOf))
-    if (event !== null) offerEvent(event)
+  for (const event of plan.offerIndex.openTaskEvents()) offerEvent(event)
 }

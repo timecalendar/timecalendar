@@ -7,7 +7,7 @@ import {
 } from "dexie"
 import { copyCutSubjects } from "./cutSubjects"
 import { OutdatedPageError } from "./storeErrors"
-import type { Backend, TableAccess } from "./workspaceBackend"
+import type { Backend, ReadTableAccess, TableAccess } from "./workspaceBackend"
 import { WORKSPACE_TABLES, type WorkspaceRows } from "./workspaceRows"
 
 // The only file that knows Dexie. A change of `SCHEMA_VERSION` makes every tab
@@ -54,13 +54,24 @@ const defineLocal = (db: Dexie) => {
 
 // Tables of the transaction itself. With those of `db`, Dexie would have to
 // guess which transaction is running, and can guess wrong between two of them.
+const readTableAccess = <Rows>(
+  transaction: Transaction,
+): ReadTableAccess<Rows> => {
+  const table = <T extends keyof Rows & string>(name: T) =>
+    transaction.table(name) as Table<Rows[T], string>
+  return {
+    all: async (name) => table(name).toArray(),
+    get: async (name, key) => table(name).get(key),
+  }
+}
+
 export const tableAccess = <Rows>(
   transaction: Transaction,
 ): TableAccess<Rows> => {
   const table = <T extends keyof Rows & string>(name: T) =>
     transaction.table(name) as Table<Rows[T], string>
   return {
-    all: async (name) => table(name).toArray(),
+    ...readTableAccess<Rows>(transaction),
     save: async (writes) => {
       const requests: Promise<unknown>[] = []
       for (const [name, rows] of writes) {
@@ -192,6 +203,16 @@ export async function openDatabase<Rows>(
         if (mode === "rw") window.removeEventListener("pagehide", abort)
       })
     },
+    readTransaction: async (readTables, work) => {
+      if (!left) await db.open()
+      return db.transaction("r", [...readTables], (transaction) => {
+        if (isNewer(transaction.idbtrans.db)) {
+          onOutdated()
+          throw new OutdatedPageError()
+        }
+        return work(readTableAccess<Rows>(transaction))
+      })
+    },
     watch: (name, onRows, onError, onRead, options) => {
       let isRead = Boolean(options?.skipInitial)
       let stopped = false
@@ -249,6 +270,10 @@ export async function openDatabase<Rows>(
       const prefix = `idb://${databaseName}/${name}/`
       const onMutated = (parts: ObservabilitySet) => {
         if (stopped) return
+        if (parts.all) {
+          trigger()
+          return
+        }
         if (skipParts.get(name)?.has(parts)) return
         for (const key in parts) {
           if (key.startsWith(prefix)) {

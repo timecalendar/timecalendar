@@ -28,6 +28,7 @@ export {
 } from "./repository"
 export {
   countTasksOnlyOn,
+  loadTasksOfNow,
   readTasks,
   type Task,
   type TaskBook,
@@ -35,4 +36,5 @@ export {
   type TasksSnapshot,
   useTasks,
 } from "./tasks"
+export { loadTimetable, type StudentTimetable } from "./timetable"
 export type { ChecklistItem } from "./types"

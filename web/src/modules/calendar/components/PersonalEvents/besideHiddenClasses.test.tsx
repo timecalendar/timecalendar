@@ -1,4 +1,4 @@
-import { configure, screen, waitFor, within } from "@testing-library/react"
+import { act, configure, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -96,6 +96,7 @@ it("keeps an event whose title is a subject hidden by its name", async () => {
 
   await waitFor(() => expect(cards("Algorithmique")).toHaveLength(1))
   expect(cards("Algorithmique")[0]).toHaveTextContent("Chez moi")
+  act(() => void window.dispatchEvent(new Event("beforeprint")))
   const printed = screen.getByTestId("print-schedule")
   expect(printed).toHaveTextContent("Algorithmique")
   await userEvent.keyboard("{Control>}k{/Control}")

@@ -539,3 +539,7 @@ export const univmontpellier3Reader: SchoolReader = (event) => {
     ]),
   }
 }
+
+const MAYBE_MOVED = /annul|supprim|report|avanc|rattrap/i
+univmontpellier3Reader.memoKey = (event) =>
+  MAYBE_MOVED.test(event.description) ? `${event.start.getTime()}` : ""

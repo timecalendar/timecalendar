@@ -23,6 +23,17 @@ import {
 // calendars, restyled by the student's local subject rules.
 
 const NO_CLASS: ReadonlySet<string> = new Set()
+const MAX_SUBJECT_KEY_CACHE = 4096
+const subjectKeyCache = new Map<string, SubjectKey>()
+
+const cachedSubjectKey = (rawTitle: string): SubjectKey => {
+  let key = subjectKeyCache.get(rawTitle)
+  if (key !== undefined) return key
+  key = subjectKeyOf(rawTitle)
+  if (subjectKeyCache.size >= MAX_SUBJECT_KEY_CACHE) subjectKeyCache.clear()
+  subjectKeyCache.set(rawTitle, key)
+  return key
+}
 
 const compareAscii = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -39,6 +50,8 @@ const withExamOfClass = (
         forcedUids: exam === "forced" ? new Set([uid]) : NO_CLASS,
         dismissedUids: exam === "dismissed" ? new Set([uid]) : NO_CLASS,
       }
+
+const EMPTY_TAGS: readonly string[] = []
 
 /**
  * Applies local subject rules (custom title, OKLCH color, emoji, note) and
@@ -57,13 +70,13 @@ export function applyWorkspaceOverrides(
     string,
     { rule: SubjectRule | undefined; displayTitle: string }
   >()
-  const resolutionCache = new Map<string, ExamResolution>()
+  const examCache = new Map<string, ExamResolution>()
 
   return events.map((event) => {
     const rawTitle = event.originalTitle ?? event.title
     let titleInfo = titleCache.get(rawTitle)
     if (!titleInfo) {
-      const key = subjectKeyOf(rawTitle)
+      const key = cachedSubjectKey(rawTitle)
       const rule = key ? subjects[key] : undefined
       const displayTitle = formatSubjectDisplayTitle(cutTitle(rawTitle), rule)
       titleInfo = { rule, displayTitle }
@@ -72,51 +85,61 @@ export function applyWorkspaceOverrides(
     const { rule, displayTitle } = titleInfo
     const exam = examOfClass
       ? examOfClass(
-          rawTitle === event.title ? event : { ...event, title: rawTitle },
+          event.originalTitle === undefined
+            ? event
+            : { ...event, title: rawTitle },
         )
       : undefined
     // Looked up in what the student saved, which is cut.
     const uid =
       exam !== undefined || hasUidOverrides ? cutClassId(event.uid) : ""
-    const hasOccurrenceRule =
+    const hasPerUidOverride =
       exam !== undefined ||
       (hasUidOverrides &&
         (lookup.forcedUids.has(uid) || lookup.dismissedUids.has(uid)))
 
     let resolution: ExamResolution
-    if (hasOccurrenceRule) {
+    if (!hasPerUidOverride) {
+      const tagsKey =
+        event.tags.length === 0
+          ? ""
+          : event.tags.length === 1
+            ? event.tags[0]!.name
+            : event.tags.map((tag) => tag.name).join("\0")
+      const cacheKey = `${event.type}\0${rawTitle}\0${rule?.customTitle ?? ""}\0${tagsKey}`
+      const cached = examCache.get(cacheKey)
+      if (cached) {
+        resolution = cached
+      } else {
+        const tagNames =
+          event.tags.length === 0
+            ? EMPTY_TAGS
+            : event.tags.map((tag) => tag.name)
+        resolution = resolveExamStatus(
+          {
+            originalTitle: rawTitle,
+            type: event.type,
+            title: rule?.customTitle ?? rawTitle,
+            tags: tagNames,
+          },
+          lookup,
+        )
+        examCache.set(cacheKey, resolution)
+      }
+    } else {
       resolution = resolveExamStatus(
         {
           uid,
           originalTitle: rawTitle,
           type: event.type,
           title: rule?.customTitle ?? rawTitle,
-          tags: event.tags.map((tag) => tag.name),
+          tags:
+            event.tags.length === 0
+              ? EMPTY_TAGS
+              : event.tags.map((tag) => tag.name),
         },
         withExamOfClass(lookup, exam, uid),
       )
-    } else {
-      let tagsKey = ""
-      if (event.tags.length > 0) {
-        tagsKey = event.tags.map((tag) => tag.name).join("\0")
-      }
-      const cacheKey = `${rawTitle}\0${event.type}\0${tagsKey}`
-      const cached = resolutionCache.get(cacheKey)
-      if (cached) {
-        resolution = cached
-      } else {
-        resolution = resolveExamStatus(
-          {
-            originalTitle: rawTitle,
-            type: event.type,
-            title: rule?.customTitle ?? rawTitle,
-            tags:
-              event.tags.length > 0 ? event.tags.map((tag) => tag.name) : [],
-          },
-          lookup,
-        )
-        resolutionCache.set(cacheKey, resolution)
-      }
     }
 
     const effectiveType = resolution.isExam
@@ -161,7 +184,7 @@ export function collectDistinctSubjects(
       if (cached !== null) cached.occurrences += 1
       continue
     }
-    const key = subjectKeyOf(rawTitle)
+    const key = cachedSubjectKey(rawTitle)
     if (!key) {
       byRawTitle.set(rawTitle, null)
       continue
@@ -236,17 +259,11 @@ export function mergeVisibleEvents(
   eventsFor: (calendar: SavedCalendar) => readonly CalendarEventData[],
 ): WorkspaceEvent[] {
   const seen = new Set<string>()
-  const keyCache = new Map<string, SubjectKey>()
   const merged: WorkspaceEvent[] = []
   for (const calendar of calendars) {
     if (!calendar.visible) continue
     for (const event of eventsFor(calendar)) {
-      let titleKey = keyCache.get(event.title)
-      if (titleKey === undefined) {
-        titleKey = subjectKeyOf(event.title)
-        keyCache.set(event.title, titleKey)
-      }
-      const key = `${calendar.id}:${event.uid}:${event.start}:${titleKey}`
+      const key = `${calendar.id}:${event.uid}:${event.start}:${cachedSubjectKey(event.title)}`
       if (seen.has(key)) continue
       seen.add(key)
       merged.push({

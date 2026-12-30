@@ -106,14 +106,14 @@ export function dtoToRow(
   }
 }
 
+const MS_PER_UTC_DAY = 86_400_000
+
 // `unknown`: the DTO is runtime data, so a `null`/boolean/number date must be
 // rejected too — `new Date(null)` is the epoch and would sync as 1970-01-01.
-function isValidDate(value: unknown): boolean {
-  return (
-    typeof value === "string" &&
-    value.trim().length > 0 &&
-    Number.isFinite(new Date(value).getTime())
-  )
+function parseValidDate(value: unknown): Date | null {
+  if (typeof value !== "string" || value.trim().length === 0) return null
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) ? date : null
 }
 
 function isString(value: unknown): value is string {
@@ -133,8 +133,9 @@ function nullableString(value: unknown): string | null {
  * malformed event from one calendar must never discard the whole sync. The
  * nullable columns (location, description, fields) degrade to null when their
  * runtime type is wrong. A row that no screen could show (`event-decoder.ts`, for
- * example an end before the start) is skipped too. The caller counts the skips and reports them once.
- * This function never throws.
+ * example an end before the start or an all-day event not aligned to UTC midnight)
+ * is skipped too, without re-parsing the JSON columns it just serialized. The
+ * caller counts the skips and reports them once. This function never throws.
  */
 export function tryDtoToRow(
   dto: CalendarEventForPublic,
@@ -143,12 +144,10 @@ export function tryDtoToRow(
   const raw: unknown = dto
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null
   const value = raw as Record<string, unknown>
+  if (!isString(value.uid) || !isString(userCalendarId)) return null
+  const uid = value.uid.trim()
+  if (uid.length === 0 || userCalendarId.trim().length === 0) return null
   if (
-    !isString(value.uid) ||
-    value.uid.trim().length === 0 ||
-    !isValidDate(value.startsAt) ||
-    !isValidDate(value.endsAt) ||
-    !isValidDate(value.exportedAt) ||
     !isString(value.title) ||
     !isString(value.color) ||
     !isString(value.groupColor) ||
@@ -156,9 +155,24 @@ export function tryDtoToRow(
     typeof value.allDay !== "boolean" ||
     !Array.isArray(value.teachers) ||
     !value.teachers.every(isString) ||
-    !Array.isArray(value.tags) ||
-    !isString(userCalendarId) ||
-    userCalendarId.length === 0
+    !Array.isArray(value.tags)
+  ) {
+    return null
+  }
+  const startDate = parseValidDate(value.startsAt)
+  const endDate = parseValidDate(value.endsAt)
+  const exportedDate = parseValidDate(value.exportedAt)
+  if (startDate === null || endDate === null || exportedDate === null) {
+    return null
+  }
+  const startMs = startDate.getTime()
+  const endMs = endDate.getTime()
+  if (endMs < startMs) return null
+  if (
+    value.allDay &&
+    (endMs === startMs ||
+      startMs % MS_PER_UTC_DAY !== 0 ||
+      endMs % MS_PER_UTC_DAY !== 0)
   ) {
     return null
   }
@@ -169,16 +183,23 @@ export function tryDtoToRow(
       ? (value.fields as CalendarEventCustomFields)
       : null
   try {
-    const row = dtoToRow(
-      {
-        ...dto,
-        location: nullableString(value.location),
-        description: nullableString(value.description),
-        fields,
-      },
+    return {
+      uid,
+      title: value.title,
+      color: value.color,
+      groupColor: value.groupColor,
+      startsAt: startDate.toISOString(),
+      endsAt: endDate.toISOString(),
+      exportedAt: exportedDate.toISOString(),
+      location: nullableString(value.location),
+      description: nullableString(value.description),
+      allDay: value.allDay,
+      teachers: JSON.stringify(value.teachers),
+      tags: JSON.stringify(value.tags),
+      fields: fields === null ? null : JSON.stringify(fields),
+      type: value.type,
       userCalendarId,
-    )
-    return decodeSyncedEventRows([row]).accepted.length > 0 ? row : null
+    }
   } catch {
     // Defensive: e.g. an unserializable tag object (cyclic / BigInt) in JSON.stringify.
     return null

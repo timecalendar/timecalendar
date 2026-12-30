@@ -150,8 +150,7 @@ describe("the last class", () => {
       .prepare(`EXPLAIN QUERY PLAN ${reads[0]}`)
       .all(0, "cal-1", 50) as { detail: string }[]
     const steps = plan.map(({ detail }) => detail).join("\n")
-    expect(steps).toContain("USING INDEX calendar_events_range_idx")
-    expect(steps).toMatch(/SEARCH candidate USING INDEX .* \(uid=\?\)/u)
-    expect(steps).not.toMatch(/SCAN |TEMP B-TREE/u)
+    expect(steps).toContain("USING INDEX calendar_events_preferred_range_idx")
+    expect(steps).not.toMatch(/SCAN |TEMP B-TREE|CORRELATED SCALAR SUBQUERY/u)
   })
 })

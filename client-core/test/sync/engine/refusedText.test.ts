@@ -4,9 +4,12 @@ import type {
   OfferedText,
   PageAnswer,
   Refusal,
+  Snapshot,
   SyncRequest,
 } from "../../../src/sync/contract"
+import { applyPage } from "../../../src/sync/engine/answer"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { Draft } from "../../../src/sync/engine/draft"
 import {
   createDevice,
   EVENT,
@@ -14,6 +17,7 @@ import {
   iso,
   joined,
   live,
+  MEMORY,
   NOW,
   ok,
   page,
@@ -319,5 +323,134 @@ describe("an item that was refused whole, and that the account has by now", () =
     expect(records).toMatchObject([
       { fields: inAccount.fields, calendar: { token: "account" } },
     ])
+  })
+})
+
+describe("Draft.enqueue order on refusal", () => {
+  it("preserves edit order in applyPage on account_full refusal after a backward clock adjustment", () => {
+    const mine = event({ title: "Edited", location: "Lyon" })
+    const creationId = "40000000-0000-4000-8000-000000000010"
+    const editId = "40000000-0000-4000-8000-000000000011"
+    const creationAt = iso(NOW + 2 * 60 * 60 * 1000)
+    const editedAfterClockBack = iso(NOW)
+    const creation = row({
+      id: creationId,
+      action: "create",
+      fields: ["title", "color", "time", "location"],
+      at: creationAt,
+      seen: 0,
+    })
+    const laterEdit = row({
+      id: editId,
+      action: "set",
+      fields: ["title"],
+      at: editedAfterClockBack,
+      seen: 0,
+    })
+    const snapshot: Snapshot = {
+      revision: 1,
+      memory: MEMORY,
+      records: [mine],
+      queue: [creation, laterEdit],
+      offers: [],
+      setAside: null,
+      download: null,
+    }
+
+    let ids = 0
+    const operations = applyPage(
+      snapshot,
+      {
+        changes: [
+          {
+            id: creationId,
+            kind: "personalEvent",
+            record: EVENT,
+            at: creationAt,
+            seen: 0,
+            replaces: [],
+            set: mine.fields,
+          },
+        ],
+      },
+      {
+        results: [
+          {
+            id: creationId,
+            status: "refused",
+            refused: [FULL],
+          },
+        ],
+        records: [live(event({ title: "FromServer" }), 42)],
+        position: 42,
+        more: false,
+      },
+      { now: iso(NOW), newId: () => `split-${++ids}` },
+    )
+
+    const unqueued = operations.flatMap((op) =>
+      op.do === "unqueue" ? op.ids : [],
+    )
+    const queued = operations.flatMap((op) =>
+      op.do === "queue" ? [op.row] : [],
+    )
+    // Only the refused creation is unqueued; laterEdit stays untouched in the
+    // queue with its post-clock-adjustment timestamp, and splitCreation does
+    // not emit a duplicate title edit from the creation.
+    expect(unqueued).toEqual([creationId])
+    expect(queued.map(({ fields }) => fields)).toEqual([
+      ["color"],
+      ["time"],
+      ["location"],
+    ])
+    expect(queued.every(({ at }) => at === creationAt)).toBe(true)
+  })
+
+  it("keeps Draft.queue, Draft.rowsOf and deleted-event tracking consistent on in-place enqueue", () => {
+    const first = row({
+      id: "row-1",
+      action: "create",
+      fields: ["title", "color"],
+    })
+    const second = row({
+      id: "row-2",
+      action: "set",
+      fields: ["title"],
+    })
+    const del = row({
+      id: "row-3",
+      action: "delete",
+      fields: [],
+    })
+    const draft = new Draft({
+      records: [event()],
+      queue: [first, second, del],
+      offers: [],
+    })
+    const ref = { kind: "personalEvent", record: EVENT }
+    const linkedTask = task("Check", TASK, EVENT)
+
+    expect(draft.isEventDeletedHere(linkedTask)).toBe(true)
+
+    const refusedFirst = { ...first, refused: [FULL] }
+    draft.enqueue(refusedFirst)
+    expect(draft.queue.map(({ id }) => id)).toEqual(["row-1", "row-2", "row-3"])
+    expect(draft.rowsOf(ref).map(({ id }) => id)).toEqual([
+      "row-1",
+      "row-2",
+      "row-3",
+    ])
+    expect(draft.rowsOf(ref)[0]).toBe(refusedFirst)
+
+    // Refusing a delete row removes it from active deleted events; restoring it adds it back.
+    draft.enqueue({ ...del, refused: [FULL] })
+    expect(draft.isEventDeletedHere(linkedTask)).toBe(false)
+    expect(draft.rowsOf(ref).map(({ id }) => id)).toEqual([
+      "row-1",
+      "row-2",
+      "row-3",
+    ])
+    draft.enqueue({ ...del, refused: [] })
+    expect(draft.isEventDeletedHere(linkedTask)).toBe(true)
   })
 })

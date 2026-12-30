@@ -13,8 +13,10 @@ import { isBackendResetCut } from "@/features/environment/data/reset-cut"
 import { isLegacyImportSettled } from "@/features/legacy-migration/data/runtime"
 import { updateWatchForMessage } from "@/features/watch/data"
 import {
+  createSharedTimetableSnapshot,
   readWidgetSnapshot,
   setWidgetSnapshot,
+  type SharedTimetableSnapshot,
   type WidgetSnapshotV1,
 } from "@/features/widgets/data"
 import { initializeSchema } from "@/startup"
@@ -22,23 +24,29 @@ import { initializeSchema } from "@/startup"
 import { reportFailure } from "./failures"
 import { type MessageResult, recordBackgroundStep } from "./native-bridge"
 
-type Receiver = (summary: WidgetSnapshotV1, end: number) => Promise<void>
+type Receiver = (
+  summary: WidgetSnapshotV1,
+  end: number,
+  snapshot: SharedTimetableSnapshot,
+) => Promise<void>
 
 /** Who gets the next classes after a refresh in the background. None waits for another. */
 const RECEIVERS: Readonly<Record<string, Receiver>> = {
   widgets: (summary) => setWidgetSnapshot(JSON.stringify(summary)),
-  // It reads its own 14 days, only for a student who has a watch.
-  watch: (_, end) => updateWatchForMessage(end),
+  // It reads its own 14 days, only for a student who has a watch, reusing the
+  // timetable/marks/tasks snapshot already read for widgets.
+  watch: (_, end, snapshot) => updateWatchForMessage(end, snapshot),
 }
 
 async function giveToAll(
   summary: WidgetSnapshotV1,
   end: number,
+  snapshot: SharedTimetableSnapshot,
 ): Promise<void> {
   await Promise.all(
     Object.entries(RECEIVERS).map(async ([name, give]) => {
       try {
-        await give(summary, end)
+        await give(summary, end, snapshot)
         recordBackgroundStep(`${name} done`)
       } catch {
         reportFailure(name)
@@ -61,10 +69,11 @@ async function giveSummaryOnce(
 ): Promise<"given" | "too late"> {
   if (lastGiven?.refresh !== refresh) {
     if (Date.now() >= end) return "too late"
-    const summary = readWidgetSnapshot()
+    const snapshot = createSharedTimetableSnapshot()
+    const summary = readWidgetSnapshot(new Date(), snapshot)
     recordBackgroundStep("summary read")
     if (Date.now() >= end) return "too late"
-    lastGiven = { refresh, done: giveToAll(summary, end) }
+    lastGiven = { refresh, done: giveToAll(summary, end, snapshot) }
   }
   await lastGiven.done
   return "given"

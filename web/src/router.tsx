@@ -1,5 +1,3 @@
-// First: it must run before any schema is created.
-import "@/lib/zod-setup"
 import { QueryCache, QueryClient } from "@tanstack/react-query"
 import { createRouter } from "@tanstack/react-router"
 import { createNonce } from "@/lib/content-policy"
@@ -41,9 +39,11 @@ export function getRouter() {
       onError: (error, query) => {
         if (query.meta?.silentError === true) return
         ensureToasterMounted()
-        void import("sonner").then(({ toast }) => {
-          toast.error(getApiErrorMessage(error))
-        })
+        void import("sonner")
+          .then(({ toast }) => {
+            toast.error(getApiErrorMessage(error))
+          })
+          .catch(() => undefined)
       },
     }),
   })
@@ -58,19 +58,23 @@ export function getRouter() {
     defaultPreload: "intent",
     defaultNotFoundComponent: DefaultNotFound,
     defaultErrorComponent: DefaultError,
-    // Record the matched routes' namespaces on SSR so client hydration loads
-    // them before React hydrates (zero flash, zero hydration mismatch).
+    // Record the matched SSR routes' namespaces so client hydration loads them
+    // before React hydrates (zero flash, zero hydration mismatch). Skip
+    // client-only (`ssr: false`) routes so their locale chunks are not fetched
+    // during hydration.
     dehydrate: () => {
       const i18n: LocaleRequirement[] = []
       for (const match of router.state.matches) {
-        const reqs = router.routesById[match.routeId]?.options.staticData?.i18n
+        const route = router.routesById[match.routeId]
+        if (route?.options.ssr === false) continue
+        const reqs = route?.options.staticData?.i18n
         if (reqs) i18n.push(...reqs)
       }
       return { i18n }
     },
     hydrate: async (dehydrated: { i18n?: readonly LocaleRequirement[] }) => {
       if (dehydrated?.i18n?.length) {
-        await Promise.all(
+        await Promise.allSettled(
           dehydrated.i18n.map(([lng, namespaces]) =>
             loadNamespaces(lng, namespaces),
           ),

@@ -221,6 +221,85 @@ describe("the first comparison with the old block", () => {
     )
   })
 
+  it("keeps the workspace unpublished when only metadata read fails", async () => {
+    const memory = createMemoryBackend()
+    await writeWorkspace(memory, (tx) =>
+      tx.add("calendars", {
+        id: "c1",
+        token: "token-one",
+        name: "L3",
+        color: "#E91E63",
+        visible: true,
+        position: 0,
+      }),
+    )
+    const brokenMeta: WorkspaceBackend = {
+      ...memory,
+      readTransaction: (tables, work) => {
+        if (tables.includes("meta")) {
+          return Promise.reject(new Error("meta unreadable"))
+        }
+        return memory.readTransaction!(tables, work)
+      },
+    }
+    await openWorkspace(() => Promise.resolve(brokenMeta))
+    expect(state()).toMatchObject({
+      status: "loading",
+      storage: "saved",
+      calendars: [],
+    })
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      "[calendar store] read: Error",
+    )
+  })
+
+  it("keeps the workspace unpublished when metadata read fails with a legacy block present", async () => {
+    const memory = createMemoryBackend()
+    await writeWorkspace(memory, (tx) =>
+      tx.add("calendars", {
+        id: "c1",
+        token: "token-one",
+        name: "L3",
+        color: "#E91E63",
+        visible: true,
+        position: 0,
+      }),
+    )
+    leave({ calendars: [calendar] })
+    const brokenMeta: WorkspaceBackend = {
+      ...memory,
+      transaction: (work) =>
+        memory.transaction((tables) =>
+          work({
+            ...tables,
+            all: (table) =>
+              table === "meta"
+                ? Promise.reject(new Error("meta unreadable"))
+                : tables.all(table),
+            get: (table, key) =>
+              table === "meta"
+                ? Promise.reject(new Error("meta unreadable"))
+                : tables.get!(table, key),
+          }),
+        ),
+      readTransaction: (tables, work) => {
+        if (tables.includes("meta")) {
+          return Promise.reject(new Error("meta unreadable"))
+        }
+        return memory.readTransaction!(tables, work)
+      },
+    }
+    await openWorkspace(() => Promise.resolve(brokenMeta))
+    expect(state()).toMatchObject({
+      status: "loading",
+      storage: "saved",
+      calendars: [],
+    })
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      "[calendar store] read: Error",
+    )
+  })
+
   it("does not say that an outdated page has no calendar", async () => {
     leave({ calendars: [calendar] })
     await openWorkspace(() => {
@@ -506,5 +585,51 @@ describe("an edit that moves the dates of a series", () => {
     await writeWorkspace(backend, storeContent(BASKETS))
     expect(state().personalEvents).toHaveLength(BASKETS.events.length)
     expect(state().moves).toEqual([])
+  })
+
+  it("does not miss a concurrent cross-tab edit landing between bootstrap snapshot and publish", async () => {
+    const memory = createMemoryBackend()
+    await writeWorkspace(memory, (tx) =>
+      tx.add("calendars", {
+        id: "c1",
+        token: "token-one",
+        name: "L3",
+        color: "#E91E63",
+        visible: true,
+        position: 0,
+      }),
+    )
+
+    let raced = false
+    const racingBackend: WorkspaceBackend = {
+      ...memory,
+      readTransaction: async (tables, work) => {
+        const result = await memory.readTransaction!(tables, work)
+        if (!raced) {
+          raced = true
+          // Simulate another tab committing a write right after the bootstrap
+          // snapshot was taken, before openWorkspace finishes publishing.
+          await writeWorkspace(memory, (tx) =>
+            tx.add("calendars", {
+              id: "c2",
+              token: "token-two",
+              name: "M1",
+              color: "#3B82F6",
+              visible: true,
+              position: 1,
+            }),
+          )
+        }
+        return result
+      },
+    }
+
+    await openWorkspace(() => Promise.resolve(racingBackend))
+    expect(state().status).toBe("ready")
+    expect(
+      state()
+        .calendars.map(({ id }) => id)
+        .toSorted(),
+    ).toEqual(["c1", "c2"])
   })
 })

@@ -1,5 +1,5 @@
-import i18next from "i18next"
-import ICU from "i18next-icu"
+import i18next, { type I18nFormatModule } from "i18next"
+import ICU, { type IcuInstance } from "i18next-icu"
 import { initReactI18next } from "react-i18next"
 import {
   DEFAULT_NAMESPACE,
@@ -11,6 +11,35 @@ import {
   type Language,
   type Namespace,
 } from "@/locales"
+
+type IcuWithParse = Omit<IcuInstance, "type"> &
+  I18nFormatModule & {
+    parse: (
+      res: unknown,
+      options: Record<string, unknown> | undefined,
+      lng: string,
+      ns: string,
+      key: string,
+      info: unknown,
+    ) => string
+  }
+
+/**
+ * Wraps `i18next-icu` with a plain-string fast path: any message without `{`
+ * (and without escaped `''`) has no ICU syntax and bypasses `IntlMessageFormat`
+ * parsing and formatting completely.
+ */
+export function createFastIcu(): IcuWithParse {
+  const icu = new ICU() as unknown as IcuWithParse
+  const parseIcu = icu.parse.bind(icu)
+  icu.parse = (res, options, lng, ns, key, info) => {
+    if (typeof res === "string" && !res.includes("{") && !res.includes("''")) {
+      return res
+    }
+    return parseIcu(res, options, lng, ns, key, info)
+  }
+  return icu
+}
 
 /**
  * The app-wide i18next instance. Messages use ICU syntax (`{name}`,
@@ -25,7 +54,7 @@ import {
 export const i18n = i18next.createInstance()
 
 void i18n
-  .use(ICU)
+  .use(createFastIcu())
   .use(initReactI18next)
   .init({
     resources: initialResources,

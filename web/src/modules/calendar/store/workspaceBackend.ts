@@ -22,9 +22,18 @@ export type WrittenEdit<Rows = WorkspaceRows> = {
   isRepair: (table: TableOf<Rows>, key: string, field: string) => boolean
 }
 
-/** The tables inside one transaction. */
-export type TableAccess<Rows = WorkspaceRows> = {
+/** Read-only access to the tables inside one transaction. */
+export type ReadTableAccess<Rows = WorkspaceRows> = {
   all: <T extends TableOf<Rows>>(table: T) => Promise<Rows[T][]>
+  /** Reads one row by its primary key. */
+  get?: <T extends TableOf<Rows>>(
+    table: T,
+    key: string,
+  ) => Promise<Rows[T] | undefined>
+}
+
+/** The tables inside one transaction. */
+export type TableAccess<Rows = WorkspaceRows> = ReadTableAccess<Rows> & {
   /**
    * The fields that this row of `all` shows and that nobody saved, such as the tick of
    * a task that came without one. Ask after `all`. Only an account has some.
@@ -68,6 +77,14 @@ export type Backend<Rows> = {
     options?: TransactionOptions<Rows>,
   ) => Promise<R>
   /**
+   * Runs `work` without writing, locking only `tables` in read-only mode so
+   * concurrent reads do not serialize behind write locks.
+   */
+  readTransaction?: <R>(
+    tables: readonly TableOf<Rows>[],
+    work: (tables: ReadTableAccess<Rows>) => Promise<R>,
+  ) => Promise<R>
+  /**
    * Calls back with a table's rows now, then after every change of any tab. `onRead` is
    * called when the read of these rows starts.
    */
@@ -80,6 +97,16 @@ export type Backend<Rows> = {
   ) => () => void
   close: () => void
 }
+
+/** Uses `readTransaction` when the backend provides one, falling back to `transaction`. */
+export const readTransactionOf = <Rows, R>(
+  backend: Backend<Rows>,
+  tables: readonly TableOf<Rows>[],
+  work: (tables: ReadTableAccess<Rows>) => Promise<R>,
+): Promise<R> =>
+  backend.readTransaction
+    ? backend.readTransaction(tables, work)
+    : backend.transaction(work)
 
 /** The workspace of this browser, or the one of an account (`modules/sync`). */
 export type WorkspaceBackend = Backend<WorkspaceRows> & {
@@ -116,6 +143,7 @@ export const createEmptyBackend = ({
   check?: () => unknown
 } = {}): WorkspaceBackend => ({
   transaction: () => Promise.reject(new ClosedCalendarError()),
+  readTransaction: () => Promise.reject(new ClosedCalendarError()),
   watch: () => () => {},
   close: () => {},
   account: { leavesNoTrace: true, check },
@@ -133,8 +161,16 @@ export function createMemoryBackend<Rows = WorkspaceRows>(): Backend<Rows> {
   const rowsOf = <T extends Name>(table: T) =>
     [...(saved.get(table)?.values() ?? [])] as Rows[T][]
 
-  const tables: TableAccess<Rows> = {
+  const readTables: ReadTableAccess<Rows> = {
     all: (table) => Promise.resolve(rowsOf(table)),
+    get: (table, key) =>
+      Promise.resolve(
+        saved.get(table)?.get(key) as Rows[typeof table] | undefined,
+      ),
+  }
+
+  const tables: TableAccess<Rows> = {
+    ...readTables,
     save: (writes) => {
       for (const [table, rows] of writes) {
         const next = saved.get(table) ?? new Map<string, object>()
@@ -152,6 +188,11 @@ export function createMemoryBackend<Rows = WorkspaceRows>(): Backend<Rows> {
   return {
     transaction: (work) => {
       const next = previous.then(() => work(tables))
+      previous = next.catch(() => undefined)
+      return next
+    },
+    readTransaction: (_tables, work) => {
+      const next = previous.then(() => work(readTables))
       previous = next.catch(() => undefined)
       return next
     },

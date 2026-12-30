@@ -59,11 +59,8 @@ const byStart = (a: WorkspaceEvent, b: WorkspaceEvent) =>
   (a.end < b.end ? -1 : a.end > b.end ? 1 : 0)
 
 const isSortedByStart = (list: readonly WorkspaceEvent[]): boolean => {
-  for (let i = 1; i < list.length; i++) {
-    const prev = list[i - 1]!
-    const curr = list[i]!
-    if (prev.start > curr.start) return false
-    if (prev.start === curr.start && prev.end > curr.end) return false
+  for (let i = 1; i < list.length; i += 1) {
+    if (byStart(list[i - 1]!, list[i]!) > 0) return false
   }
   return true
 }
@@ -78,15 +75,8 @@ const mergeSorted = (
   const alen = a.length
   const blen = b.length
   while (i < alen && j < blen) {
-    const ea = a[i]!
-    const eb = b[j]!
-    if (ea.start < eb.start || (ea.start === eb.start && ea.end <= eb.end)) {
-      result.push(ea)
-      i++
-    } else {
-      result.push(eb)
-      j++
-    }
+    if (byStart(a[i]!, b[j]!) <= 0) result.push(a[i++]!)
+    else result.push(b[j++]!)
   }
   while (i < alen) result.push(a[i++]!)
   while (j < blen) result.push(b[j++]!)
@@ -169,13 +159,133 @@ const isInRange = (event: WorkspaceEvent, range: DateRange) => {
   return start < range.end && (end > range.start || start >= range.start)
 }
 
+const SHORT_EVENT_MAX_MS = 24 * 60 * 60 * 1000
+const INDEX_THRESHOLD = 32
+
+type OnceIndex = {
+  shortIndices: number[]
+  shortStarts: number[]
+  shortEnds: number[]
+  maxShortDurationMs: number
+  extra: { index: number; startMs: number; endMs: number }[]
+}
+
+const onceIndexCache = new WeakMap<readonly WorkspaceEvent[], OnceIndex>()
+
+function getOnceIndex(once: readonly WorkspaceEvent[]): OnceIndex {
+  const cached = onceIndexCache.get(once)
+  if (cached) return cached
+  const shortIndices: number[] = []
+  const shortStarts: number[] = []
+  const shortEnds: number[] = []
+  const extra: { index: number; startMs: number; endMs: number }[] = []
+  let maxShortDurationMs = 0
+  let lastShortStart = -Infinity
+
+  for (let i = 0; i < once.length; i += 1) {
+    const event = once[i]!
+    if (event.allDay) {
+      const interval = eventInterval(event)
+      extra.push({
+        index: i,
+        startMs: interval.start.getTime(),
+        endMs: interval.end.getTime(),
+      })
+      continue
+    }
+    const startMs = Date.parse(event.start)
+    const endMs = Date.parse(event.end)
+    const duration = endMs - startMs
+    if (
+      startMs >= lastShortStart &&
+      duration >= 0 &&
+      duration <= SHORT_EVENT_MAX_MS
+    ) {
+      shortIndices.push(i)
+      shortStarts.push(startMs)
+      shortEnds.push(endMs)
+      if (duration > maxShortDurationMs) maxShortDurationMs = duration
+      lastShortStart = startMs
+    } else {
+      extra.push({ index: i, startMs, endMs })
+    }
+  }
+
+  const index: OnceIndex = {
+    shortIndices,
+    shortStarts,
+    shortEnds,
+    maxShortDurationMs,
+    extra,
+  }
+  onceIndexCache.set(once, index)
+  return index
+}
+
+const lowerBound = (arr: readonly number[], target: number): number => {
+  let lo = 0
+  let hi = arr.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (arr[mid]! < target) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+function filterOnceInRange(
+  once: readonly WorkspaceEvent[],
+  range: DateRange,
+): WorkspaceEvent[] {
+  if (once.length <= INDEX_THRESHOLD) {
+    return once.filter((event) => isInRange(event, range))
+  }
+  const { shortIndices, shortStarts, shortEnds, maxShortDurationMs, extra } =
+    getOnceIndex(once)
+  const rangeStart = range.start.getTime()
+  const rangeEnd = range.end.getTime()
+
+  const lo = lowerBound(shortStarts, rangeStart - maxShortDurationMs)
+  const hi = lowerBound(shortStarts, rangeEnd)
+
+  if (extra.length === 0) {
+    const shown: WorkspaceEvent[] = []
+    for (let i = lo; i < hi; i += 1) {
+      if (shortEnds[i]! > rangeStart || shortStarts[i]! >= rangeStart) {
+        shown.push(once[shortIndices[i]!]!)
+      }
+    }
+    return shown
+  }
+
+  const matchedIndices: number[] = []
+  for (let i = lo; i < hi; i += 1) {
+    if (shortEnds[i]! > rangeStart || shortStarts[i]! >= rangeStart) {
+      matchedIndices.push(shortIndices[i]!)
+    }
+  }
+  let addedExtra = false
+  for (let i = 0; i < extra.length; i += 1) {
+    const item = extra[i]!
+    if (
+      item.startMs < rangeEnd &&
+      (item.endMs > rangeStart || item.startMs >= rangeStart)
+    ) {
+      matchedIndices.push(item.index)
+      addedExtra = true
+    }
+  }
+  if (addedExtra) matchedIndices.sort((a, b) => a - b)
+  return matchedIndices.map((idx) => once[idx]!)
+}
+
 /** Every date that touches a range, by start. */
 export function datesInRange(
   events: TimetableEvents,
   range: DateRange,
 ): readonly WorkspaceEvent[] {
   const { once, series } = events
-  const shown = once.filter((event) => isInRange(event, range))
+  const shown = filterOnceInRange(once, range)
   if (series.events.length === 0) return shown
   const days = { from: range.start, to: range.end }
   const dates = datesBetween(series, days, intlClock)

@@ -1,6 +1,7 @@
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { ClientConfigurationModule } from "modules/client-configuration/client-configuration.module"
 import type { ClientVersionLimitName } from "modules/client-configuration/models/client-version-limit.entity"
+import { ClientVersionLimitRepository } from "modules/client-configuration/repositories/client-version-limit.repository"
 import { AccountSwitches } from "modules/client-configuration/services/account-switches.service"
 import { FEATURE_FLAGS } from "modules/feature-flag/feature-flags"
 import request from "supertest"
@@ -164,6 +165,26 @@ describe("GET /v1/client-configuration", () => {
       signIn: { offered: true, minimumVersion: "4.2" },
       repeat: { offered: true, minimumVersion: "4.3.0" },
     })
+  })
+
+  it("coalesces concurrent reads of client version limits into one query", async () => {
+    await setLimit("sync", "4.1.0")
+    const repo = app.get(ClientVersionLimitRepository)
+    const inner = (
+      repo as unknown as { repository: { find: () => Promise<unknown> } }
+    ).repository
+    const spy = jest.spyOn(inner, "find")
+
+    const results = await Promise.all([
+      repo.findAll(),
+      repo.findAll(),
+      repo.findAll(),
+    ])
+
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(results[0].get("sync")).toBe("4.1.0")
+    expect(results[1]).toBe(results[0])
+    expect(results[2]).toBe(results[0])
   })
 
   it.each(["v4.1.0", "", "4", "latest"])(

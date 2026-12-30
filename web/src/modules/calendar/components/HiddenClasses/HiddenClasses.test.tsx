@@ -59,7 +59,10 @@ const refresh = (minute: number, ...events: (typeof algo)[]) =>
   )
 
 const main = () => screen.getByRole("main")
-const printed = () => screen.getByTestId("print-schedule")
+const printed = () => {
+  act(() => void window.dispatchEvent(new Event("beforeprint")))
+  return screen.getByTestId("print-schedule")
+}
 const openButton = (name: string) => screen.findByRole("button", { name })
 
 /** Opens the class in the agenda and chooses Hide, with the keyboard. */

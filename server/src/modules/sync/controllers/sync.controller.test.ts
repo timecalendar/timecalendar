@@ -8,6 +8,7 @@ import { ACCOUNT_ERRORS } from "modules/account/errors/account-error.model"
 import { AccountRepository } from "modules/account/repositories/account.repository"
 import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
 import { SyncRecord } from "modules/sync/models/sync-record.entity"
+import { SyncRepository } from "modules/sync/repositories/sync.repository"
 import { SyncModule } from "modules/sync/sync.module"
 import request from "supertest"
 import { setAccountSwitches } from "test-utils/account/account-switches"
@@ -244,5 +245,58 @@ describe("POST /v1/sync", () => {
     expect(seconds).toBeGreaterThan(0)
     expect(seconds).toBeLessThanOrEqual(60)
     await post(other, requestOf(otherAccount)).expect(200)
+  })
+
+  it("reuses the guard-loaded account without a second unlocked SELECT on warm no-op polls", async () => {
+    const subject = randomUUID()
+    const account = await createAccount(dataSource, subject)
+    await post(
+      subject,
+      requestOf(account, [eventChange("one", "event")]),
+    ).expect(200)
+
+    const findAccount = jest.spyOn(SyncRepository.prototype, "findAccount")
+    const lockAccount = jest.spyOn(SyncRepository.prototype, "lockAccount")
+
+    const { body } = await post(subject, requestOf(account, [], 1)).expect(200)
+
+    expect(body).toEqual({
+      epoch: account.epoch,
+      restart: false,
+      restores: null,
+      results: [],
+      records: [],
+      position: 1,
+      more: false,
+      count: 1,
+    })
+    expect(findAccount).not.toHaveBeenCalled()
+    expect(lockAccount).not.toHaveBeenCalled()
+  })
+
+  it("sees a deletion between guard and sync on a download request too", async () => {
+    const subject = randomUUID()
+    const account = await createAccount(dataSource, subject)
+    await post(
+      subject,
+      requestOf(account, [eventChange("one", "event")]),
+    ).expect(200)
+
+    const { find } = AccountRepository.prototype
+    jest
+      .spyOn(AccountRepository.prototype, "find")
+      .mockImplementationOnce(async function (this: AccountRepository, login) {
+        const found = await find.call(this, login)
+        await dataSource.query(
+          `WITH gone AS (DELETE FROM "account" WHERE "id" = $1 RETURNING *)
+           INSERT INTO "closed_account" ("id", "issuer", "subject")
+           SELECT "id", "issuer", "subject" FROM gone`,
+          [account.id],
+        )
+        return found
+      })
+
+    const answer = await post(subject, requestOf(account, [], 0)).expect(410)
+    expect(answer.body).toEqual(answerOf("ACCOUNT_DELETED"))
   })
 })

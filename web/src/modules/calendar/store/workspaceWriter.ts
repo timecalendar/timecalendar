@@ -518,6 +518,13 @@ export async function writeWorkspace<R>(
           if (marks.some((mark) => !hasCopy(mark)))
             throw new NeedsFullScopeError()
         }
+        if (
+          narrowScope &&
+          hasHeldLongTitles(held()) &&
+          (!narrowScope.includes("calendars") ||
+            !narrowScope.includes("subjects"))
+        )
+          throw new NeedsFullScopeError()
         const fillCopies = (known?: string) =>
           fillClassCopies(unrecorded, known, held(), newerMarksOf)
         let search = narrowScope ? "" : await fillCopies(searches.get(backend))
@@ -536,6 +543,13 @@ export async function writeWorkspace<R>(
         if (draft.writes.has("timetables")) search = await fillCopies()
         const refreshed = [...(draft.writes.get("timetables")?.values() ?? [])]
         const hasLongHeld = hasHeldLongTitles(held())
+        if (
+          narrowScope &&
+          (refreshed.length > 0 || hasLongHeld) &&
+          (!narrowScope.includes("calendars") ||
+            !narrowScope.includes("subjects"))
+        )
+          throw new NeedsFullScopeError()
         const needsCalendars =
           !withTimetables ||
           refreshed.length > 0 ||

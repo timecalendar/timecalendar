@@ -20,9 +20,11 @@ import {
   type WorkspaceBackend,
 } from "../../calendar/store/workspaceBackend"
 import { isWholeErase } from "../store/accountOperations"
+import { isSame } from "../store/accountRows"
 import {
   type AccountState,
   type AccountStore,
+  type AccountSummary,
   type Ended,
   isThere,
 } from "../store/accountStore"
@@ -40,6 +42,7 @@ import {
   createStore,
   endKept,
   findKept,
+  findKeptForOpen,
   finish,
   forgetBefore,
   isOld,
@@ -377,7 +380,7 @@ function removalOf(
     if (!agreed) {
       if (kept) return remove(kept)
       // Cancelled: this page only had a copy of the calendar of before.
-      if ((await store.readState()).status === "joining") return
+      if ((await store.readStatus()) === "joining") return
       const found = await findTheirs(page)
       if (found && found.kept.since <= at) await remove(found.kept)
       return
@@ -642,13 +645,16 @@ async function present(
       () => false,
       () => true,
     ))
+  let savedIdentity = kept?.identity
   const page: Page = {
     account: {
       id,
       person,
       identity: kept?.identity ?? null,
       rememberIdentity: async (identity) => {
-        if (kept) await rememberIdentity(kept.database, identity)
+        if (!kept || isSame(savedIdentity, identity)) return
+        await rememberIdentity(kept.database, identity)
+        savedIdentity = identity
       },
       storage: signingOut(store.storage, () =>
         page.agreed || !isOpen(page) ? page.agreed : momentOf(person),
@@ -761,12 +767,16 @@ const openInMemory = (
     return {
       id,
       store,
-      isKept: async () => isThere((await store.readState()).status),
+      isKept: async () => isThere(await store.readStatus()),
       close,
     }
   })
 
-async function openKept(found: FoundAccount): Promise<WorkspaceBackend> {
+async function openKept(found: {
+  kept: KeptAccount
+  isJoined: boolean
+  state: AccountSummary | null
+}): Promise<WorkspaceBackend> {
   const { kept } = found
   await forgetBefore(found).catch((error: unknown) =>
     reportStoreError("clean", error),
@@ -778,7 +788,7 @@ async function openKept(found: FoundAccount): Promise<WorkspaceBackend> {
       store,
       isKept: async () =>
         (await readKept())?.database === kept.database &&
-        isThere((await store.readState()).status),
+        isThere(await store.readStatus()),
     }
   })
 }
@@ -883,7 +893,7 @@ function askAbout(
 async function open(): Promise<WorkspaceBackend> {
   for (;;) {
     const signedIn = readSignedIn()
-    const found = await findKept()
+    const found = await findKeptForOpen(signedIn?.person ?? null)
     const shown = whatToShow(
       found && { person: found.kept.person, isJoined: found.isJoined },
       signedIn?.person ?? null,
@@ -895,16 +905,30 @@ async function open(): Promise<WorkspaceBackend> {
     if (signedIn) await tellOthers()
     if (shown === "question")
       // Without the screens of the account nobody can answer: it shows nothing.
-      return isOffered ? askAbout(found!, signedIn!) : createEmptyBackend()
+      return isOffered
+        ? askAbout(
+            {
+              kept: found!.kept,
+              isJoined: found!.isJoined,
+              state: found!.state,
+            },
+            signedIn!,
+          )
+        : createEmptyBackend()
     if (shown === "kept") {
-      if (found!.state) return openKept(found!)
+      if (found!.summary)
+        return openKept({
+          kept: found!.kept,
+          isJoined: found!.isJoined,
+          state: found!.summary,
+        })
       if (!signedIn) throw new Error("The account cannot be read")
       // The account has everything but the edits not sent, which stay here.
       return openInMemory(signedIn.person, "blocked")
     }
     if (found) {
       // It was never joined, unless another page does it now.
-      const ended = await endKept(found.kept, found.state!.revision)
+      const ended = await endKept(found.kept, found.summary!.revision)
       if (ended) await finish(found.kept, ended.ending)
       continue
     }

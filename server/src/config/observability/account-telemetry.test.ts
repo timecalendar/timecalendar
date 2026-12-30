@@ -83,14 +83,11 @@ describe("the traces of GET /v1/closed-accounts/{id}", () => {
     )
   })
 
-  it.each(["http.url", "url.full"])(
-    "name the route in the %s of Nest",
-    (name) => {
-      expect(valuesOf("instrumentation-nestjs-core", name)).toContain(
-        "/v1/closed-accounts/{id}",
-      )
-    },
-  )
+  it("does not emit redundant NestJS or Express router middleware spans", () => {
+    const scopes = new Set(proof.spans.map(({ scope }) => scope))
+    expect(scopes.has("@opentelemetry/instrumentation-nestjs-core")).toBe(false)
+    expect(scopes.has("@opentelemetry/instrumentation-router")).toBe(false)
+  })
 
   it("tell which route answered, and nothing of an unknown address", () => {
     const served = proof.spans.filter(({ kind }) => kind === SpanKind.SERVER)

@@ -60,6 +60,7 @@ import {
 import {
   createEmptyBackend,
   createMemoryBackend,
+  readTransactionOf,
   type TableWrites,
   type WorkspaceBackend,
 } from "./workspaceBackend"
@@ -188,10 +189,16 @@ const hasAll = (rows: Partial<AllRows>): rows is AllRows =>
   SHOWN_TABLES.every((table) => rows[table])
 
 /** Reads the rows and follows every change; `show` lets them into the store. */
-function mirror(backend: WorkspaceBackend, initialRows?: AllRows) {
-  const rows: Partial<AllRows> = initialRows ? { ...initialRows } : {}
+function mirror(
+  backend: WorkspaceBackend,
+  { skipInitial = false }: { skipInitial?: boolean } = {},
+) {
+  const rows: Partial<AllRows> = {}
   const stops: (() => void)[] = []
   const unread = new Set<WorkspaceTable>()
+  let bootstrapping = skipInitial
+  const dirtyDuringBootstrap = new Set<ShownTable>()
+  let bootstrapError: Error | null = null
   let isRead = false
   /** What the screens did not hear of yet, while `writing` edits are being written. */
   let writing = 0
@@ -254,14 +261,19 @@ function mirror(backend: WorkspaceBackend, initialRows?: AllRows) {
     newMoves = []
     publish(changed, {}, moves)
   }
+  let resolveLoaded!: (hasCalendars: boolean) => void
   /** Once everything is read: whether there is a calendar. */
   const loaded = new Promise<boolean>((resolve, reject) => {
-    const skipInitial = initialRows !== undefined
+    resolveLoaded = resolve
     for (const table of SHOWN_TABLES)
       stops.push(
         backend.watch(
           table,
           (next) => {
+            if (bootstrapping) {
+              dirtyDuringBootstrap.add(table)
+              return
+            }
             Object.assign(rows, { [table]: next })
             if (knownBy.get(table) === written) delete written[table]
             unread.delete(table)
@@ -270,6 +282,7 @@ function mirror(backend: WorkspaceBackend, initialRows?: AllRows) {
             if (hasAll(rows)) resolve(rows.calendars.length > 0)
           },
           (error) => {
+            if (bootstrapping) bootstrapError = error
             reject(error)
             // The first read has its own answer to a failure, and an outdated
             // page is expected to stop reading.
@@ -278,16 +291,28 @@ function mirror(backend: WorkspaceBackend, initialRows?: AllRows) {
             setState({ readFailed: true })
             reportStoreError(`read ${table}`, error)
           },
-          () => knownBy.set(table, written),
+          () => {
+            if (bootstrapping) dirtyDuringBootstrap.add(table)
+            knownBy.set(table, written)
+          },
           skipInitial ? { skipInitial: true } : undefined,
         ),
       )
-    if (initialRows) resolve(initialRows.calendars.length > 0)
   })
   // Nobody waits for a view of a page that is empty.
   loaded.catch(() => undefined)
   return {
     loaded,
+    takeDirty: (): ShownTable[] => {
+      const dirty = [...dirtyDuringBootstrap]
+      dirtyDuringBootstrap.clear()
+      return dirty
+    },
+    seed: (initialRows: AllRows) => {
+      bootstrapping = false
+      Object.assign(rows, initialRows)
+      if (!bootstrapError) resolveLoaded(initialRows.calendars.length > 0)
+    },
     show: (others: Partial<WorkspaceStore>) => {
       isRead = true
       publish(null, others)
@@ -359,16 +384,65 @@ async function write<R>(
   }
 }
 
+type GivenStatus =
+  | { status: "given" }
+  | { status: "absent" }
+  | { status: "unreadable"; error: unknown }
+
+/**
+ * Reads only `meta` to check account handoff without opening an 8-table RW
+ * transaction. Distinguishes an unreadable marker from an absent one so a
+ * failed metadata read can never expose a handed-over local calendar.
+ */
+const readGivenOnce = async (
+  backend: WorkspaceBackend,
+): Promise<GivenStatus> => {
+  try {
+    const given = await readTransactionOf(backend, ["meta"], readGiven)
+    return given ? { status: "given" } : { status: "absent" }
+  } catch (error) {
+    return { status: "unreadable", error }
+  }
+}
+
 /** Imports what the old block holds; resolves to why it could not. */
 async function importOldBlock(backend: WorkspaceBackend) {
+  if (readLegacyBlock() === null) {
+    const given = await readGivenOnce(backend)
+    if (given.status === "given")
+      return {
+        error: new ClosedCalendarError(),
+        importFailed: false,
+        unreadable: false,
+      }
+    if (given.status === "unreadable")
+      return { error: given.error, importFailed: false, unreadable: true }
+    return { error: null, importFailed: false, unreadable: false }
+  }
   try {
     const { isBlockMissing } = await write(backend, () => Promise.resolve())
-    return { error: null, importFailed: isBlockMissing }
+    return { error: null, importFailed: isBlockMissing, unreadable: false }
   } catch (error) {
+    if (error instanceof ClosedCalendarError) {
+      return { error, importFailed: false, unreadable: false }
+    }
+    // If the failure also prevented reading `meta` (or `meta` records a handoff),
+    // never publish a potentially handed-over local calendar.
+    const given = await readGivenOnce(backend)
+    if (given.status === "given") {
+      return {
+        error: new ClosedCalendarError(),
+        importFailed: false,
+        unreadable: false,
+      }
+    }
+    if (given.status === "unreadable") {
+      return { error: given.error, importFailed: false, unreadable: true }
+    }
     // An outdated page already asks to be reloaded, which imports again.
     const importFailed = failureOf(error) !== "outdated"
     if (importFailed) reportStoreError("import", error)
-    return { error, importFailed }
+    return { error, importFailed, unreadable: false }
   }
 }
 
@@ -434,9 +508,9 @@ function onOtherTab(key: string, callBack: () => void) {
  */
 async function checkAccount(backend: WorkspaceBackend) {
   if (backend.account) return backend.account.check()
-  const given = await backend
-    .transaction(readGiven, { tables: ["meta"], mode: "r" })
-    .catch(() => null)
+  const given = await readTransactionOf(backend, ["meta"], readGiven).catch(
+    () => null,
+  )
   if (given && isShown(backend)) markOutdated()
 }
 
@@ -483,11 +557,16 @@ async function readLocal(local: WorkspaceBackend): Promise<Read> {
   })
   // Fast path on cold load: when no legacy localStorage block exists, avoid an
   // unconditional 8-table "rw" lock and bootstrap all 7 tables + meta in one
-  // single "readonly" transaction.
+  // single "readonly" transaction. Watchers are subscribed BEFORE taking the
+  // snapshot so any concurrent cross-tab edit is recorded and re-read before
+  // publishing.
   if (readLegacyBlock() === null) {
+    const view = mirror(backend, { skipInitial: true })
     let bootstrap: { given: unknown; rows: AllRows } | null = null
     try {
-      bootstrap = await backend.transaction(
+      bootstrap = await readTransactionOf(
+        backend,
+        WORKSPACE_TABLES,
         async (tables) => {
           const [
             meta,
@@ -521,15 +600,35 @@ async function readLocal(local: WorkspaceBackend): Promise<Read> {
             },
           }
         },
-        { mode: "r" },
       )
-    } catch (error) {
-      // Outdated page or read error: fall back to the full import/read path.
-      if (failureOf(error) !== "outdated")
-        reportStoreError("bootstrap read", error)
+      let dirty = view.takeDirty()
+      while (dirty.length > 0) {
+        const rereadTables = dirty
+        const fresh = await readTransactionOf(
+          backend,
+          ["meta", ...rereadTables],
+          async (tables) => {
+            const [meta, ...tableRows] = await Promise.all([
+              tables.all("meta"),
+              ...rereadTables.map((table) => tables.all(table)),
+            ])
+            return { meta, tableRows }
+          },
+        )
+        bootstrap.given =
+          fresh.meta.find(({ key }) => key === GIVEN_KEY)?.value ?? null
+        rereadTables.forEach((table, i) => {
+          Object.assign(bootstrap!.rows, { [table]: fresh.tableRows[i] })
+        })
+        dirty = view.takeDirty()
+      }
+    } catch {
+      view.stop()
+      bootstrap = null
     }
     if (bootstrap) {
       if (bootstrap.given) {
+        view.stop()
         unfollow()
         backend.close()
         return read(await openFirst())
@@ -542,7 +641,7 @@ async function readLocal(local: WorkspaceBackend): Promise<Read> {
           storage: backend.storage ?? "saved",
           importFailed: false,
         }
-        const view = mirror(backend, bootstrap.rows)
+        view.seed(bootstrap.rows)
         try {
           await view.loaded
           return { backend, view, flags, unfollow }
@@ -552,9 +651,10 @@ async function readLocal(local: WorkspaceBackend): Promise<Read> {
           return { backend, view: null, flags, unfollow }
         }
       }
+      view.stop()
     }
   }
-  const { error, importFailed } = await importOldBlock(backend)
+  const { error, importFailed, unreadable } = await importOldBlock(backend)
   if (error instanceof ClosedCalendarError) {
     // Another page just signed in, or the browser lost the signal of it.
     unfollow()
@@ -564,6 +664,10 @@ async function readLocal(local: WorkspaceBackend): Promise<Read> {
   let flags: Read["flags"] = {
     storage: backend.storage ?? "saved",
     importFailed,
+  }
+  if (unreadable) {
+    if (failureOf(error) !== "outdated") reportStoreError("read", error)
+    return { backend, view: null, flags, unfollow }
   }
   let view = mirror(backend)
   try {

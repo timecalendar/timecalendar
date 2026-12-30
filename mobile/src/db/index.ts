@@ -18,10 +18,14 @@ import {
 import { drizzle } from "drizzle-orm/expo-sqlite"
 import { openDatabaseSync } from "expo-sqlite"
 
+import {
+  type CalendarEventInsert,
+  replaceCalendarEventRows,
+} from "./class-rows"
 import { createMigrationRepository } from "./legacy-migration"
 import { useLiveQuery } from "./live-query"
 import { subscribeToTableChanges, trackTableChanges } from "./table-changes"
-import type { WriteOptions } from "./write-records"
+import type { Transaction, WriteOptions } from "./write-records"
 import { createWriters } from "./writers"
 
 // Thin seam over expo-sqlite + Drizzle — the single place the app opens the
@@ -47,8 +51,22 @@ const expoDb = openDatabaseSync("student-data.db", {
 // The migration engine, the sync and the live queries share this one file:
 // wait out a short lock instead of failing a write with SQLITE_BUSY.
 expoDb.execSync("PRAGMA busy_timeout = 5000;")
+// WAL lets readers proceed alongside writes and avoids a full fsync per
+// transaction (`synchronous = NORMAL` is durable against app crashes in WAL
+// mode); in-memory temp store and an 8 MiB page cache keep bulk syncs and
+// index scans off disk. `rebuildDatabaseFile` checkpoints WAL on wipe.
+expoDb.execSync(
+  "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -8000;",
+)
 
 export const db = drizzle(expoDb)
+
+export function replaceCalendarEvents(
+  tx: Transaction,
+  rows: readonly CalendarEventInsert[],
+): void {
+  replaceCalendarEventRows(expoDb, tx, rows)
+}
 export const legacyMigrationRepository = createMigrationRepository(
   expoDb,
   (task) => db.transaction(task),
@@ -213,7 +231,11 @@ export { dateToIso, isoToDate, nullToUndef, undefToNull } from "./mappers"
 export {
   type CalendarClassRow,
   classColumns,
-  classSourceColumns,
   classEventId,
+  classSourceColumns,
+  examClass,
+  matchClassEventId,
+  matchClassEventIds,
   preferredClass,
+  recomputePreferredClasses,
 } from "./class-rows"

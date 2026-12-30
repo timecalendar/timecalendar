@@ -18,7 +18,10 @@ export class FcmNotifier implements Notifier {
   ) {}
 
   async onCalendarChanged(payload: OnCalendarChangedPayload): Promise<void> {
-    const push = buildCalendarChangedPush(payload)
+    const push =
+      payload.precomputedPush !== undefined
+        ? payload.precomputedPush
+        : buildCalendarChangedPush(payload)
     if (!push) return
 
     const data: SendPushJobData = {

@@ -50,8 +50,8 @@ describe("buildSearchDocuments", () => {
       isExam: false,
       openTaskCount: 0,
     })
-    expect(document?.folded.teachers?.text).toBe("mme dupre, m. lefevre")
-    expect(document?.folded.description?.text).toBe("chapitre 3 : integrales")
+    expect(document?.folded.teachers).toBe("mme dupre, m. lefevre")
+    expect(document?.folded.description).toBe("chapitre 3 : integrales")
   })
 
   it("leaves empty optional fields unfolded", () => {

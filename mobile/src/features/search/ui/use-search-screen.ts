@@ -92,7 +92,10 @@ export function useSearchScreen() {
   const index = useSearchIndex(now)
 
   // "Upcoming" is measured against the clock when the page is shown, the app
-  // returns, or the query changes — not frozen at mount.
+  // returns, or the query changes — not frozen at mount. `useSearchIndex`
+  // quantizes `now` to 1-minute buckets so typing within a minute does not
+  // rebuild the index while recurring events still advance once an occurrence
+  // ends.
   useEffect(
     () => navigation.addListener("focus", () => setNow(new Date())),
     [navigation],

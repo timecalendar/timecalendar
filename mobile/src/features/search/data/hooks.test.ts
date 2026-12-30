@@ -10,6 +10,8 @@ import {
   syncedRow,
 } from "@/test-support/search-fixtures"
 
+import * as searchDocumentsModule from "./documents"
+import { DEFAULT_SEARCH_FILTERS, searchDocuments } from "./engine"
 import { useSearchIndex } from "./hooks"
 
 const NOW = new Date("2026-12-14T08:00:00.000Z")
@@ -21,6 +23,9 @@ jest.mock("@/features/class-marks/data", () =>
   jest.requireActual<object>("@/test-support/class-marks"),
 )
 jest.mock("@/db", () => ({
+  dateToIso: (date: Date) => date.toISOString(),
+  isoToDate: (iso: string) => new Date(iso),
+  readJsonObject: (text: string) => JSON.parse(text) as Record<string, unknown>,
   calendarEvents: { name: "calendar_events" },
   personalEvents: { name: "personal_events" },
   dateMarks: { name: "date_marks" },
@@ -214,6 +219,102 @@ describe("useSearchIndex", () => {
     expect(result.current.documents[0]).toMatchObject({
       title: "INF3042_GR2_TD_S1",
       color: "#112233",
+    })
+  })
+
+  it("does not rebuild documents on sub-minute clock updates with repeating personal events", async () => {
+    const startOfCurrent = new Date("2026-12-14T16:30:00.000Z")
+    const endOfCurrent = new Date("2026-12-14T18:00:00.000Z")
+    mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
+    mockReads.set(mockTables.personalEvents, {
+      data: [
+        personalRow({
+          uid: "weekly",
+          title: "Basketball",
+          startsAt: startOfCurrent.toISOString(),
+          endsAt: endOfCurrent.toISOString(),
+          repeat: JSON.stringify({
+            from: "2026-12-14",
+            shift: 0,
+            every: 1,
+            unit: "week",
+            weekdays: null,
+            until: null,
+            zone: "Europe/Paris",
+          }),
+        }),
+      ],
+    })
+    const spy = jest.spyOn(searchDocumentsModule, "buildSearchDocuments")
+    try {
+      const { result, rerender } = await renderHook(
+        ({ at }: { at: Date }) => useSearchIndex(at),
+        { initialProps: { at: NOW } },
+      )
+      expect(
+        result.current.documents.find((doc) => doc.uid === "weekly"),
+      ).toMatchObject({ day: "2026-12-14" })
+      const callsAfterMount = spy.mock.calls.length
+      for (let step = 1; step <= 5; step += 1) {
+        await rerender({ at: new Date(NOW.getTime() + step * 150) })
+      }
+      expect(spy).toHaveBeenCalledTimes(callsAfterMount)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it("advances a recurring personal event to next week's occurrence after the current occurrence ends", async () => {
+    mockReads.set(mockTables.calendarEvents, { data: [] })
+    mockReads.set(mockTables.personalEvents, {
+      data: [
+        personalRow({
+          uid: "weekly",
+          title: "Basketball",
+          startsAt: "2026-12-14T16:30:00.000Z",
+          endsAt: "2026-12-14T18:00:00.000Z",
+          repeat: JSON.stringify({
+            from: "2026-12-14",
+            shift: 0,
+            every: 1,
+            unit: "week",
+            weekdays: null,
+            until: null,
+            zone: "Europe/Paris",
+          }),
+        }),
+      ],
+    })
+
+    const beforeEnd = new Date("2026-12-14T17:59:00.000Z")
+    const { result, rerender } = await renderHook(
+      ({ at }: { at: Date }) => useSearchIndex(at),
+      { initialProps: { at: beforeEnd } },
+    )
+    const beforeHits = searchDocuments(result.current.documents, {
+      query: "basketball",
+      filters: DEFAULT_SEARCH_FILTERS,
+      now: beforeEnd,
+      displayZone: "Europe/Paris",
+    })
+    expect(beforeHits.sections[0]?.hits[0]?.document).toMatchObject({
+      uid: "weekly",
+      day: "2026-12-14",
+      startsAt: new Date("2026-12-14T16:30:00.000Z"),
+    })
+
+    const afterEnd = new Date("2026-12-14T18:01:00.000Z")
+    await rerender({ at: afterEnd })
+    const afterHits = searchDocuments(result.current.documents, {
+      query: "basketball",
+      filters: DEFAULT_SEARCH_FILTERS,
+      now: afterEnd,
+      displayZone: "Europe/Paris",
+    })
+    expect(afterHits.sections[0]?.hits[0]?.document).toMatchObject({
+      uid: "weekly",
+      day: "2026-12-21",
+      startsAt: new Date("2026-12-21T16:30:00.000Z"),
     })
   })
 })

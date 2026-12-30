@@ -14,20 +14,6 @@ const compareStartAscii = (a: WorkspaceEvent, b: WorkspaceEvent) =>
 
 const isUtcIso = (iso: string) => iso.length === 24 && iso.endsWith("Z")
 
-const lowerBoundByStart = (
-  events: readonly WorkspaceEvent[],
-  targetIso: string,
-): number => {
-  let lo = 0
-  let hi = events.length
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    if (events[mid]!.start < targetIso) lo = mid + 1
-    else hi = mid
-  }
-  return lo
-}
-
 /** "Auj.", "Dem." or `J-<days>` until `start`. */
 export function countdownLabel(
   start: Date,
@@ -62,22 +48,21 @@ export function collectUpcomingExams(
   const hidden: WorkspaceEvent[] = []
   const counts = new Map<string, number>()
 
-  let startIndex = 0
   let upperIso: string | null = null
   if (events.length > BINARY_SEARCH_THRESHOLD) {
-    // Workspace events are sorted by start; binary-search [now - 1d, now + 30d]
-    // (padded by 1 day on each side for local timezone all-day events).
+    // Workspace events are sorted by start; we cannot skip earlier starts
+    // because an ongoing multi-day exam can start more than 2 days before `now`,
+    // but we can still stop once `start` is past `now + 31d` (padded by 1 day
+    // for local timezone all-day events).
     const first = events[0]!.start
     const mid = events[events.length >>> 1]!.start
     const last = events[events.length - 1]!.start
     if (first <= mid && mid <= last) {
-      const lowerIso = new Date(nowMs - 2 * DAY_MS).toISOString()
-      startIndex = lowerBoundByStart(events, lowerIso)
       upperIso = new Date(horizonMs + DAY_MS).toISOString()
     }
   }
 
-  for (let i = startIndex; i < events.length; i++) {
+  for (let i = 0; i < events.length; i++) {
     const event = events[i]!
     if (upperIso !== null && event.start > upperIso) break
     if (event.canceled) continue

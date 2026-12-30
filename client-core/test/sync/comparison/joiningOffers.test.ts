@@ -1,10 +1,16 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import * as sha256 from "../../../src/classes/sha256"
+import { joinEqualEvents } from "../../../src/sync/comparison/events"
+import { Plan, readAccount } from "../../../src/sync/comparison/plan"
 import type {
   Fields,
   LocalRecord,
   OfferedText,
 } from "../../../src/sync/contract"
-import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import {
+  getDerivedId,
+  getRestoredId,
+} from "../../../src/sync/engine/derivedIds"
 import { Draft } from "../../../src/sync/engine/draft"
 import { getEarlierId, offerOver } from "../../../src/sync/engine/earlierOffers"
 import { restoreOffer } from "../../../src/sync/engine/offers"
@@ -332,5 +338,189 @@ describe("the line of an earlier text", () => {
         partOf: { event: THERE, day: DAY },
       },
     })
+  })
+
+  it.each([0, 1])(
+    "preserves logical offer order and persistent task IDs across joinTasks when shift is %i",
+    async (shift) => {
+      const cut = { ...SERIES, repeat: { ...RULE, until: "2026-10-27" } }
+      const dayBefore = new Date(Date.parse(DAY) - shift * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10)
+      const evening = { ...SWIM, title: "Natation du soir", time: on(DAY) }
+      const fieldsHere: Fields = {
+        ...evening,
+        repeat: { ...RULE, from: DAY, shift },
+        partOf: { event: HERE, day: dayBefore },
+      }
+      const fieldsThere: Fields = {
+        ...evening,
+        repeat: { ...RULE, from: DAY, shift: 0 },
+        partOf: { event: THERE, day: DAY },
+      }
+      const firstTask: LocalRecord = {
+        kind: "task",
+        record: TASK,
+        fields: { ...taskOf(DATE_HERE), text: "First task text" },
+      }
+      const secondTask: LocalRecord = {
+        kind: "task",
+        record: TASK,
+        fields: { ...taskOf(DATE_HERE), text: "Second task text" },
+      }
+
+      // offerA belongs to family HERE (renamed by renameOffers; its derived ID
+      // changes when shift === 1). offerB has no partOf (unchanged by renameOffers).
+      // Both are earlier-text offers of DATE_HERE and appear in order [offerA, offerB].
+      const renamedEarlierFields = fieldsHere
+      const renamedOffer: OfferedText = {
+        ...line("personalEvent", DATE_HERE, renamedEarlierFields, [firstTask]),
+        record: getEarlierId({
+          kind: "personalEvent",
+          record: DATE_HERE,
+          fields: renamedEarlierFields,
+        }),
+      }
+      const unchangedEarlierFields: Fields = {
+        title: evening.title,
+        time: evening.time,
+      }
+      const unchangedOffer: OfferedText = {
+        ...line("personalEvent", DATE_HERE, unchangedEarlierFields, [
+          secondTask,
+        ]),
+        record: getEarlierId({
+          kind: "personalEvent",
+          record: DATE_HERE,
+          fields: unchangedEarlierFields,
+        }),
+      }
+
+      const expectedRenamedRecord = getEarlierId({
+        kind: "personalEvent",
+        record: DATE_HERE,
+        fields: fieldsThere,
+      })
+
+      // First verify order preservation directly inside Plan after joinEqualEvents
+      // (both when the derived record ID stays the same and when it changes).
+      let nextId = 0
+      const plan = new Plan(
+        {
+          revision: 1,
+          memory: null,
+          records: [
+            event(HERE, { ...cut, repeat: { ...cut.repeat, shift } }),
+            event(DATE_HERE, { ...fieldsHere, description: "Extra" }),
+          ],
+          queue: [],
+          offers: [renamedOffer, unchangedOffer],
+          setAside: null,
+          download: null,
+        },
+        [],
+        0,
+        () => `id-${++nextId}`,
+      )
+      joinEqualEvents(
+        plan,
+        readAccount([
+          { kind: "personalEvent", record: THERE, version: 1, fields: cut },
+        ]),
+      )
+      expect(plan.offers.map(({ record }) => record)).toEqual([
+        expectedRenamedRecord,
+        unchangedOffer.record,
+      ])
+
+      // Now delete DATE_HERE in the account so applyDeletions -> offerOver -> joinTasks
+      // merges both earlier-text offers in offer order: the later offer (unchangedOffer)
+      // must retain the original persistent task ID TASK, while the earlier offer's task
+      // text gets the derived earlier ID.
+      const deletedJoin = await compareWith(
+        {
+          records: [
+            event(HERE, { ...cut, repeat: { ...cut.repeat, shift } }),
+            event(DATE_HERE, { ...fieldsHere, description: "Extra" }),
+          ],
+          offers: [renamedOffer, unchangedOffer],
+        },
+        account(50, [
+          stored("personalEvent", THERE, 1, cut),
+          {
+            kind: "personalEvent",
+            record: DATE_HERE,
+            version: 2,
+            deleted: true,
+            discarded: { ...fieldsThere, description: "Extra" },
+          },
+        ]),
+      )
+
+      const merged = deletedJoin.after.offers.find(
+        ({ kind, record }) => kind === "personalEvent" && record === DATE_HERE,
+      )
+      expect(merged).toBeDefined()
+      expect(
+        merged?.tasks.map(({ record, fields }) => ({
+          record,
+          text: fields["text"],
+        })),
+      ).toEqual([
+        { record: TASK, text: "Second task text" },
+        { record: getEarlierId(firstTask), text: "First task text" },
+      ])
+    },
+  )
+
+  it("scales linearly without hashing for partOf-only changedDate offers", async () => {
+    const count = 500
+    const cut = { ...SERIES, repeat: { ...RULE, until: "2026-10-27" } }
+    const startMs = Date.parse("2026-11-01T00:00:00.000Z")
+    const dayString = (offset: number) =>
+      new Date(startMs + offset * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10)
+
+    const changedDateOffers: OfferedText[] = Array.from(
+      { length: count },
+      (_, index) => {
+        const day = dayString(index)
+        const record = getDerivedId("changedDate", HERE, day)
+        return line("personalEvent", record, dateOf(HERE, day))
+      },
+    )
+
+    const hashSpy = vi.spyOn(sha256, "sha256Hex")
+    try {
+      const { after } = await compareWith(
+        {
+          records: [
+            event(HERE, { ...cut, repeat: { ...cut.repeat, shift: 1 } }),
+          ],
+          offers: changedDateOffers,
+        },
+        account(50, [stored("personalEvent", THERE, 1, cut)]),
+      )
+
+      const earlierHashes = hashSpy.mock.calls.filter(([input]) =>
+        input.startsWith("timecalendar-sync\nearlier\n"),
+      )
+      expect(earlierHashes).toHaveLength(0)
+      expect(after.offers).toHaveLength(count)
+      expect(after.offers.map(({ record }) => record)).toEqual(
+        changedDateOffers.map(({ record }) => record),
+      )
+      expect(after.offers[0]?.fields["partOf"]).toEqual({
+        event: THERE,
+        day: dayString(1),
+      })
+      expect(after.offers[count - 1]?.fields["partOf"]).toEqual({
+        event: THERE,
+        day: dayString(count),
+      })
+    } finally {
+      hashSpy.mockRestore()
+    }
   })
 })
