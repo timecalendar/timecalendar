@@ -47,8 +47,8 @@ describe("replaceAll", () => {
     await replaceAll([row("old")])
     await replaceAll([row("ev-1"), row("ev-2")])
     expect(db.select().from(calendarEvents).all()).toEqual([
-      { ...row("ev-1"), displayUid: null, sourceOrder: 0 },
-      { ...row("ev-2"), displayUid: null, sourceOrder: 1 },
+      { ...row("ev-1"), displayUid: null, sourceOrder: 0, isPreferred: true },
+      { ...row("ev-2"), displayUid: null, sourceOrder: 1, isPreferred: true },
     ])
   })
 
@@ -139,14 +139,25 @@ describe("replaceAll", () => {
         .all()
         .sort((a, b) => a.sourceOrder - b.sourceOrder),
     ).toEqual([
-      { ...row("added", "Added"), displayUid: null, sourceOrder: 0 },
-      { ...row("unchanged", "Unchanged"), displayUid: null, sourceOrder: 1 },
+      {
+        ...row("added", "Added"),
+        displayUid: null,
+        sourceOrder: 0,
+        isPreferred: true,
+      },
+      {
+        ...row("unchanged", "Unchanged"),
+        displayUid: null,
+        sourceOrder: 1,
+        isPreferred: true,
+      },
       {
         ...row("edited", "After"),
         allDay: true,
         location: "Lab 3",
         displayUid: null,
         sourceOrder: 2,
+        isPreferred: true,
       },
     ])
   })

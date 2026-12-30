@@ -8,16 +8,16 @@ import { compareTasks, matchTasks } from "@timecalendar/client-core/tasks"
 import { useSyncExternalStore } from "react"
 
 import {
+  and,
   calendarEvents,
   type CalendarClassRow,
-  and,
-  classColumns,
-  matchClassEventIds,
-  preferredClass,
   checklistItems,
+  classColumns,
   dateMarks,
   db,
+  matchClassEventIds,
   personalEvents,
+  preferredClass,
   readTaskOwner,
   subscribeToTableChanges,
   type TaskOwner,

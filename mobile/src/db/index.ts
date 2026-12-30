@@ -231,9 +231,11 @@ export { dateToIso, isoToDate, nullToUndef, undefToNull } from "./mappers"
 export {
   type CalendarClassRow,
   classColumns,
-  classSourceColumns,
   classEventId,
+  classSourceColumns,
+  examClass,
   matchClassEventId,
   matchClassEventIds,
   preferredClass,
+  recomputePreferredClasses,
 } from "./class-rows"

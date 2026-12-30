@@ -1,4 +1,13 @@
-import { and, eq, getTableColumns, inArray, isNull, or, sql } from "drizzle-orm"
+import {
+  and,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm"
 import type { SQLiteDatabase } from "expo-sqlite"
 
 import { calendarEvents } from "./schema"
@@ -24,20 +33,21 @@ export const classColumns = {
 
 /**
  * Indexed predicate equivalent to `coalesce(display_uid, uid) = id`:
- * searches the composite PK on `uid` (when `display_uid` is null) and the
- * partial `calendar_events_display_uid_idx` index (when `display_uid` is set).
+ * lets SQLite plan a `MULTI-INDEX OR` over the composite PK (`uid`) and
+ * `calendar_events_display_uid_idx` (when `display_uid` is set).
  */
-export const matchClassEventId = (id: string) =>
+export const matchClassEventId = (id: string): SQL =>
   or(
     and(isNull(calendarEvents.displayUid), eq(calendarEvents.uid, id)),
     eq(calendarEvents.displayUid, id),
-  )
+  )!
 
 /**
- * Indexed predicate equivalent to `coalesce(display_uid, uid) IN ids`.
- * An empty list evaluates to SQL false (`0`).
+ * Indexed predicate equivalent to `coalesce(display_uid, uid) IN ids`:
+ * lets SQLite plan a `MULTI-INDEX OR` over the composite PK (`uid`) and
+ * `calendar_events_display_uid_idx`. An empty list evaluates to SQL false (`0`).
  */
-export const matchClassEventIds = (ids: readonly string[]) =>
+export const matchClassEventIds = (ids: readonly string[]): SQL =>
   ids.length === 0
     ? sql`0`
     : or(
@@ -46,29 +56,68 @@ export const matchClassEventIds = (ids: readonly string[]) =>
           inArray(calendarEvents.uid, [...ids]),
         ),
         inArray(calendarEvents.displayUid, [...ids]),
-      )
+      )!
 
 /**
- * Choose the first visible source in reply order, falling back to the first
- * hidden one for details and tasks. Lists still apply the student's filters.
- * Resolve this on every read so visibility and deletion work offline. The
- * composite primary key bounds the lookup to copies of this school id.
+ * The first visible source in reply order, falling back to the first hidden one
+ * for details and tasks. Materialized in `calendar_events.is_preferred` by
+ * `recomputePreferredClasses` on every write to `calendar_events` or
+ * `user_calendars`. Uses literal `1` (not a bound parameter) so SQLite matches
+ * partial indexes defined with `WHERE is_preferred = 1` at compile time.
  */
-export const preferredClass = sql`not exists (
-  select 1 from calendar_events as candidate
-  left join user_calendars as other on other.id = candidate.user_calendar_id
-  left join user_calendars as current on current.id = calendar_events.user_calendar_id
-  where candidate.uid = calendar_events.uid
-    and candidate.display_uid is calendar_events.display_uid
-    and candidate.user_calendar_id <> calendar_events.user_calendar_id
-    and (-coalesce(other.visible, -1), candidate.source_order, candidate.user_calendar_id)
-      < (-coalesce(current.visible, -1), calendar_events.source_order, calendar_events.user_calendar_id)
-)`
+export const preferredClass = sql`${calendarEvents.isPreferred} = 1`
+
+/**
+ * Literal `'exam'` predicate (not a bound parameter) so SQLite matches the
+ * partial `calendar_events_exam_idx` (`WHERE type = 'exam'`).
+ */
+export const examClass = sql`${calendarEvents.type} = 'exam'`
+
+/**
+ * Recomputes `calendar_events.is_preferred` atomically inside `tx`, updating
+ * only rows whose preferred bit actually changed. Must be called by every write
+ * path that mutates `calendar_events` or `user_calendars` (existence, id, or
+ * visibility).
+ *
+ * Preference rule per `(uid, display_uid)` partition (NULLs grouped together):
+ *   1. Visible calendar (`visible = 1` -> -1)
+ *   2. Hidden calendar (`visible = 0` -> 0)
+ *   3. Missing calendar (`visible IS NULL` -> 1)
+ * Ties broken by `source_order ASC`, then `user_calendar_id ASC` (unique by PK).
+ */
+export function recomputePreferredClasses(tx: Pick<Transaction, "run">): void {
+  tx.run(sql`
+    with ranked as (
+      select
+        ce.uid,
+        ce.user_calendar_id,
+        case
+          when row_number() over (
+            partition by ce.uid, ce.display_uid
+            order by
+              -coalesce(uc.visible, -1),
+              ce.source_order,
+              ce.user_calendar_id
+          ) = 1 then 1
+          else 0
+        end as next_preferred
+      from calendar_events as ce
+      left join user_calendars as uc
+        on uc.id = ce.user_calendar_id
+    )
+    update calendar_events
+    set is_preferred = ranked.next_preferred
+    from ranked
+    where calendar_events.uid = ranked.uid
+      and calendar_events.user_calendar_id = ranked.user_calendar_id
+      and calendar_events.is_preferred <> ranked.next_preferred
+  `)
+}
 
 /** One event payload as consumed by the screens, without storage metadata. */
 export type CalendarClassRow = Omit<
   typeof calendarEvents.$inferSelect,
-  "displayUid" | "sourceOrder"
+  "displayUid" | "sourceOrder" | "isPreferred"
 >
 
 export type CalendarEventInsert = typeof calendarEvents.$inferInsert
@@ -188,6 +237,7 @@ export function replaceCalendarEventRows(
     } finally {
       insertStmt.finalizeSync()
     }
+    recomputePreferredClasses(tx)
     return
   }
 
@@ -199,6 +249,7 @@ export function replaceCalendarEventRows(
   const toInsert: CalendarEventInsert[] = []
   const toUpdate: CalendarEventInsert[] = []
   const toUpdateOrder: CalendarEventInsert[] = []
+  let hasPreferredKeyChange = false
 
   for (const row of rows) {
     const key = `${row.userCalendarId}\0${row.uid}`
@@ -208,8 +259,17 @@ export function replaceCalendarEventRows(
       continue
     }
     existing.delete(key)
-    if (hasPayloadChange(prev, row)) toUpdate.push(row)
-    else if ((row.sourceOrder ?? 0) !== prev[2]) toUpdateOrder.push(row)
+    if (hasPayloadChange(prev, row)) {
+      if (
+        (row.displayUid ?? null) !== prev[1] ||
+        (row.sourceOrder ?? 0) !== prev[2]
+      ) {
+        hasPreferredKeyChange = true
+      }
+      toUpdate.push(row)
+    } else if ((row.sourceOrder ?? 0) !== prev[2]) {
+      toUpdateOrder.push(row)
+    }
   }
 
   if (existing.size > 0) {
@@ -294,5 +354,14 @@ export function replaceCalendarEventRows(
     } finally {
       insertStmt.finalizeSync()
     }
+  }
+
+  if (
+    existing.size > 0 ||
+    toInsert.length > 0 ||
+    toUpdateOrder.length > 0 ||
+    hasPreferredKeyChange
+  ) {
+    recomputePreferredClasses(tx)
   }
 }

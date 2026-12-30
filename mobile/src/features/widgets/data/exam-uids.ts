@@ -1,13 +1,13 @@
 import { isExamType } from "@timecalendar/client-core/exams"
 
 import {
+  and,
   calendarEvents,
   type CalendarClassRow,
-  and,
   classColumns,
+  db,
   matchClassEventIds,
   preferredClass,
-  db,
   useLiveQuery,
 } from "@/db"
 import {

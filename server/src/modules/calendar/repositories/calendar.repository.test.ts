@@ -2,8 +2,10 @@ import { NestExpressApplication } from "@nestjs/platform-express"
 import { CalendarModule } from "modules/calendar/calendar.module"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
+import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { CalendarRepository } from "modules/calendar/repositories/calendar.repository"
+import { CalendarSubject } from "modules/subject/models/calendar-subject.entity"
 import { nanoid } from "nanoid"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
@@ -314,6 +316,57 @@ describe("CalendarRepository", () => {
         .getRepository(Calendar)
         .findOneByOrFail({ id: other.id })
       expect(otherUpdated.lastAccessedAt).toBeNull()
+    })
+  })
+
+  describe("findPersistedContentVersion", () => {
+    it("returns null when content is missing or empty and changes when content or subjects change", async () => {
+      const calendar = await calendarFactory().create()
+      const contentRepo = dataSource.getRepository(CalendarContent)
+      await contentRepo.delete({ calendar: { id: calendar.id } })
+
+      // Missing calendar_content row -> null
+      await expect(
+        repository.findPersistedContentVersion(calendar.id),
+      ).resolves.toBeNull()
+
+      // Empty events array -> null
+      const emptyContent = await contentRepo.save({
+        calendar,
+        events: [],
+      })
+      await expect(
+        repository.findPersistedContentVersion(calendar.id),
+      ).resolves.toBeNull()
+
+      // Non-empty events -> version token
+      await contentRepo.save({
+        id: emptyContent.id,
+        calendar,
+        events: [calendarEventFactory.build({ title: "Algo" })],
+      })
+      const v1 = await repository.findPersistedContentVersion(calendar.id)
+      expect(v1).toEqual(expect.any(String))
+
+      // Content update -> version changes
+      await contentRepo.save({
+        id: emptyContent.id,
+        calendar,
+        events: [calendarEventFactory.build({ title: "Maths" })],
+      })
+      const v2 = await repository.findPersistedContentVersion(calendar.id)
+      expect(v2).toEqual(expect.any(String))
+      expect(v2).not.toBe(v1)
+
+      // Subject insert/update -> version changes again
+      const subjectRepo = dataSource.getRepository(CalendarSubject)
+      await subjectRepo.save({
+        calendar,
+        subjects: [{ name: "maths", color: "#123456" }],
+      })
+      const v3 = await repository.findPersistedContentVersion(calendar.id)
+      expect(v3).toEqual(expect.any(String))
+      expect(v3).not.toBe(v2)
     })
   })
 })

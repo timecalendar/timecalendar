@@ -160,9 +160,11 @@ export const publicHttpAdapter: AxiosAdapter = async (config) => {
           MAX_LINK_REDIRECTS,
         ),
         maxContentLength: MAX_LINK_BYTES,
-        beforeRedirect: ({ protocol }: { protocol?: string }) => {
+        beforeRedirect: (options, responseDetails, requestDetails) => {
+          const protocol: unknown = options.protocol
           if (protocol !== "http:" && protocol !== "https:")
             throw new LinkRefusedError("unsupported_scheme")
+          config.beforeRedirect?.(options, responseDetails, requestDetails)
         },
       }),
     )
