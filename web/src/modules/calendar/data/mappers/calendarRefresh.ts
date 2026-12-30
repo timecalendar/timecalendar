@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import { z } from "zod"
 import type { CalendarRefresh, SyncedCalendar } from "../../types"
 import { parseSyncedCalendars } from "./calendars"

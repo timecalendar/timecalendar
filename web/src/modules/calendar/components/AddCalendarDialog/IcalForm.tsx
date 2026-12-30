@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import { zodResolver } from "@hookform/resolvers/zod"
