@@ -337,6 +337,31 @@ describe("openLocalDatabase", () => {
     const failure = await addCalendar(tab).then(() => null, failureOf)
     expect(failure).toBe("full")
   })
+
+  it("opens readTransaction in readonly mode scoped only to requested tables", async () => {
+    const tab = await openTab()
+    await addCalendar(tab)
+    const seen: { mode: IDBTransactionMode; stores: string[] }[] = []
+    const origGet = Reflect.get(IDBObjectStore.prototype, "get") as (
+      this: IDBObjectStore,
+      query: IDBValidKey | IDBKeyRange,
+    ) => IDBRequest
+    vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(function (
+      this: IDBObjectStore,
+      query: IDBValidKey | IDBKeyRange,
+    ) {
+      seen.push({
+        mode: this.transaction.mode,
+        stores: [...this.transaction.objectStoreNames],
+      })
+      return origGet.call(this, query)
+    })
+    const found = await tab.readTransaction!(["calendars"], (tables) =>
+      tables.get!("calendars", "c1"),
+    )
+    expect(found).toEqual(calendar)
+    expect(seen).toEqual([{ mode: "readonly", stores: ["calendars"] }])
+  })
 })
 
 // A browser can save half of what a closing page was still asking for.
