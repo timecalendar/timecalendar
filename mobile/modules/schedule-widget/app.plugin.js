@@ -155,11 +155,23 @@ function embedBeforeScriptPhases(project, hostPhases, phasesBefore) {
 }
 
 /**
- * Adds the privacy manifest to the group, and gives its entry for the Resources
- * phase. Written here because `xcode` does not know this type of file.
+ * Builds the privacy manifest into the extension, once, also in a project made
+ * before it existed. Written here because `xcode` does not know this type of file.
  */
-function addPrivacyManifest(project, group) {
-  const { PBXFileReference, PBXBuildFile } = project.hash.project.objects
+function addPrivacyManifest(project, target) {
+  const {
+    PBXBuildFile,
+    PBXFileReference,
+    PBXGroup,
+    PBXResourcesBuildPhase: phases,
+  } = project.hash.project.objects
+  const comment = `${PRIVACY_MANIFEST} in Resources`
+  const { files } =
+    phases[
+      target.buildPhases.find((phase) => phase.comment === "Resources").value
+    ]
+  if (files.some((file) => file.comment === comment)) return
+
   const fileRef = project.generateUuid()
   PBXFileReference[fileRef] = {
     isa: "PBXFileReference",
@@ -168,22 +180,27 @@ function addPrivacyManifest(project, group) {
     sourceTree: '"<group>"',
   }
   PBXFileReference[`${fileRef}_comment`] = PRIVACY_MANIFEST
-  group.children.push({ value: fileRef, comment: PRIVACY_MANIFEST })
+  Object.values(PBXGroup)
+    .find((group) => group.path === TARGET_NAME)
+    .children.push({ value: fileRef, comment: PRIVACY_MANIFEST })
 
   const value = project.generateUuid()
-  const comment = `${PRIVACY_MANIFEST} in Resources`
   PBXBuildFile[value] = {
     isa: "PBXBuildFile",
     fileRef,
     fileRef_comment: PRIVACY_MANIFEST,
   }
   PBXBuildFile[`${value}_comment`] = comment
-  return { value, comment }
+  files.push({ value, comment })
 }
 
-/** Adds the WidgetKit extension target (idempotent: an existing target wins). */
+/** Adds the WidgetKit extension target. An existing one only gets its privacy manifest. */
 function addWidgetExtensionTarget(project, { bundleIdentifier, swiftFiles }) {
-  if (findWidgetTarget(project)) return project
+  const existing = findWidgetTarget(project)
+  if (existing) {
+    addPrivacyManifest(project, existing)
+    return project
+  }
 
   const objects = project.hash.project.objects
   // xcode only records target dependencies when both sections already exist.
@@ -202,7 +219,6 @@ function addWidgetExtensionTarget(project, { bundleIdentifier, swiftFiles }) {
     TARGET_NAME,
     TARGET_NAME,
   )
-  const privacyManifest = addPrivacyManifest(project, group.pbxGroup)
   // addPbxGroup also creates a PBXBuildFile per file; the plists belong to no
   // build phase (they are build settings), so drop theirs.
   const buildFiles = project.pbxBuildFileSection()
@@ -242,13 +258,8 @@ function addWidgetExtensionTarget(project, { bundleIdentifier, swiftFiles }) {
     "Sources",
     target.uuid,
   )
-  const resources = project.addBuildPhase(
-    [],
-    "PBXResourcesBuildPhase",
-    "Resources",
-    target.uuid,
-  )
-  resources.buildPhase.files.push(privacyManifest)
+  project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid)
+  addPrivacyManifest(project, target.pbxNativeTarget)
   project.addBuildPhase(
     [],
     "PBXFrameworksBuildPhase",

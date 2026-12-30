@@ -234,6 +234,35 @@ describe("schedule-widget app.plugin", () => {
     }
   })
 
+  it("adds the privacy manifest once to a widget made before it existed", () => {
+    const options = {
+      bundleIdentifier: "com.example.app",
+      swiftFiles: SWIFT_FILES,
+    }
+    const project = plugin.addWidgetExtensionTarget(loadFixture(), options)
+    const objects = project.hash.project.objects
+    const phase = plugin
+      .findWidgetTarget(project)!
+      .buildPhases!.find(({ comment }) => comment === "Resources")!
+    const resources = objects.PBXResourcesBuildPhase![phase.value]!
+    const group = Object.values(objects.PBXGroup!).find(
+      ({ path }) => path === "TimeCalendarWidget",
+    ) as { children: { comment: string }[] }
+    const manifests = () =>
+      group.children.filter(
+        ({ comment }) => comment === "PrivacyInfo.xcprivacy",
+      )
+
+    resources.files = []
+    group.children = group.children.filter(
+      (child) => !manifests().includes(child),
+    )
+    plugin.addWidgetExtensionTarget(project, options)
+    plugin.addWidgetExtensionTarget(project, options)
+    expect(resources.files).toHaveLength(1)
+    expect(manifests()).toHaveLength(1)
+  })
+
   it("writes the extension sources, Info.plist and entitlements", async () => {
     const root = mkdtempSync(join(tmpdir(), "schedule-widget-ios-"))
     try {

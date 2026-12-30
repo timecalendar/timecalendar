@@ -106,9 +106,10 @@ const COLLECTED_DATA_TYPES_WITH_ACCOUNT: CollectedDataType[] = [
 // iOS PrivacyInfo.xcprivacy (App Store requirement since May 2024): the reasons
 // of the code in the app's own binary. 1C8F.1 is the App Group that the app
 // shares with its widget, and the widget has a manifest of its own
-// (modules/schedule-widget/widget-ios). At `pod install`, React Native adds the
-// reasons of the libraries, from their manifests. A reason that Apple keeps for
-// libraries (0A2A.1), or a use that we do not have, is therefore not listed.
+// (modules/schedule-widget/widget-ios). A library declares its own reasons:
+// in the manifest of its framework, or in this one, where React Native adds them
+// at `pod install`. A reason that Apple keeps for libraries (0A2A.1), or a use
+// that we do not have, is therefore not listed.
 export const iosPrivacyManifests = (withAccount: boolean) => ({
   NSPrivacyTracking: false,
   NSPrivacyTrackingDomains: [],

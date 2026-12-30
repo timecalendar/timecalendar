@@ -39,6 +39,7 @@ const WIDGET_API_REASONS = {
   NSPrivacyAccessedAPICategoryUserDefaults: ["1C8F.1"],
 }
 const PRIVACY_MANIFEST = "PrivacyInfo.xcprivacy"
+const WIDGET_MANIFEST_PATH = path.join(WIDGET_NAME, PRIVACY_MANIFEST)
 
 const unquote = (value) => String(value).replace(/^"|"$/g, "")
 
@@ -215,20 +216,35 @@ export const verifyWidgetPrivacyManifest = (privacyManifest) => {
   )
 }
 
-/** A manifest that is in the folder but not in Resources never reaches the store. */
-export const verifyPrivacyManifestIsBuilt = (project, target) => {
+/** Where a file is, from the folder of the project: each group can add a folder. */
+const resolveInGroups = (objects, id) => {
+  const item = objects.PBXFileReference[id] ?? objects.PBXGroup[id]
+  const parent = Object.keys(objects.PBXGroup).find((key) =>
+    objects.PBXGroup[key].children?.some(({ value }) => value === id),
+  )
+  return path.join(
+    parent ? resolveInGroups(objects, parent) : "",
+    item?.path ? unquote(item.path) : "",
+  )
+}
+
+/**
+ * A manifest that is in the folder but not in Resources never reaches the store.
+ * `expected` is its path from the folder of the project: every target calls it the same.
+ */
+export const verifyPrivacyManifestIsBuilt = (project, target, expected) => {
   const objects = project.hash.project.objects
   const { value } = target.buildPhases.find(
     ({ comment }) => comment === "Resources",
   )
   const paths = objects.PBXResourcesBuildPhase[value].files.map((file) => {
     const { fileRef } = objects.PBXBuildFile[file.value]
-    return path.basename(unquote(objects.PBXFileReference[fileRef]?.path))
+    return resolveInGroups(objects, fileRef)
   })
-  assert.equal(
-    paths.filter((name) => name === PRIVACY_MANIFEST).length,
-    1,
-    `${unquote(target.name)} must build ${PRIVACY_MANIFEST} once`,
+  assert.deepEqual(
+    paths.filter((file) => path.basename(file) === PRIVACY_MANIFEST),
+    [expected],
+    `${unquote(target.name)} must build ${expected} once`,
   )
 }
 
@@ -285,14 +301,15 @@ export const verifyGeneratedProject = (iosRoot) => {
   assert.ok(widgetTarget, `Target ${WIDGET_NAME} is missing`)
   verifyWidgetPrivacyManifest(
     plist.parse(
-      fs.readFileSync(
-        path.join(iosRoot, WIDGET_NAME, PRIVACY_MANIFEST),
-        "utf8",
-      ),
+      fs.readFileSync(path.join(iosRoot, WIDGET_MANIFEST_PATH), "utf8"),
     ),
   )
-  verifyPrivacyManifestIsBuilt(project, applicationTarget)
-  verifyPrivacyManifestIsBuilt(project, widgetTarget)
+  verifyPrivacyManifestIsBuilt(
+    project,
+    applicationTarget,
+    path.relative(iosRoot, privacyManifestPath),
+  )
+  verifyPrivacyManifestIsBuilt(project, widgetTarget, WIDGET_MANIFEST_PATH)
   for (const locale of REQUIRED_LOCALIZATIONS) {
     const stringsPath = path.join(
       appRoot,
@@ -549,7 +566,16 @@ const runSelfTest = () => {
     swiftFiles: [],
   })
   const widget = findWidgetTarget(project)
-  verifyPrivacyManifestIsBuilt(project, widget)
+  verifyPrivacyManifestIsBuilt(project, widget, WIDGET_MANIFEST_PATH)
+  assert.throws(
+    () =>
+      verifyPrivacyManifestIsBuilt(
+        project,
+        widget,
+        path.join("TimeCalendar", PRIVACY_MANIFEST),
+      ),
+    /must build TimeCalendar\/PrivacyInfo\.xcprivacy once/,
+  )
   addWatchTargets(project, {
     bundleIdentifier: "com.example.app",
     files: { TimeCalendarWatch: [], TimeCalendarWatchWidget: [] },
@@ -560,13 +586,13 @@ const runSelfTest = () => {
     "TimeCalendarWatch",
   )
   assert.equal(findApplicationTarget(project), phone)
-  verifyPrivacyManifestIsBuilt(project, widget)
+  verifyPrivacyManifestIsBuilt(project, widget, WIDGET_MANIFEST_PATH)
   project.hash.project.objects.PBXResourcesBuildPhase[
     widget.buildPhases.find(({ comment }) => comment === "Resources").value
   ].files = []
   assert.throws(
-    () => verifyPrivacyManifestIsBuilt(project, widget),
-    /must build PrivacyInfo\.xcprivacy once/,
+    () => verifyPrivacyManifestIsBuilt(project, widget, WIDGET_MANIFEST_PATH),
+    /must build TimeCalendarWidget\/PrivacyInfo\.xcprivacy once/,
   )
 
   verifyAppDelegateFirebase("FirebaseApp.configure()")
