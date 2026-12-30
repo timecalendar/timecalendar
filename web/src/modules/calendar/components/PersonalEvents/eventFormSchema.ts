@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import type { TFunction } from "i18next"
 import { z } from "zod"
 import {

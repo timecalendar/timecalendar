@@ -7,16 +7,25 @@ import FullCalendar, {
 } from "@fullcalendar/react"
 import frLocale from "@fullcalendar/react/locales/fr"
 import Box from "@mui/material/Box"
-import { useCallback, useEffect, useRef } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 import type { TimedViewMode, WorkspaceEvent } from "../../types"
 import { CalendarEventTileUI } from "../CalendarEventTileUI"
 import { DayHeaderUI } from "./DayHeaderUI"
 import {
+  DAY_HEADER_FORMAT,
+  EMPTY_TITLE_FORMAT,
+  formatTime24,
   FULLCALENDAR_VIEW,
   PLUGINS,
   renderSlotHeader,
-  TIME_FORMAT,
 } from "./fullCalendarConfig"
 import { gridSx } from "./gridSx"
 import { useIsMeasured } from "./useIsMeasured"
@@ -36,7 +45,15 @@ export type TimedCalendarGridProps = {
   onDatesSet?: (range: { start: Date; end: Date }) => void
 }
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
+
 const renderDayHeader = (info: DayHeaderInfo) => <DayHeaderUI info={info} />
+
+const readWorkspaceEvent = (
+  extendedProps: Record<string, unknown> | undefined,
+): WorkspaceEvent | undefined =>
+  extendedProps?.workspaceEvent as WorkspaceEvent | undefined
 
 /** The week / 5-day / day timed grid. */
 export function TimedCalendarGrid({
@@ -53,38 +70,55 @@ export function TimedCalendarGrid({
   const calendarRef = useRef<CalendarRef>(null)
   const fullCalendarView = FULLCALENDAR_VIEW[view]
   const anchorTime = anchorDate.getTime()
-  const { hiddenDays, slotMinTime, slotMaxTime, byKey, eventInputs } =
+  const [initialDate] = useState(() => new Date(anchorTime))
+  const { hiddenDays, slotMinTime, slotMaxTime, eventInputs } =
     useTimedGridLayout(events, view, anchorTime)
 
-  // The workspace drives navigation: follow its view and date.
-  useEffect(() => {
+  const lastNavRef = useRef({ view: fullCalendarView, time: anchorTime })
+  // The workspace drives navigation: follow its view and date before paint.
+  useIsomorphicLayoutEffect(() => {
     const api = calendarRef.current?.getApi()
     if (!api) return
+    if (
+      lastNavRef.current.view === fullCalendarView &&
+      lastNavRef.current.time === anchorTime
+    )
+      return
+    lastNavRef.current = { view: fullCalendarView, time: anchorTime }
     if (api.view.type !== fullCalendarView)
       api.changeView(fullCalendarView, new Date(anchorTime))
     else api.gotoDate(new Date(anchorTime))
   }, [fullCalendarView, anchorTime])
 
   const onDatesSetRef = useRef(onDatesSet)
+  const onSelectEventRef = useRef(onSelectEvent)
   useEffect(() => {
     onDatesSetRef.current = onDatesSet
+    onSelectEventRef.current = onSelectEvent
   })
+
   const handleDatesSet = useCallback((info: DatesSetInfo) => {
     onDatesSetRef.current?.({ start: info.start, end: info.end })
   }, [])
 
-  const handleEventClick = useCallback(
-    (info: EventClickInfo) => {
-      info.jsEvent.preventDefault()
-      const event = byKey.get(info.event.id)
-      if (event) onSelectEvent(event)
-    },
-    [byKey, onSelectEvent],
+  const handleEventClick = useCallback((info: EventClickInfo) => {
+    info.jsEvent.preventDefault()
+    const event = readWorkspaceEvent(info.event.extendedProps)
+    if (event) onSelectEventRef.current(event)
+  }, [])
+
+  const tileLabels = useMemo(
+    () => ({
+      exam: t("eventTypes.exam"),
+      canceled: t("event.canceled"),
+      repeats: t("personalEvents.repeat.repeats"),
+    }),
+    [t],
   )
 
   const renderEvent = useCallback(
     (info: EventDisplayInfo) => {
-      const event = byKey.get(info.event.id)
+      const event = readWorkspaceEvent(info.event.extendedProps)
       if (!event) return null
       const minutes =
         info.event.start && info.event.end
@@ -97,10 +131,11 @@ export function TimedCalendarGrid({
           allDay={info.event.allDay}
           compact={!info.event.allDay && (info.isShort || minutes <= 50)}
           isPast={info.isPast}
+          labels={tileLabels}
         />
       )
     },
-    [byKey],
+    [tileLabels],
   )
 
   return (
@@ -116,7 +151,7 @@ export function TimedCalendarGrid({
         locale={frLocale}
         timeZone={displayTimeZone}
         initialView={fullCalendarView}
-        initialDate={new Date(anchorTime)}
+        initialDate={initialDate}
         headerToolbar={false}
         firstDay={1}
         allDaySlot
@@ -128,13 +163,14 @@ export function TimedCalendarGrid({
         slotMaxTime={slotMaxTime}
         scrollTime="08:00:00"
         scrollTimeReset={false}
-        slotHeaderFormat={TIME_FORMAT}
+        slotHeaderFormat={formatTime24}
         slotHeaderInterval="00:30:00"
         slotHeaderContent={renderSlotHeader}
         allDayText="Journée"
         timedText={t("viewport.timed")}
-        eventTimeFormat={TIME_FORMAT}
-        dayHeaderFormat={{ weekday: "short", day: "numeric" }}
+        titleFormat={EMPTY_TITLE_FORMAT}
+        eventTimeFormat={formatTime24}
+        dayHeaderFormat={DAY_HEADER_FORMAT}
         dayHeaderContent={renderDayHeader}
         height="100%"
         expandRows

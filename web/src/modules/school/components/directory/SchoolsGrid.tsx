@@ -20,6 +20,7 @@ export function SchoolsGrid({ schools }: SchoolsGridProps) {
   const { t } = useTranslation("school")
   const { searchTerm, setSearchTerm, resetSearch, filteredSchools } =
     useSchoolSearch(schools)
+  const cardCta = t("directory.card.cta")
 
   return (
     <Box component="section" sx={{ py: { xs: 8, md: 12 } }}>
@@ -66,7 +67,14 @@ export function SchoolsGrid({ schools }: SchoolsGridProps) {
               size={{ xs: 12, sm: 6, lg: 4 }}
               role="listitem"
             >
-              <SchoolCardUI school={school} />
+              <SchoolCardUI
+                school={school}
+                linkLabel={t("directory.card.linkLabel", {
+                  school: school.name,
+                })}
+                ctaLabel={cardCta}
+                logoAlt={t("directory.card.logoAlt", { school: school.name })}
+              />
             </Grid>
           ))}
         </Grid>
