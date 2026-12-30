@@ -132,10 +132,94 @@ interface PooledAgentLifecycle {
   readonly requests: NodeJS.ReadOnlyDict<unknown[]>
 }
 
+const hasNonEmptyEntries = (dict: NodeJS.ReadOnlyDict<unknown[]>): boolean => {
+  for (const list of Object.values(dict)) {
+    if (list && list.length > 0) return true
+  }
+  return false
+}
+
 const isAgentIdle = (agent: PooledAgentLifecycle): boolean =>
   agent.inFlightRequests === 0 &&
-  Object.keys(agent.sockets).length === 0 &&
-  Object.keys(agent.requests).length === 0
+  !hasNonEmptyEntries(agent.sockets) &&
+  !hasNonEmptyEntries(agent.requests)
+
+const removeQueuedRequest = (
+  agent: http.Agent,
+  target: http.ClientRequest,
+): boolean => {
+  const requestsMap = agent.requests as Record<
+    string,
+    http.ClientRequest[] | undefined
+  >
+  for (const name of Object.keys(requestsMap)) {
+    const queue = requestsMap[name]
+    if (!queue) continue
+    const idx = queue.indexOf(target)
+    if (idx !== -1) {
+      queue.splice(idx, 1)
+      if (queue.length === 0) {
+        delete requestsMap[name]
+      }
+      return true
+    }
+  }
+  return false
+}
+
+const pruneDeadQueuedRequests = (
+  agent: http.Agent,
+  requestContexts: WeakMap<http.ClientRequest, RequestAttemptContext>,
+): void => {
+  const requestsMap = agent.requests as Record<
+    string,
+    http.ClientRequest[] | undefined
+  >
+  for (const name of Object.keys(requestsMap)) {
+    const queue = requestsMap[name]
+    if (!queue) continue
+    for (let i = queue.length - 1; i >= 0; i--) {
+      const queuedReq = queue[i]
+      if (
+        queuedReq.destroyed ||
+        requestContexts.get(queuedReq)?.signal.aborted
+      ) {
+        queue.splice(i, 1)
+      }
+    }
+    if (queue.length === 0) {
+      delete requestsMap[name]
+    }
+  }
+}
+
+const normalizeAgentRequestOptions = (
+  args: unknown[],
+): http.ClientRequestArgs | undefined => {
+  const [first, second, third] = args
+  if (typeof first === "string") {
+    return {
+      host: first,
+      port: typeof second === "number" ? second : undefined,
+      localAddress: typeof third === "string" ? third : undefined,
+    }
+  }
+  if (first && typeof first === "object") {
+    return first
+  }
+  return undefined
+}
+
+const failRequestWithoutSocket = (req: http.ClientRequest, err: Error) => {
+  const internal = req as unknown as {
+    onSocket?: (socket: Duplex | null, error?: Error) => void
+  }
+  if (typeof internal.onSocket === "function") {
+    internal.onSocket(null, err)
+  } else {
+    req.destroy(err)
+  }
+}
 
 class PublicHttpAgent extends http.Agent implements PooledAgentLifecycle {
   hasVerifiedPublicConnection = false
@@ -149,6 +233,11 @@ class PublicHttpAgent extends http.Agent implements PooledAgentLifecycle {
     http.ClientRequest,
     RequestAttemptContext
   >()
+  private readonly requestOptions = new WeakMap<
+    http.ClientRequest,
+    http.ClientRequestArgs
+  >()
+  private readonly usedSockets = new WeakSet<Duplex>()
   private activeConnectionSignal: AbortSignal | undefined
 
   constructor(
@@ -160,10 +249,42 @@ class PublicHttpAgent extends http.Agent implements PooledAgentLifecycle {
 
   addRequest(req: http.ClientRequest, ...args: unknown[]): void {
     const ctx = requestContextStorage.getStore()
+    const normalizedOptions = normalizeAgentRequestOptions(args)
+    if (normalizedOptions) {
+      this.requestOptions.set(req, normalizedOptions)
+    }
     if (ctx) {
       this.requestContexts.set(req, ctx)
       req.once("response", () => {
         ctx.receivedHeaders = true
+      })
+      const onAbort = () => {
+        if (removeQueuedRequest(this, req)) {
+          if (this.retired && isAgentIdle(this)) {
+            this.onIdle?.()
+          }
+        }
+      }
+      const cleanupAbort = () => {
+        ctx.signal.removeEventListener("abort", onAbort)
+      }
+      if (ctx.signal.aborted) {
+        onAbort()
+      } else {
+        ctx.signal.addEventListener("abort", onAbort, { once: true })
+        req.once("close", cleanupAbort)
+      }
+      req.once("socket", (socket: Duplex) => {
+        cleanupAbort()
+        setSocketTimeout(socket, 0)
+        if (this.usedSockets.has(socket) || req.reusedSocket) {
+          ctx.reusedSocket = true
+        }
+        this.usedSockets.add(socket)
+      })
+    } else {
+      req.once("socket", (socket: Duplex) => {
+        this.usedSockets.add(socket)
       })
     }
     httpAgentProto.addRequest.call(this, req, ...args)
@@ -175,11 +296,26 @@ class PublicHttpAgent extends http.Agent implements PooledAgentLifecycle {
     cb: (err: Error | null, socket?: Duplex) => void,
   ): void {
     const ctx = this.requestContexts.get(req)
+    if (req.destroyed || ctx?.signal.aborted) {
+      removeQueuedRequest(this, req)
+      process.nextTick(() => {
+        cb(new Error("The request was stopped"))
+        this.scheduleQueuedSocketIfNeeded()
+      })
+      return
+    }
     const owningSignal = ctx?.signal ?? this.unpooledSignal
     const prevSignal = this.activeConnectionSignal
     this.activeConnectionSignal = owningSignal
+    const wrappedCb = (err: Error | null, socket?: Duplex) => {
+      cb(err, socket)
+      if (err && (req.destroyed || ctx?.signal.aborted)) {
+        removeQueuedRequest(this, req)
+        this.scheduleQueuedSocketIfNeeded()
+      }
+    }
     const invoke = () => {
-      httpAgentProto.createSocket.call(this, req, options, cb)
+      httpAgentProto.createSocket.call(this, req, options, wrappedCb)
     }
     try {
       if (ctx) {
@@ -193,9 +329,36 @@ class PublicHttpAgent extends http.Agent implements PooledAgentLifecycle {
   }
 
   removeSocket(socket: Duplex, options: http.ClientRequestArgs): void {
+    pruneDeadQueuedRequests(this, this.requestContexts)
     httpAgentProto.removeSocket.call(this, socket, options)
     if (this.retired && isAgentIdle(this)) {
       this.onIdle?.()
+    }
+  }
+
+  private scheduleQueuedSocketIfNeeded(): void {
+    pruneDeadQueuedRequests(this, this.requestContexts)
+    const requestsMap = this.requests as Record<
+      string,
+      http.ClientRequest[] | undefined
+    >
+    for (const name of Object.keys(requestsMap)) {
+      const queue = requestsMap[name]
+      if (!queue || queue.length === 0) continue
+      const activeCount = this.sockets[name]?.length ?? 0
+      const freeCount = this.freeSockets[name]?.length ?? 0
+      if (activeCount + freeCount >= this.maxSockets) continue
+      const nextReq = queue[0]
+      const nextOptions = this.requestOptions.get(nextReq)
+      if (!nextOptions) continue
+      this.createSocket(nextReq, nextOptions, (err, socket) => {
+        if (err) {
+          failRequestWithoutSocket(nextReq, err)
+          return
+        }
+        socket?.emit("free")
+      })
+      return
     }
   }
 
@@ -208,6 +371,7 @@ class PublicHttpAgent extends http.Agent implements PooledAgentLifecycle {
   reuseSocket(socket: Duplex, request: http.ClientRequest): void {
     super.reuseSocket(socket, request)
     setSocketTimeout(socket, 0)
+    this.usedSockets.add(socket)
     const ctx = this.requestContexts.get(request)
     if (ctx) {
       ctx.reusedSocket = true
@@ -267,6 +431,11 @@ class PublicHttpsAgent extends https.Agent implements PooledAgentLifecycle {
     http.ClientRequest,
     RequestAttemptContext
   >()
+  private readonly requestOptions = new WeakMap<
+    http.ClientRequest,
+    http.ClientRequestArgs
+  >()
+  private readonly usedSockets = new WeakSet<Duplex>()
   private activeConnectionSignal: AbortSignal | undefined
 
   constructor(
@@ -278,10 +447,42 @@ class PublicHttpsAgent extends https.Agent implements PooledAgentLifecycle {
 
   addRequest(req: http.ClientRequest, ...args: unknown[]): void {
     const ctx = requestContextStorage.getStore()
+    const normalizedOptions = normalizeAgentRequestOptions(args)
+    if (normalizedOptions) {
+      this.requestOptions.set(req, normalizedOptions)
+    }
     if (ctx) {
       this.requestContexts.set(req, ctx)
       req.once("response", () => {
         ctx.receivedHeaders = true
+      })
+      const onAbort = () => {
+        if (removeQueuedRequest(this, req)) {
+          if (this.retired && isAgentIdle(this)) {
+            this.onIdle?.()
+          }
+        }
+      }
+      const cleanupAbort = () => {
+        ctx.signal.removeEventListener("abort", onAbort)
+      }
+      if (ctx.signal.aborted) {
+        onAbort()
+      } else {
+        ctx.signal.addEventListener("abort", onAbort, { once: true })
+        req.once("close", cleanupAbort)
+      }
+      req.once("socket", (socket: Duplex) => {
+        cleanupAbort()
+        setSocketTimeout(socket, 0)
+        if (this.usedSockets.has(socket) || req.reusedSocket) {
+          ctx.reusedSocket = true
+        }
+        this.usedSockets.add(socket)
+      })
+    } else {
+      req.once("socket", (socket: Duplex) => {
+        this.usedSockets.add(socket)
       })
     }
     httpAgentProto.addRequest.call(this, req, ...args)
@@ -293,11 +494,26 @@ class PublicHttpsAgent extends https.Agent implements PooledAgentLifecycle {
     cb: (err: Error | null, socket?: Duplex) => void,
   ): void {
     const ctx = this.requestContexts.get(req)
+    if (req.destroyed || ctx?.signal.aborted) {
+      removeQueuedRequest(this, req)
+      process.nextTick(() => {
+        cb(new Error("The request was stopped"))
+        this.scheduleQueuedSocketIfNeeded()
+      })
+      return
+    }
     const owningSignal = ctx?.signal ?? this.unpooledSignal
     const prevSignal = this.activeConnectionSignal
     this.activeConnectionSignal = owningSignal
+    const wrappedCb = (err: Error | null, socket?: Duplex) => {
+      cb(err, socket)
+      if (err && (req.destroyed || ctx?.signal.aborted)) {
+        removeQueuedRequest(this, req)
+        this.scheduleQueuedSocketIfNeeded()
+      }
+    }
     const invoke = () => {
-      httpAgentProto.createSocket.call(this, req, options, cb)
+      httpAgentProto.createSocket.call(this, req, options, wrappedCb)
     }
     try {
       if (ctx) {
@@ -311,9 +527,36 @@ class PublicHttpsAgent extends https.Agent implements PooledAgentLifecycle {
   }
 
   removeSocket(socket: Duplex, options: http.ClientRequestArgs): void {
+    pruneDeadQueuedRequests(this, this.requestContexts)
     httpAgentProto.removeSocket.call(this, socket, options)
     if (this.retired && isAgentIdle(this)) {
       this.onIdle?.()
+    }
+  }
+
+  private scheduleQueuedSocketIfNeeded(): void {
+    pruneDeadQueuedRequests(this, this.requestContexts)
+    const requestsMap = this.requests as Record<
+      string,
+      http.ClientRequest[] | undefined
+    >
+    for (const name of Object.keys(requestsMap)) {
+      const queue = requestsMap[name]
+      if (!queue || queue.length === 0) continue
+      const activeCount = this.sockets[name]?.length ?? 0
+      const freeCount = this.freeSockets[name]?.length ?? 0
+      if (activeCount + freeCount >= this.maxSockets) continue
+      const nextReq = queue[0]
+      const nextOptions = this.requestOptions.get(nextReq)
+      if (!nextOptions) continue
+      this.createSocket(nextReq, nextOptions, (err, socket) => {
+        if (err) {
+          failRequestWithoutSocket(nextReq, err)
+          return
+        }
+        socket?.emit("free")
+      })
+      return
     }
   }
 
@@ -326,6 +569,7 @@ class PublicHttpsAgent extends https.Agent implements PooledAgentLifecycle {
   reuseSocket(socket: Duplex, request: http.ClientRequest): void {
     super.reuseSocket(socket, request)
     setSocketTimeout(socket, 0)
+    this.usedSockets.add(socket)
     const ctx = this.requestContexts.get(request)
     if (ctx) {
       ctx.reusedSocket = true
@@ -563,8 +807,12 @@ export const getPublicHttpPoolStats = () => {
   let activeSocketKeys = 0
   let freeSocketKeys = 0
   for (const entry of originPool.values()) {
-    activeSocketKeys += Object.keys(entry.agent.sockets).length
-    freeSocketKeys += Object.keys(entry.agent.freeSockets).length
+    for (const list of Object.values(entry.agent.sockets)) {
+      if (list && list.length > 0) activeSocketKeys += 1
+    }
+    for (const list of Object.values(entry.agent.freeSockets)) {
+      if (list && list.length > 0) freeSocketKeys += 1
+    }
   }
   return {
     pooledOrigins: originPool.size,

@@ -359,4 +359,226 @@ describe("publicHttpAdapter keep-alive pool", () => {
       await new Promise((resolve) => server.close(resolve))
     }
   })
+
+  it("unblocks queued request 18 when queued request 17 is aborted before socket 1 closes", async () => {
+    const heldResponses = new Map<string, http.ServerResponse>()
+    let reached16Resolve: (() => void) | undefined
+    const reached16 = new Promise<void>((resolve) => {
+      reached16Resolve = resolve
+    })
+
+    const server = http.createServer((req, res) => {
+      if (req.url === "/warm") {
+        res.end("warm")
+        return
+      }
+      if (req.url?.startsWith("/hold-")) {
+        heldResponses.set(req.url, res)
+        if (heldResponses.size === 16) reached16Resolve?.()
+        return
+      }
+      res.end(`done:${req.url}`)
+    })
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    const { port } = server.address() as AddressInfo
+
+    try {
+      await axios.get<string>(`http://127.0.0.1:${port}/warm`, {
+        adapter: publicHttpAdapter,
+      })
+
+      // Occupy all 16 sockets on the pooled agent.
+      const heldRequests = Array.from({ length: 16 }, (_, idx) =>
+        axios.get<string>(`http://127.0.0.1:${port}/hold-${idx + 1}`, {
+          adapter: publicHttpAdapter,
+        }),
+      )
+      await reached16
+
+      // Queue request 17 (to be aborted) followed by request 18 (must succeed).
+      const controller17 = new AbortController()
+      const queued17 = axios.get<string>(`http://127.0.0.1:${port}/queued-17`, {
+        adapter: publicHttpAdapter,
+        signal: controller17.signal,
+      })
+      const queued18 = axios.get<string>(`http://127.0.0.1:${port}/queued-18`, {
+        adapter: publicHttpAdapter,
+        timeout: 5_000,
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      // Abort queued request 17 before socket 1 closes.
+      controller17.abort()
+      await expect(queued17).rejects.toMatchObject({ code: "ERR_CANCELED" })
+
+      // Close socket 1 with Connection: close so Node opens a replacement socket
+      // for queued request 18.
+      const firstRes = heldResponses.get("/hold-1")!
+      firstRes.writeHead(200, { connection: "close" })
+      firstRes.end("first-closed")
+
+      const res18 = await queued18
+      expect(res18.data).toBe("done:/queued-18")
+
+      for (const [path, res] of heldResponses) {
+        if (path === "/hold-1") continue
+        res.end(`released:${path}`)
+      }
+      await Promise.all(heldRequests)
+    } finally {
+      destroyPublicHttpPool()
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+    }
+  })
+
+  it("treats an origin with empty sockets[] after ECONNREFUSED as idle and evictable", async () => {
+    // Ephemeral origin 1 that we warm and then shut down to trigger ECONNREFUSED.
+    const dyingServer = http.createServer((_req, res) => res.end("alive"))
+    await new Promise<void>((resolve) =>
+      dyingServer.listen(0, "127.0.0.1", resolve),
+    )
+    const dyingPort = (dyingServer.address() as AddressInfo).port
+
+    // Long-lived server reachable on 127.0.0.2..127.0.0.129 for 128 other origins.
+    let connectionsOnLastOrigin = 0
+    const poolServer = http.createServer((req, res) => {
+      res.end(`ok:${req.url}`)
+    })
+    const lastOriginHost = `127.0.0.${MAX_POOLED_ORIGINS + 1}`
+    poolServer.on("connection", (socket) => {
+      if (socket.localAddress === lastOriginHost) {
+        connectionsOnLastOrigin += 1
+      }
+    })
+    await new Promise<void>((resolve) =>
+      poolServer.listen(0, "0.0.0.0", resolve),
+    )
+    const poolPort = (poolServer.address() as AddressInfo).port
+
+    try {
+      // Warm origin 1 so it enters the pool.
+      await axios.get<string>(`http://127.0.0.1:${dyingPort}/ok`, {
+        adapter: publicHttpAdapter,
+      })
+      expect(getPublicHttpPoolStats().pooledOrigins).toBe(1)
+
+      // Shut down dyingServer so the next request fails with ECONNREFUSED,
+      // leaving an empty `agent.sockets[key] = []` entry in Node's http.Agent.
+      dyingServer.closeAllConnections()
+      await new Promise((resolve) => dyingServer.close(resolve))
+
+      await expect(
+        axios.get<string>(`http://127.0.0.1:${dyingPort}/fail`, {
+          adapter: publicHttpAdapter,
+        }),
+      ).rejects.toMatchObject({ code: "ECONNREFUSED" })
+
+      expect(getPublicHttpPoolStats().activeSocketKeys).toBe(0)
+
+      // Admit MAX_POOLED_ORIGINS (128) new origins: origin 1 must be evicted as idle,
+      // allowing the 128th new origin to be pooled cleanly.
+      for (let i = 2; i <= MAX_POOLED_ORIGINS + 1; i++) {
+        const res = await axios.get<string>(
+          `http://127.0.0.${i}:${poolPort}/ok`,
+          { adapter: publicHttpAdapter },
+        )
+        expect(res.data).toBe("ok:/ok")
+      }
+
+      expect(getPublicHttpPoolStats().pooledOrigins).toBe(MAX_POOLED_ORIGINS)
+
+      // Second request to the 128th new origin must reuse its pooled connection.
+      const before = connectionsOnLastOrigin
+      const second = await axios.get<string>(
+        `http://${lastOriginHost}:${poolPort}/again`,
+        { adapter: publicHttpAdapter },
+      )
+      expect(second.data).toBe("ok:/again")
+      expect(connectionsOnLastOrigin).toBe(before)
+    } finally {
+      destroyPublicHttpPool()
+      poolServer.closeAllConnections()
+      await new Promise((resolve) => poolServer.close(resolve))
+    }
+  })
+
+  it("retries once on a fresh connection when a queued GET hits ECONNRESET on a directly handed-off socket", async () => {
+    const heldResponses = new Map<string, http.ServerResponse>()
+    let reached16Resolve: (() => void) | undefined
+    const reached16 = new Promise<void>((resolve) => {
+      reached16Resolve = resolve
+    })
+    let resetSocketOnce: Socket | undefined
+    let queued17Attempts = 0
+
+    const server = http.createServer((req, res) => {
+      if (req.url === "/warm") {
+        res.end("warm")
+        return
+      }
+      if (req.url?.startsWith("/hold-")) {
+        heldResponses.set(req.url, res)
+        if (heldResponses.size === 16) reached16Resolve?.()
+        return
+      }
+      if (req.url === "/queued-17") {
+        queued17Attempts += 1
+        if (resetSocketOnce && req.socket === resetSocketOnce) {
+          resetSocketOnce = undefined
+          req.socket.resetAndDestroy()
+          return
+        }
+        res.end(`queued-ok-${queued17Attempts}`)
+        return
+      }
+      res.end("ok")
+    })
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    const { port } = server.address() as AddressInfo
+
+    try {
+      await axios.get<string>(`http://127.0.0.1:${port}/warm`, {
+        adapter: publicHttpAdapter,
+      })
+
+      // Occupy all 16 sockets on the pooled agent.
+      const heldRequests = Array.from({ length: 16 }, (_, idx) =>
+        axios.get<string>(`http://127.0.0.1:${port}/hold-${idx + 1}`, {
+          adapter: publicHttpAdapter,
+        }),
+      )
+      await reached16
+
+      // Queue request 17 so it will be handed socket 1 directly via Node's `free`
+      // listener (bypassing `Agent.prototype.reuseSocket`).
+      const queued17 = axios.get<string>(`http://127.0.0.1:${port}/queued-17`, {
+        adapter: publicHttpAdapter,
+        timeout: 5_000,
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      // Arm a reset on socket 1's next request, then release request 1 with keep-alive.
+      const firstRes = heldResponses.get("/hold-1")!
+      resetSocketOnce = firstRes.socket ?? undefined
+      expect(resetSocketOnce).toBeDefined()
+      firstRes.end("first-keep-alive")
+
+      // Queued 17 receives socket 1, hits ECONNRESET before headers, and must
+      // transparently retry once on a fresh connection.
+      const res17 = await queued17
+      expect(res17.data).toBe("queued-ok-2")
+      expect(queued17Attempts).toBe(2)
+
+      for (const [path, res] of heldResponses) {
+        if (path === "/hold-1") continue
+        res.end(`released:${path}`)
+      }
+      await Promise.all(heldRequests)
+    } finally {
+      destroyPublicHttpPool()
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+    }
+  })
 })
