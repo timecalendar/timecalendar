@@ -2,7 +2,7 @@ import { Configuration } from "@timecalendar/api-client"
 import type { BaseAPI } from "@timecalendar/api-client/dist/base"
 import axios from "axios"
 import { version } from "../../package.json"
-import { getPublicEnv } from "./env"
+import { getBackendUrl } from "./env"
 
 /** Names the website to the server, from the browser and from the web server. */
 const CLIENT_HEADERS = {
@@ -27,6 +27,6 @@ export const createApiInstance = <T extends typeof BaseAPI>(
 ): InstanceType<T> =>
   new BaseApi(
     new Configuration({ baseOptions: headers ? { headers } : {} }),
-    getPublicEnv("VITE_BACKEND_URL"),
+    getBackendUrl(),
     axiosInstance,
   ) as InstanceType<T>

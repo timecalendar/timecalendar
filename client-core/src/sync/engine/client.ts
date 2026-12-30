@@ -129,7 +129,8 @@ const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
     .sort(
       (a, b) =>
         compareText(a.offeredAt, b.offeredAt) ||
-        compareText(keyOf(a), keyOf(b)),
+        compareText(a.kind, b.kind) ||
+        compareText(a.record, b.record),
     )
     .map((offer) => ({ ...offer, name: getName(offer, offer.fields) }))
 
@@ -202,7 +203,7 @@ type Pages = {
   readonly from: number
   readonly position: number
   readonly restores: PageAnswer["restores"]
-  readonly records: PageAnswer["records"]
+  readonly recordsByKey: Map<string, PageAnswer["records"][number]>
 }
 
 /** Of the calendars of this device. */
@@ -268,17 +269,18 @@ const isSameDownload = (a: Download | null, b: Download | null) =>
 function addPage(
   pages: Pages | null,
   { position, restores, records }: PageAnswer,
-): Pick<Pages, "position" | "restores" | "records"> {
-  const byKey = new Map<string, PageAnswer["records"][number]>()
-  for (const record of [...(pages?.records ?? []), ...records]) {
+): Pick<Pages, "position" | "restores" | "recordsByKey"> {
+  const recordsByKey =
+    pages?.recordsByKey ?? new Map<string, PageAnswer["records"][number]>()
+  for (const record of records) {
     const key = keyOf(record)
-    byKey.delete(key)
-    byKey.set(key, record)
+    recordsByKey.delete(key)
+    recordsByKey.set(key, record)
   }
   return {
     position,
     restores: pages ? pages.restores : restores,
-    records: [...byKey.values()],
+    recordsByKey,
   }
 }
 
@@ -574,10 +576,22 @@ class Engine {
         continue
       }
       this.#pages = null
+      let merged: SyncAnswer
+      if (result.restart) {
+        merged = result
+      } else {
+        const combined = addPage(pages, result)
+        merged = {
+          ...result,
+          position: combined.position,
+          restores: combined.restores,
+          records: [...combined.recordsByKey.values()],
+        }
+      }
       const isApplied = await this.#applyAnswer(
         session,
         { ...request, position: memory.position },
-        result.restart ? result : { ...result, ...addPage(pages, result) },
+        merged,
       )
       if (!isApplied) continue
       for (const { id } of result.results) answered.add(id)
@@ -1099,12 +1113,11 @@ class Engine {
     })
     let matched: CalendarMatches | null = null
     for (;;) {
-      const device = await storage.read("all")
-      const downloaded = await storage.readDownload()
-      const held = device.download
+      const state = await storage.read([])
+      const held = state.download
       if (session !== this.#session || !this.#joining)
         return { step: "failed", reason: "unavailable" }
-      const next = this.#followOwner(session, device, choice)
+      const next = this.#followOwner(session, state, choice)
       if (next) return next
       // Pages of another account now are those of a tab that began to join later.
       if (held && held.account !== account)
@@ -1118,6 +1131,16 @@ class Engine {
         if (failure) return this.#failJoining(session, this.#toReason(failure))
         continue
       }
+      const device = await storage.read("all")
+      const downloaded = await storage.readDownload()
+      const currentHeld = device.download
+      if (session !== this.#session || !this.#joining)
+        return { step: "failed", reason: "unavailable" }
+      const nextAfterRead = this.#followOwner(session, device, choice)
+      if (nextAfterRead) return nextAfterRead
+      if (currentHeld && currentHeld.account !== account)
+        return this.#failJoining(session, "otherAccount")
+      if (currentHeld?.count == null) continue
       // Asked once for the same calendars: a student who types meanwhile makes
       // this loop read again, and the server counts the requests.
       const tokens = getTokens(device)
@@ -1135,7 +1158,7 @@ class Engine {
       if (session !== this.#session || revision !== device.revision) continue
       const { comparison, operations } = meetAccount(compare, {
         device,
-        download: held,
+        download: currentHeld,
         downloaded,
         person,
         calendarMatches: matched.matches,

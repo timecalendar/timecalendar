@@ -10,7 +10,7 @@ import {
   withDayOf,
 } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
-import type { MarkableClass } from "../business/classMarks"
+import { hasCopy, type MarkableClass } from "../business/classMarks"
 import { browserClock } from "../business/dateHelpers"
 import { movedBy, seenDateOf } from "../business/personalEvents"
 import type { Task, TaskTarget } from "../business/tasks"
@@ -27,8 +27,8 @@ import type {
   WorkspacePreferences,
   WorkspaceState,
 } from "../types"
-import { readGiven } from "./givenToAccount"
-import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
+import { GIVEN_KEY, readGiven } from "./givenToAccount"
+import { LEGACY_STORAGE_KEY, readLegacyBlock } from "./legacyWorkspace"
 import { openLocalDatabase } from "./localDatabase"
 import {
   importPreferences,
@@ -60,6 +60,7 @@ import {
 import {
   createEmptyBackend,
   createMemoryBackend,
+  readTransactionOf,
   type TableWrites,
   type WorkspaceBackend,
 } from "./workspaceBackend"
@@ -188,10 +189,16 @@ const hasAll = (rows: Partial<AllRows>): rows is AllRows =>
   SHOWN_TABLES.every((table) => rows[table])
 
 /** Reads the rows and follows every change; `show` lets them into the store. */
-function mirror(backend: WorkspaceBackend) {
+function mirror(
+  backend: WorkspaceBackend,
+  { skipInitial = false }: { skipInitial?: boolean } = {},
+) {
   const rows: Partial<AllRows> = {}
   const stops: (() => void)[] = []
   const unread = new Set<WorkspaceTable>()
+  let bootstrapping = skipInitial
+  const dirtyDuringBootstrap = new Set<ShownTable>()
+  let bootstrapError: Error | null = null
   let isRead = false
   /** What the screens did not hear of yet, while `writing` edits are being written. */
   let writing = 0
@@ -254,13 +261,19 @@ function mirror(backend: WorkspaceBackend) {
     newMoves = []
     publish(changed, {}, moves)
   }
+  let resolveLoaded!: (hasCalendars: boolean) => void
   /** Once everything is read: whether there is a calendar. */
   const loaded = new Promise<boolean>((resolve, reject) => {
+    resolveLoaded = resolve
     for (const table of SHOWN_TABLES)
       stops.push(
         backend.watch(
           table,
           (next) => {
+            if (bootstrapping) {
+              dirtyDuringBootstrap.add(table)
+              return
+            }
             Object.assign(rows, { [table]: next })
             if (knownBy.get(table) === written) delete written[table]
             unread.delete(table)
@@ -269,6 +282,7 @@ function mirror(backend: WorkspaceBackend) {
             if (hasAll(rows)) resolve(rows.calendars.length > 0)
           },
           (error) => {
+            if (bootstrapping) bootstrapError = error
             reject(error)
             // The first read has its own answer to a failure, and an outdated
             // page is expected to stop reading.
@@ -277,7 +291,11 @@ function mirror(backend: WorkspaceBackend) {
             setState({ readFailed: true })
             reportStoreError(`read ${table}`, error)
           },
-          () => knownBy.set(table, written),
+          () => {
+            if (bootstrapping) dirtyDuringBootstrap.add(table)
+            knownBy.set(table, written)
+          },
+          skipInitial ? { skipInitial: true } : undefined,
         ),
       )
   })
@@ -285,6 +303,16 @@ function mirror(backend: WorkspaceBackend) {
   loaded.catch(() => undefined)
   return {
     loaded,
+    takeDirty: (): ShownTable[] => {
+      const dirty = [...dirtyDuringBootstrap]
+      dirtyDuringBootstrap.clear()
+      return dirty
+    },
+    seed: (initialRows: AllRows) => {
+      bootstrapping = false
+      Object.assign(rows, initialRows)
+      if (!bootstrapError) resolveLoaded(initialRows.calendars.length > 0)
+    },
     show: (others: Partial<WorkspaceStore>) => {
       isRead = true
       publish(null, others)
@@ -316,6 +344,11 @@ function mirror(backend: WorkspaceBackend) {
   }
 }
 
+type WriteOptions = {
+  tables?: readonly WorkspaceTable[]
+  skipSelfWatch?: readonly WorkspaceTable[]
+}
+
 /**
  * The write of every edit, refresh and import; refused on an outdated page.
  * When the storage is full, all of it is tried again without the timetables that
@@ -325,6 +358,7 @@ async function write<R>(
   backend: WorkspaceBackend,
   work: WorkspaceWork<R>,
   onWritten?: Hold["leave"],
+  options?: WriteOptions,
 ) {
   if (getState().outdated) throw new OutdatedPageError()
   const attempt = (withTimetables: boolean) =>
@@ -334,6 +368,8 @@ async function write<R>(
       // What the screens show is of one workspace, and says nothing of another.
       held: () => (isShown(backend) ? getState().eventCache : {}),
       onWritten,
+      tables: options?.tables,
+      skipSelfWatch: options?.skipSelfWatch,
     })
   try {
     const written = await attempt(true).catch((error: unknown) => {
@@ -348,16 +384,65 @@ async function write<R>(
   }
 }
 
+type GivenStatus =
+  | { status: "given" }
+  | { status: "absent" }
+  | { status: "unreadable"; error: unknown }
+
+/**
+ * Reads only `meta` to check account handoff without opening an 8-table RW
+ * transaction. Distinguishes an unreadable marker from an absent one so a
+ * failed metadata read can never expose a handed-over local calendar.
+ */
+const readGivenOnce = async (
+  backend: WorkspaceBackend,
+): Promise<GivenStatus> => {
+  try {
+    const given = await readTransactionOf(backend, ["meta"], readGiven)
+    return given ? { status: "given" } : { status: "absent" }
+  } catch (error) {
+    return { status: "unreadable", error }
+  }
+}
+
 /** Imports what the old block holds; resolves to why it could not. */
 async function importOldBlock(backend: WorkspaceBackend) {
+  if (readLegacyBlock() === null) {
+    const given = await readGivenOnce(backend)
+    if (given.status === "given")
+      return {
+        error: new ClosedCalendarError(),
+        importFailed: false,
+        unreadable: false,
+      }
+    if (given.status === "unreadable")
+      return { error: given.error, importFailed: false, unreadable: true }
+    return { error: null, importFailed: false, unreadable: false }
+  }
   try {
     const { isBlockMissing } = await write(backend, () => Promise.resolve())
-    return { error: null, importFailed: isBlockMissing }
+    return { error: null, importFailed: isBlockMissing, unreadable: false }
   } catch (error) {
+    if (error instanceof ClosedCalendarError) {
+      return { error, importFailed: false, unreadable: false }
+    }
+    // If the failure also prevented reading `meta` (or `meta` records a handoff),
+    // never publish a potentially handed-over local calendar.
+    const given = await readGivenOnce(backend)
+    if (given.status === "given") {
+      return {
+        error: new ClosedCalendarError(),
+        importFailed: false,
+        unreadable: false,
+      }
+    }
+    if (given.status === "unreadable") {
+      return { error: given.error, importFailed: false, unreadable: true }
+    }
     // An outdated page already asks to be reloaded, which imports again.
     const importFailed = failureOf(error) !== "outdated"
     if (importFailed) reportStoreError("import", error)
-    return { error, importFailed }
+    return { error, importFailed, unreadable: false }
   }
 }
 
@@ -423,7 +508,9 @@ function onOtherTab(key: string, callBack: () => void) {
  */
 async function checkAccount(backend: WorkspaceBackend) {
   if (backend.account) return backend.account.check()
-  const given = await backend.transaction(readGiven).catch(() => null)
+  const given = await readTransactionOf(backend, ["meta"], readGiven).catch(
+    () => null,
+  )
   if (given && isShown(backend)) markOutdated()
 }
 
@@ -468,7 +555,106 @@ async function readLocal(local: WorkspaceBackend): Promise<Read> {
       if (importFailed && isShown(backend)) setState({ importFailed })
     })
   })
-  const { error, importFailed } = await importOldBlock(backend)
+  // Fast path on cold load: when no legacy localStorage block exists, avoid an
+  // unconditional 8-table "rw" lock and bootstrap all 7 tables + meta in one
+  // single "readonly" transaction. Watchers are subscribed BEFORE taking the
+  // snapshot so any concurrent cross-tab edit is recorded and re-read before
+  // publishing.
+  if (readLegacyBlock() === null) {
+    const view = mirror(backend, { skipInitial: true })
+    let bootstrap: { given: unknown; rows: AllRows } | null = null
+    try {
+      bootstrap = await readTransactionOf(
+        backend,
+        WORKSPACE_TABLES,
+        async (tables) => {
+          const [
+            meta,
+            calendars,
+            subjects,
+            classMarks,
+            personalEvents,
+            dateMarks,
+            tasks,
+            timetables,
+          ] = await Promise.all([
+            tables.all("meta"),
+            tables.all("calendars"),
+            tables.all("subjects"),
+            tables.all("classMarks"),
+            tables.all("personalEvents"),
+            tables.all("dateMarks"),
+            tables.all("tasks"),
+            tables.all("timetables"),
+          ])
+          return {
+            given: meta.find(({ key }) => key === GIVEN_KEY)?.value ?? null,
+            rows: {
+              calendars,
+              subjects,
+              classMarks,
+              personalEvents,
+              dateMarks,
+              tasks,
+              timetables,
+            },
+          }
+        },
+      )
+      let dirty = view.takeDirty()
+      while (dirty.length > 0) {
+        const rereadTables = dirty
+        const fresh = await readTransactionOf(
+          backend,
+          ["meta", ...rereadTables],
+          async (tables) => {
+            const [meta, ...tableRows] = await Promise.all([
+              tables.all("meta"),
+              ...rereadTables.map((table) => tables.all(table)),
+            ])
+            return { meta, tableRows }
+          },
+        )
+        bootstrap.given =
+          fresh.meta.find(({ key }) => key === GIVEN_KEY)?.value ?? null
+        rereadTables.forEach((table, i) => {
+          Object.assign(bootstrap!.rows, { [table]: fresh.tableRows[i] })
+        })
+        dirty = view.takeDirty()
+      }
+    } catch {
+      view.stop()
+      bootstrap = null
+    }
+    if (bootstrap) {
+      if (bootstrap.given) {
+        view.stop()
+        unfollow()
+        backend.close()
+        return read(await openFirst())
+      }
+      const needsLegacyWrite =
+        readLegacyBlock() !== null ||
+        bootstrap.rows.classMarks.some((mark) => !hasCopy(mark))
+      if (!needsLegacyWrite) {
+        const flags: Read["flags"] = {
+          storage: backend.storage ?? "saved",
+          importFailed: false,
+        }
+        view.seed(bootstrap.rows)
+        try {
+          await view.loaded
+          return { backend, view, flags, unfollow }
+        } catch (readError) {
+          reportStoreError("read", readError)
+          view.stop()
+          return { backend, view: null, flags, unfollow }
+        }
+      }
+      view.stop()
+    }
+  }
+  const { error, importFailed, unreadable } = await importOldBlock(backend)
   if (error instanceof ClosedCalendarError) {
     // Another page just signed in, or the browser lost the signal of it.
     unfollow()
@@ -478,6 +664,10 @@ async function readLocal(local: WorkspaceBackend): Promise<Read> {
   let flags: Read["flags"] = {
     storage: backend.storage ?? "saved",
     importFailed,
+  }
+  if (unreadable) {
+    if (failureOf(error) !== "outdated") reportStoreError("read", error)
+    return { backend, view: null, flags, unfollow }
   }
   let view = mirror(backend)
   try {
@@ -657,8 +847,9 @@ let lastEdit: Promise<unknown> = Promise.resolve()
  */
 export function saveEdit<R>(
   work: WorkspaceWork<R>,
+  options?: WriteOptions,
 ): Promise<SavedEdit<R> | null> {
-  const saving = lastEdit.then(() => saveNow(work))
+  const saving = lastEdit.then(() => saveNow(work, options))
   lastEdit = saving.catch(() => undefined)
   return saving
 }
@@ -685,6 +876,7 @@ function saveOnDate<R>(
 
 async function saveNow<R>(
   work: WorkspaceWork<R>,
+  options?: WriteOptions,
 ): Promise<SavedEdit<R> | null> {
   const calendar = await openWorkspace()
   const { backend } = calendar
@@ -692,7 +884,7 @@ async function saveNow<R>(
   let moves: readonly DateMove[] | null = null
   try {
     if (!isShown(backend)) throw new ClosedCalendarError()
-    const written = await write(backend, work, leave)
+    const written = await write(backend, work, leave, options)
     const { value, changes } = written
     moves = written.moves
     if (backend.account && changes.some(staysHere)) setState({ keptHere: {} })
@@ -727,9 +919,9 @@ async function applySyncResults(
   syncedAt: string,
   /** The tokens of the calendars that the server no longer has. */
   missing: readonly string[] = [],
-) {
+): Promise<boolean> {
   const { backend } = await openWorkspace()
-  if (backend.isEmpty) return
+  if (backend.isEmpty) return false
   const refresh: Refresh = {
     calendars: [...results],
     missing: [...missing],
@@ -746,13 +938,25 @@ async function applySyncResults(
     const { withTimetables, value } = await write(
       backend,
       applyRefresh(refresh),
+      undefined,
+      { skipSelfWatch: ["timetables"] },
     )
-    if (!withTimetables && isShown(backend)) hold(value, syncedAt)
+    const heldDirectly = !withTimetables || !backend.account
+    if (isShown(backend) && heldDirectly) hold(value.news, syncedAt)
+    if (!value.applied || !isShown(backend)) return false
+    if (heldDirectly) {
+      const { eventCache } = getState()
+      return results.every(
+        ({ calendar }) => eventCache[calendar.token]?.syncedAt === syncedAt,
+      )
+    }
+    return true
   } catch (error) {
     if (isShown(backend)) hold(newsOf(refresh, getState().calendars), syncedAt)
     const isExpected =
       error instanceof NotJoinedError || failureOf(error) === "outdated"
     if (!isExpected) reportStoreError("refresh", error)
+    return false
   }
 }
 
@@ -871,10 +1075,11 @@ export const workspaceActions = {
   /** Refuses, and says so, before an edit that reaches the server first. */
   refuseWhenOutdated,
   renameCalendar: (id: string, name: string) =>
-    saveEdit(edits.renameCalendar(id, name)),
-  toggleCalendar: (id: string) => saveEdit(edits.toggleCalendar(id)),
+    saveEdit(edits.renameCalendar(id, name), { tables: ["calendars"] }),
+  toggleCalendar: (id: string) =>
+    saveEdit(edits.toggleCalendar(id), { tables: ["calendars"] }),
   recolorCalendar: (id: string, color: string) =>
-    saveEdit(edits.recolorCalendar(id, color)),
+    saveEdit(edits.recolorCalendar(id, color), { tables: ["calendars"] }),
   removeCalendar: (id: string, seenToken?: string) =>
     saveEdit(edits.removeCalendar(id, seenToken)),
   applySyncResults,
@@ -885,8 +1090,10 @@ export const workspaceActions = {
   },
   saveSubject: (input: edits.SaveSubjectInput) =>
     saveEdit(edits.saveSubject(input)),
-  resetSubject: (key: SubjectKey) => saveEdit(edits.resetSubject(key)),
-  resetAllSubjects: () => saveEdit(edits.resetAllSubjects),
+  resetSubject: (key: SubjectKey) =>
+    saveEdit(edits.resetSubject(key), { tables: ["subjects"] }),
+  resetAllSubjects: () =>
+    saveEdit(edits.resetAllSubjects, { tables: ["subjects"] }),
   setEventExamStatus: (
     event: edits.ExamEvent,
     isExam: boolean,
@@ -900,10 +1107,13 @@ export const workspaceActions = {
     saveEdit(edits.hideClass(event, scope, getState().eventCache)),
   showClass: (event: MarkableClass) =>
     saveEdit(edits.showClass(event, getState().eventCache)),
-  showSubject: (key: SubjectKey) => saveEdit(edits.showSubject(key)),
+  showSubject: (key: SubjectKey) =>
+    saveEdit(edits.showSubject(key), { tables: ["subjects"] }),
   addPersonalEvent,
   changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
-    saveEdit(edits.changePersonalEvent(id, changes)),
+    saveEdit(edits.changePersonalEvent(id, changes), {
+      tables: ["personalEvents"],
+    }),
   /** Its value is false when the event is no longer the one that the student saw. */
   changeOnce: (seen: SeenDate, changes: Partial<EventFields>) =>
     saveEdit(seriesEdits.changeOnce(seen, changes)),
@@ -950,12 +1160,13 @@ export const workspaceActions = {
     })
   },
   setTaskDone: (id: string, done: boolean) =>
-    saveEdit(taskEdits.setTaskDone(id, done)),
+    saveEdit(taskEdits.setTaskDone(id, done), { tables: ["tasks"] }),
   moveTask: (target: TaskTarget, id: string, direction: "down" | "up") =>
     saveEdit(taskEdits.moveTask(target, id, direction, getState().eventCache)),
   attachTask: (id: string, target: TaskTarget) =>
     saveEdit(taskEdits.attachTask(id, target, getState().eventCache)),
-  removeTask: (id: string) => saveEdit(taskEdits.removeTask(id)),
+  removeTask: (id: string) =>
+    saveEdit(taskEdits.removeTask(id), { tables: ["tasks"] }),
 }
 
 /** Opens the workspace with the page; false until it is ready. */

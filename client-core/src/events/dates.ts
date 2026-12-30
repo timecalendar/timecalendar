@@ -41,12 +41,13 @@ export const byStart = <E extends DatedEvent>(
 export function dateOn<E extends DatedEvent>(
   { event, repeat, clock, start, end, length }: Series<E>,
   number: number,
+  day: Day = nameOf(repeat, number),
 ): ShownDate<E> {
   const startsAt = clock.instantOf(number * DAY_MS + start)
   const endsAt = clock.instantOf(number * DAY_MS + end)
   return {
     event,
-    day: nameOf(repeat, number),
+    day,
     startsAt: new Date(startsAt),
     // An hour that the clock skips or shows twice can bring the end before the start.
     endsAt: new Date(endsAt > startsAt ? endsAt : startsAt + length),
@@ -61,13 +62,16 @@ export function* datesOf<E extends DatedEvent>(
   order: "forwards" | "backwards" = "forwards",
 ): Generator<ShownDate<E>, void> {
   const { repeat, hidden } = series
+  const hasHidden = hidden.size > 0
   for (const number of daysOfRule(
     repeat,
     Math.max(first, series.first),
     Math.min(last, series.last),
     order,
-  ))
-    if (!hidden.has(nameOf(repeat, number))) yield dateOn(series, number)
+  )) {
+    const day = nameOf(repeat, number)
+    if (!hasHidden || !hidden.has(day)) yield dateOn(series, number, day)
+  }
 }
 
 /** The first day whose date can still be going on. A clock never jumps by more than a day. */

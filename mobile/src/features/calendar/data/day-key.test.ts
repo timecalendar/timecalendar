@@ -1,3 +1,5 @@
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz"
+
 import {
   addDaysInZone,
   atHourInZone,
@@ -7,6 +9,7 @@ import {
   shiftDayKey,
   startOfDayInZone,
   utcDayKey,
+  zonedWallTimeToDate,
   zoneOffsetMinutes,
 } from "./day-key"
 
@@ -33,6 +36,62 @@ describe("dayKey", () => {
     const instant = new Date("2026-01-01T04:45:00.000Z")
     expect(dayKey(instant, "US/Eastern")).toBe("2025-12-31")
     expect(dayKey(instant, "Asia/Kathmandu")).toBe("2026-01-01")
+  })
+
+  it("does not collide across 1-minute DST transitions in America/St_Johns", () => {
+    // In 2010 Newfoundland fell back at 00:01 local time: 02:30Z is 00:00 on
+    // Nov 7 (UTC-2:30), while 02:31Z falls back to 23:01 on Nov 6 (UTC-3:30).
+    expect(
+      dayKey(new Date("2010-11-07T02:30:00.000Z"), "America/St_Johns"),
+    ).toBe("2010-11-07")
+    expect(
+      dayKey(new Date("2010-11-07T02:30:59.999Z"), "America/St_Johns"),
+    ).toBe("2010-11-07")
+    expect(
+      dayKey(new Date("2010-11-07T02:31:00.000Z"), "America/St_Johns"),
+    ).toBe("2010-11-06")
+  })
+
+  it("assembles YYYY-MM-DD from formatToParts regardless of non-ISO locale formatting", () => {
+    // CLDR 42 changed en-CA format() to MM/DD/YYYY; dayKey must read parts by
+    // type instead of assuming format() outputs ISO YYYY-MM-DD.
+    const originalFormat = Object.getOwnPropertyDescriptor(
+      Intl.DateTimeFormat.prototype,
+      "format",
+    )
+    const formatAccessed = jest.fn(() => () => "06/05/2026")
+    Object.defineProperty(Intl.DateTimeFormat.prototype, "format", {
+      configurable: true,
+      get: formatAccessed,
+    })
+    const partsSpy = jest
+      .spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
+      .mockReturnValue([
+        { type: "month", value: "06" },
+        { type: "literal", value: "/" },
+        { type: "day", value: "05" },
+        { type: "literal", value: "/" },
+        { type: "year", value: "2026" },
+      ])
+    try {
+      const key = dayKey(
+        new Date("2026-06-05T14:00:00.000Z"),
+        "America/Toronto",
+      )
+      expect(key).toBe("2026-06-05")
+      expect(shiftDayKey(key, 1)).toBe("2026-06-06")
+      expect(partsSpy).toHaveBeenCalled()
+      expect(formatAccessed).not.toHaveBeenCalled()
+    } finally {
+      partsSpy.mockRestore()
+      if (originalFormat !== undefined) {
+        Object.defineProperty(
+          Intl.DateTimeFormat.prototype,
+          "format",
+          originalFormat,
+        )
+      }
+    }
   })
 })
 
@@ -176,6 +235,39 @@ describe("zoneOffsetMinutes", () => {
 
   it("throws for an unsupported zone", () => {
     expect(() => zoneOffsetMinutes(new Date(0), "Not/AZone")).toThrow()
+  })
+
+  it("reads Europe/Paris offset in June even when Hermes splits GMT+02:00 punctuation in formatToParts", () => {
+    // Hermes on Apple platforms (PlatformIntlApple.mm) tokenizes `GMT+02:00` at
+    // punctuation boundaries (`+`, `:`), producing separate parts instead of a
+    // single `timeZoneName: "GMT+02:00"` part.
+    const original = Intl.DateTimeFormat.prototype.formatToParts
+    const spy = jest
+      .spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
+      .mockImplementation(function (this: Intl.DateTimeFormat, date) {
+        const parts = original.call(this, date)
+        return parts.flatMap((part) => {
+          if (part.type !== "timeZoneName") return [part]
+          const match = /^(GMT|UTC)([+\-\u2212])(\d{2}):(\d{2})$/.exec(
+            part.value,
+          )
+          if (match === null) return [part]
+          return [
+            { type: "timeZoneName" as const, value: match[1]! },
+            { type: "literal" as const, value: match[2]! },
+            { type: "literal" as const, value: match[3]! },
+            { type: "literal" as const, value: ":" },
+            { type: "literal" as const, value: match[4]! },
+          ]
+        })
+      })
+    try {
+      expect(
+        zoneOffsetMinutes(new Date("2028-06-15T12:00:00.000Z"), "Europe/Paris"),
+      ).toBe(120)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 
@@ -328,5 +420,46 @@ describe("shiftDayKey", () => {
 
   it("rejects a malformed key", () => {
     expect(() => shiftDayKey("2026-3-1", 1)).toThrow(RangeError)
+  })
+})
+
+describe("Intl parity across DST transitions and timezones", () => {
+  it("starts Africa/Cairo spring-forward midnight gap at 01:00 wall clock", () => {
+    // Africa/Cairo springs forward 00:00 -> 01:00 on 2026-04-24 (+02 -> +03).
+    const start = dayKeyToDate("2026-04-24", "Africa/Cairo")
+    expect(start.toISOString()).toBe("2026-04-23T22:00:00.000Z")
+    expect(dayKey(start, "Africa/Cairo")).toBe("2026-04-24")
+    expect(minuteOfDayInZone(start, "Africa/Cairo")).toBe(60)
+  })
+
+  it("matches date-fns-tz across every day of 2026 for DST and fractional zones", () => {
+    const zones = [
+      "Europe/Paris",
+      "America/New_York",
+      "America/Santiago",
+      "Africa/Cairo",
+      "Atlantic/Azores",
+      "America/St_Johns",
+      "Asia/Kathmandu",
+      "Pacific/Kiritimati",
+      "Pacific/Pago_Pago",
+    ]
+    for (const zone of zones) {
+      for (let i = 0; i < 365; i += 1) {
+        const probe = new Date(Date.UTC(2026, 0, 1 + i, 12, 0, 0))
+        const key = probe.toISOString().slice(0, 10)
+        // Offset parity
+        const expectedOffsetStr = formatInTimeZone(probe, zone, "xxx")
+        const mag =
+          Number(expectedOffsetStr.slice(1, 3)) * 60 +
+          Number(expectedOffsetStr.slice(4, 6))
+        const expectedOffset = expectedOffsetStr.startsWith("-") ? -mag : mag
+        expect(zoneOffsetMinutes(probe, zone)).toBe(expectedOffset)
+        // Evening wall time (20:30) parity with fromZonedTime
+        expect(zonedWallTimeToDate(key, 20, 30, zone).getTime()).toBe(
+          fromZonedTime(`${key}T20:30:00`, zone).getTime(),
+        )
+      }
+    }
   })
 })

@@ -1,7 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { fireEvent, within } from "@testing-library/react-native"
-import { format } from "date-fns"
+import { format } from "date-fns/format"
 
 import { calendarEvents, db, personalEvents } from "@/db"
 import { readLastClassDay } from "@/features/calendar/data/last-class"

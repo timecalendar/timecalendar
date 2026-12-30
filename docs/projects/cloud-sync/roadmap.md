@@ -155,8 +155,8 @@ Apple, mail and storage. Only T39 needs the whole list. The runs on preprod of T
   T10. Measured on 2026-12-23 on a sample of production calendars: well below the limit, so D06 stands.
 - [x] The login address `sso.timecalendar.app` and the sender `noreply@mail.timecalendar.app` are confirmed.
   Apple and Google keep copies of both, and the address is part of every account. *Owner, 2026-12-24.* Used by T39.
-- [x] The place for encrypted backups outside DigitalOcean is Cloudflare R2, which already
-  holds the platform's Terraform-managed buckets. *Owner, 2026-12-24.* Used by T17 and T37.
+- [x] The place for the deletion records, outside DigitalOcean, is Cloudflare R2, which already
+  holds the platform's Terraform-managed buckets. *Owner, 2026-12-24.* Used by T17.
 
 What was done, and what is left, is in the [receipt of the setup](delivery/setup.md).
 
@@ -219,16 +219,10 @@ What was done, and what is left, is in the [receipt of the setup](delivery/setup
 - [x] In `timecalendar-frontend-secrets`: `OIDC_CLIENT_SECRET`, `WEB_SESSION_KEY` and `REDIS_URL`, with the
   database number of its environment. *Agent.* Used by T39.
 
-**Backups**
+**Deletion records**
 
-- [x] Four private buckets at Cloudflare R2, two per environment: backups with expiry after 30 days, and deletion records
-  with expiry after 40 days. A key opens one bucket only. *Agent, 2026-12-24.* Used by T17 and T37.
-- [x] Two `age` key pairs, as in `platform/docs/backup-strategy.md`. Public halves in the platform repository. The
-  production private key stays with the owner, in two copies, never in GitHub or the cluster. The preprod private key is
-  in a protected GitHub environment, so that the restore workflow can run. *Owner, 2026-12-24.* Used by T37.
-- [x] For each environment: a database user that can only read, and a key that can only write the backups. For the
-  preprod restore workflow: a key that can read the preprod backups, and a database user that can create and remove
-  a separate database. *Agent, on the model of `<sister-app>-restore-drill.yml`.* Used by T37.
+- [x] Two private buckets at Cloudflare R2, one per environment, with expiry after 40 days. A key opens one bucket only.
+  *Agent, 2026-12-24.* Used by T17.
 
 **Accounts for tests**
 
@@ -306,9 +300,7 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
    minimum version of [D11](decisions/D11-restore-pause-versions.md).
 7. **Four weeks after 4.0.0 is public:** one query reads how many upgrading phones hold personal data, with the rule of
    [product.md](product.md).
-8. **Twice a year,** and after each change of the account tables: the restore workflow of T37. Once a year, the
-   owner opens one production copy with the offline key.
-9. **At the end of the first full October:** the freeze rule of [product.md](product.md).
+8. **At the end of the first full October:** the freeze rule of [product.md](product.md).
 
 ## Approval
 

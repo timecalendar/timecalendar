@@ -1,12 +1,13 @@
 import "fake-indexeddb/auto"
 import { forceCloseDatabase } from "fake-indexeddb"
-import { Dexie } from "dexie"
+import { Dexie, RangeSet } from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DATABASE_NAME, openLocalDatabase } from "./localDatabase"
 import { makeEventData } from "../testing/workspace"
 import { LOCAL_TABLES, openOlder, putOlder } from "../testing/olderDatabase"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { failureOf } from "./storeErrors"
+import { setTaskDone } from "./taskEdits"
 import type { WorkspaceBackend } from "./workspaceBackend"
 import { resetAllSubjects } from "./workspaceEdits"
 import type {
@@ -337,6 +338,126 @@ describe("openLocalDatabase", () => {
     const failure = await addCalendar(tab).then(() => null, failureOf)
     expect(failure).toBe("full")
   })
+
+  it("opens readTransaction in readonly mode scoped only to requested tables", async () => {
+    const tab = await openTab()
+    await addCalendar(tab)
+    const seen: { mode: IDBTransactionMode; stores: string[] }[] = []
+    const origGet = Reflect.get(IDBObjectStore.prototype, "get") as (
+      this: IDBObjectStore,
+      query: IDBValidKey | IDBKeyRange,
+    ) => IDBRequest
+    vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(function (
+      this: IDBObjectStore,
+      query: IDBValidKey | IDBKeyRange,
+    ) {
+      seen.push({
+        mode: this.transaction.mode,
+        stores: [...this.transaction.objectStoreNames],
+      })
+      return origGet.call(this, query)
+    })
+    const found = await tab.readTransaction!(["calendars"], (tables) =>
+      tables.get!("calendars", "c1"),
+    )
+    expect(found).toEqual(calendar)
+    expect(seen).toEqual([{ mode: "readonly", stores: ["calendars"] }])
+  })
+
+  it("re-reads watched tables on Dexie { all } invalidation (bfcache pageshow)", async () => {
+    const tab = await openTab()
+    const onRows = vi.fn()
+    const stop = tab.watch("calendars", onRows, fail)
+    await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([]))
+
+    // Write directly to IDB without emitting a table-specific storagemutated
+    // notification, as when another tab writes while this tab is in bfcache.
+    await new Promise<void>((resolve, reject) => {
+      const openReq = indexedDB.open(DATABASE_NAME)
+      openReq.onerror = () =>
+        reject(openReq.error ?? new Error("Failed to open IDB"))
+      openReq.onsuccess = () => {
+        const rawDb = openReq.result
+        const tx = rawDb.transaction("calendars", "readwrite")
+        tx.objectStore("calendars").put(calendar)
+        tx.oncomplete = () => {
+          rawDb.close()
+          resolve()
+        }
+        tx.onerror = () => {
+          rawDb.close()
+          reject(tx.error ?? new Error("Failed to write IDB"))
+        }
+      }
+    })
+
+    // Dexie emits `{ all: new RangeSet(-Infinity, Infinity) }` on bfcache `pageshow` restore.
+    Dexie.on.storagemutated.fire({ all: new RangeSet(-Infinity, Infinity) })
+
+    await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([calendar]))
+    stop()
+  })
+
+  it("retries scoped setTaskDone in full scope when a concurrent refresh adds a >300-char title", async () => {
+    const tab = await openTab()
+    const longPrefix = "Cours ".repeat(55)
+    const longTitle = `${longPrefix}A`
+    const cutTitle = `${longTitle.slice(0, 299)}…`
+    const cutKey = cutTitle.toLowerCase()
+    const task: TaskRow = {
+      id: "task-1",
+      owner: "personal-1",
+      text: "Relire le chapitre",
+      done: false,
+      position: "a0",
+    }
+
+    await writeWorkspace(tab, async (tx) => {
+      await tx.add("calendars", calendar)
+      await tx.add("subjects", {
+        key: cutKey,
+        rawTitle: cutTitle,
+        note: "Apporter PC",
+      })
+      await tx.add("tasks", task)
+    })
+
+    // Starts with no long titles so `canNarrow` chooses a narrow `["tasks", "meta", "classMarks"]`
+    // transaction; then a concurrent refresh injects a >300-char title before
+    // `writeWorkspace` reaches the cut-subject copy check inside the scoped tx.
+    let heldCache: Record<
+      string,
+      { events: ReturnType<typeof makeEventData>[]; syncedAt: string }
+    > = {}
+
+    const baseWork = setTaskDone(task.id, true)
+    await writeWorkspace(
+      tab,
+      async (tx) => {
+        await baseWork(tx)
+        heldCache = {
+          [calendar.token]: {
+            events: [makeEventData({ title: longTitle })],
+            syncedAt: "2026-12-30T10:00:00.000Z",
+          },
+        }
+      },
+      {
+        tables: ["tasks"],
+        held: () => heldCache,
+      },
+    )
+
+    const tasks = await tab.transaction((tables) => tables.all("tasks"))
+    expect(tasks).toEqual([{ ...task, done: true }])
+
+    const subjects = await tab.transaction((tables) => tables.all("subjects"))
+    expect(subjects.find((s) => s.key === longTitle.toLowerCase())).toEqual({
+      key: longTitle.toLowerCase(),
+      rawTitle: longTitle,
+      note: "Apporter PC",
+    })
+  })
 })
 
 // A browser can save half of what a closing page was still asking for.
@@ -536,5 +657,37 @@ describe("a page older than the database", () => {
     const onRows = vi.fn()
     tab.watch("calendars", onRows, fail)
     await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([calendar]))
+  })
+
+  it("rejects readTransaction with OutdatedPageError when opened after the update", async () => {
+    const first = await openTab()
+    await addCalendar(first)
+    first.close()
+    await upgrade()
+    const onOutdated = vi.fn()
+    const tab = await openTab(onOutdated)
+    onOutdated.mockClear()
+    const work = vi.fn(() => Promise.resolve("never"))
+    await expect(
+      tab.readTransaction!(["calendars"], work),
+    ).rejects.toMatchObject({ name: "OutdatedPageError" })
+    expect(onOutdated).toHaveBeenCalledOnce()
+    expect(work).not.toHaveBeenCalled()
+  })
+
+  it("rejects readTransaction with OutdatedPageError after a lost connection and update", async () => {
+    watchConnections()
+    const onOutdated = vi.fn()
+    const tab = await openTab(onOutdated)
+    await addCalendar(tab)
+    vi.restoreAllMocks()
+    loseConnection()
+    await upgrade()
+    const work = vi.fn(() => Promise.resolve("never"))
+    await expect(
+      tab.readTransaction!(["calendars"], work),
+    ).rejects.toMatchObject({ name: "OutdatedPageError" })
+    expect(onOutdated).toHaveBeenCalled()
+    expect(work).not.toHaveBeenCalled()
   })
 })

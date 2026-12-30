@@ -1,6 +1,7 @@
 import { QueueService } from "@lyrolab/nest-shared/queue"
 import { Injectable, Logger, Optional } from "@nestjs/common"
 import { USER_SYNC_CONCURRENCY } from "modules/calendar-sync/calendar-sync.constants"
+import { SyncMode } from "modules/calendar-sync/helpers/sync-http.helper"
 import {
   SYNC_CALENDAR_JOB,
   syncCalendarJobOptions,
@@ -12,6 +13,7 @@ import {
 } from "modules/calendar-sync/models/calendar-sync-context"
 import { CalendarSyncFailure } from "modules/calendar-sync/models/calendar-sync-failure"
 import { SyncCalendarsDto } from "modules/calendar-sync/models/dto/sync-calendars.dto"
+import { CalendarRevalidationTracker } from "modules/calendar-sync/services/calendar-revalidation-tracker.service"
 import { CalendarSyncService } from "modules/calendar-sync/services/calendar-sync.service"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import {
@@ -23,6 +25,7 @@ import {
   SerializedCalendarsPayload,
 } from "modules/calendar/services/calendar.service"
 import { School } from "modules/school/models/school.entity"
+import { ContentEncoding } from "modules/shared/http/accept-encoding"
 import { toErrorType } from "modules/shared/utils/to-error-type"
 import { withCalendarSyncSpan } from "modules/calendar-sync/calendar-sync-tracing"
 import {
@@ -65,28 +68,26 @@ export class CalendarSyncAllService {
     private readonly activeUsersMetrics?: ActiveUsersMetricsService,
     @Optional()
     private readonly queueService?: QueueService,
+    @Optional()
+    private readonly revalidationTracker?: CalendarRevalidationTracker,
   ) {}
 
-  private enqueueRevalidation(calendarIds: string[]): void {
-    if (calendarIds.length === 0 || !this.queueService) return
+  private async enqueueRevalidation(calendarIds: string[]): Promise<boolean> {
+    if (calendarIds.length === 0 || !this.queueService) return false
     try {
-      void this.queueService
-        .addBulk(
-          calendarIds.map((calendarId) => ({
-            name: SYNC_CALENDAR_JOB,
-            data: { calendarId },
-            opts: { jobId: calendarId, ...syncCalendarJobOptions },
-          })),
-        )
-        .catch((error: unknown) => {
-          logger.error(
-            `Background calendar refresh enqueue failed: ${toErrorType(error)}`,
-          )
-        })
+      await this.queueService.addBulk(
+        calendarIds.map((calendarId) => ({
+          name: SYNC_CALENDAR_JOB,
+          data: { calendarId },
+          opts: { jobId: calendarId, ...syncCalendarJobOptions },
+        })),
+      )
+      return true
     } catch (error: unknown) {
       logger.error(
         `Background calendar refresh enqueue failed: ${toErrorType(error)}`,
       )
+      return false
     }
   }
 
@@ -99,26 +100,32 @@ export class CalendarSyncAllService {
   }
 
   async syncAllForUser(
-    {
-      tokens,
-      background = false,
-      staleWhileRevalidate = false,
-    }: SyncCalendarsDto,
+    { tokens, background = false }: SyncCalendarsDto,
     context: CalendarSyncContext = {},
+    { syncMode = "sync" }: { syncMode?: SyncMode } = {},
   ) {
     return withCalendarSyncSpan("calendar_sync.batch", async () => {
       const startedAt = performance.now()
       let outcome: CalendarSyncOutcome = "success"
       let counts = { selected: 0, started: 0, completed: 0 }
+      const isReadOnly = background || syncMode === "cache-only"
       try {
         let calendars: Calendar[] = []
+        let allCalendarIds: string[] = []
         const revalidateCalendarIds: string[] = []
-        if (!background) {
-          const canRevalidateInBackground =
-            staleWhileRevalidate &&
-            this.queueService !== undefined &&
+        if (!isReadOnly) {
+          const canUseMetadata =
             typeof this.calendarRepository.findMetadataForSync === "function"
-          if (canRevalidateInBackground) {
+          const canRevalidateInBackground =
+            syncMode === "swr" &&
+            this.queueService !== undefined &&
+            canUseMetadata
+          if (
+            canRevalidateInBackground ||
+            (syncMode === "sync" &&
+              this.revalidationTracker !== undefined &&
+              canUseMetadata)
+          ) {
             const nowMs = Date.now()
             const metadata = await withCalendarSyncSpan(
               "calendar_sync.candidate_selection",
@@ -127,13 +134,14 @@ export class CalendarSyncAllService {
                   this.calendarRepository.findMetadataForSync(tokens),
                 ),
             )
+            allCalendarIds = metadata.map((row) => row.id)
             const dueRows = metadata
               .filter((row) => row.syncPlannedAt.getTime() < nowMs)
               .sort(
                 (a, b) => a.syncPlannedAt.getTime() - b.syncPlannedAt.getTime(),
               )
             for (const row of dueRows) {
-              if (row.contentCtid !== null) {
+              if (canRevalidateInBackground && row.contentCtid !== null) {
                 revalidateCalendarIds.push(row.id)
               } else {
                 calendars.push(metadataRowToSyncCalendar(row))
@@ -152,7 +160,7 @@ export class CalendarSyncAllService {
             )
           }
         }
-        this.enqueueRevalidation(revalidateCalendarIds)
+        const enqueuePromise = this.enqueueRevalidation(revalidateCalendarIds)
         counts.selected = calendars.length
         counts = {
           ...counts,
@@ -170,6 +178,19 @@ export class CalendarSyncAllService {
             context.signal,
           )),
         }
+        if (
+          !isReadOnly &&
+          syncMode === "sync" &&
+          !context.signal?.aborted &&
+          this.revalidationTracker &&
+          allCalendarIds.length > 0
+        ) {
+          await this.revalidationTracker.waitForRevalidating(
+            allCalendarIds,
+            context.signal,
+          )
+        }
+        await enqueuePromise
         if (context.signal?.reason instanceof CalendarSyncAbortError) {
           outcome =
             context.signal.reason.kind === "deadline"
@@ -177,7 +198,7 @@ export class CalendarSyncAllService {
               : "client_cancelled"
         }
         const [, response] = await Promise.all([
-          background
+          isReadOnly
             ? Promise.resolve()
             : this.calendarRepository.setCalendarsLastAccessedAt(
                 tokens,
@@ -189,7 +210,7 @@ export class CalendarSyncAllService {
             ),
           ),
         ])
-        if (!background && response.length > 0) {
+        if (!isReadOnly && response.length > 0) {
           void this.activeUsersMetrics?.recordSync(
             response.map((c) => c.calendar.token),
           )
@@ -213,26 +234,37 @@ export class CalendarSyncAllService {
    * Fast HTTP path of the two calendar sync routes:
    *  1. One lightweight metadata query checks due status AND reads `ctid` versions
    *     without touching megabytes of `calendar_content.events`.
-   *  2. Only due calendars run upstream fetch/parse/diff/persist.
+   *  2. Only due calendars run upstream fetch/parse/diff/persist (or are enqueued
+   *     for background revalidation under `X-Sync-Mode: swr`).
    *  3. Warm path reuses the already-fetched metadata and serves pre-serialized /
    *     pre-gzipped JSON directly while updating `lastAccessedAt` in parallel.
    *
-   * With `background`, only the reads: no fetch, no `lastAccessedAt`, and the
-   * student is not counted as active.
+   * With `background` or `X-Sync-Mode: cache-only`, only the reads run: no fetch,
+   * no background enqueue, no `lastAccessedAt`, and the student is not counted
+   * as active.
    */
   async syncAllForUserSerialized(
-    {
-      tokens,
-      background = false,
-      staleWhileRevalidate = false,
-    }: SyncCalendarsDto,
+    { tokens, background = false }: SyncCalendarsDto,
     context: CalendarSyncContext = {},
-    { wantsGzip = false, withStatuses = false } = {},
+    {
+      encoding,
+      wantsGzip = false,
+      withStatuses = false,
+      ifNoneMatch,
+      syncMode = "sync",
+    }: {
+      encoding?: ContentEncoding
+      wantsGzip?: boolean
+      withStatuses?: boolean
+      ifNoneMatch?: string | string[]
+      syncMode?: SyncMode
+    } = {},
   ): Promise<SerializedCalendarsPayload> {
     return withCalendarSyncSpan("calendar_sync.batch", async () => {
       const startedAt = performance.now()
       let outcome: CalendarSyncOutcome = "success"
       let counts = { selected: 0, started: 0, completed: 0 }
+      const isReadOnly = background || syncMode === "cache-only"
       try {
         const now = new Date()
         const metadata = await withCalendarSyncSpan(
@@ -242,23 +274,26 @@ export class CalendarSyncAllService {
               this.calendarRepository.findMetadataForSync(tokens),
             ),
         )
+        const allCalendarIds = metadata.map((row) => row.id)
 
         const dueRows: CalendarSyncMetadataRow[] = []
         const nowMs = now.getTime()
-        for (let i = 0; i < metadata.length; i++) {
-          if (!background && metadata[i].syncPlannedAt.getTime() < nowMs) {
-            dueRows.push(metadata[i])
+        if (!isReadOnly) {
+          for (let i = 0; i < metadata.length; i++) {
+            if (metadata[i].syncPlannedAt.getTime() < nowMs) {
+              dueRows.push(metadata[i])
+            }
           }
+          // Preserve ascending syncPlannedAt priority order
+          dueRows.sort(
+            (a, b) => a.syncPlannedAt.getTime() - b.syncPlannedAt.getTime(),
+          )
         }
-        // Preserve ascending syncPlannedAt priority order
-        dueRows.sort(
-          (a, b) => a.syncPlannedAt.getTime() - b.syncPlannedAt.getTime(),
-        )
 
         const dueCalendars: Calendar[] = []
         const revalidateCalendarIds: string[] = []
         const canRevalidateInBackground =
-          staleWhileRevalidate && this.queueService !== undefined
+          syncMode === "swr" && this.queueService !== undefined
         for (let i = 0; i < dueRows.length; i++) {
           const row = dueRows[i]
           if (canRevalidateInBackground && row.contentCtid !== null) {
@@ -268,7 +303,7 @@ export class CalendarSyncAllService {
           }
         }
 
-        this.enqueueRevalidation(revalidateCalendarIds)
+        const enqueuePromise = this.enqueueRevalidation(revalidateCalendarIds)
 
         counts.selected = dueCalendars.length
         if (dueCalendars.length > 0) {
@@ -289,6 +324,25 @@ export class CalendarSyncAllService {
             )),
           }
         }
+
+        // If a synchronous (manual) refresh encounters a calendar whose
+        // `syncPlannedAt` was already moved forward by an active SWR worker,
+        // wait for that worker to finish so we return the freshly synced data.
+        let waitedForRevalidation = false
+        if (
+          !isReadOnly &&
+          syncMode === "sync" &&
+          !context.signal?.aborted &&
+          this.revalidationTracker &&
+          allCalendarIds.length > 0
+        ) {
+          waitedForRevalidation =
+            await this.revalidationTracker.waitForRevalidating(
+              allCalendarIds,
+              context.signal,
+            )
+        }
+
         if (context.signal?.reason instanceof CalendarSyncAbortError) {
           outcome =
             context.signal.reason.kind === "deadline"
@@ -303,21 +357,27 @@ export class CalendarSyncAllService {
         const accessNow = new Date()
         const accessNowMs = accessNow.getTime()
         const tokensNeedingAccessUpdate: string[] = []
-        for (let i = 0; i < metadata.length; i++) {
-          const last = metadata[i].lastAccessedAt
-          if (
-            !last ||
-            Math.abs(accessNowMs - last.getTime()) >= STALE_ACCESS_MS
-          ) {
-            tokensNeedingAccessUpdate.push(metadata[i].token)
+        if (!isReadOnly) {
+          for (let i = 0; i < metadata.length; i++) {
+            const last = metadata[i].lastAccessedAt
+            if (
+              !last ||
+              Math.abs(accessNowMs - last.getTime()) >= STALE_ACCESS_MS
+            ) {
+              tokensNeedingAccessUpdate.push(metadata[i].token)
+            }
           }
         }
 
-        // If any calendar was due/synced, refresh metadata so `contentCtid` &
-        // `lastUpdatedAt` reflect the newly committed rows. On the warm path
-        // (0 due calendars), reuse the metadata we already fetched!
-        const [, response] = await Promise.all([
-          !background && tokensNeedingAccessUpdate.length > 0
+        const shouldReloadMetadata =
+          dueCalendars.length > 0 || waitedForRevalidation
+
+        // If any calendar was due/synced or awaited a background worker, reload
+        // metadata so `contentCtid` & `lastUpdatedAt` reflect newly committed
+        // rows. On the warm path, reuse the metadata we already fetched!
+        const [enqueuedRevalidation, , response] = await Promise.all([
+          enqueuePromise,
+          !isReadOnly && tokensNeedingAccessUpdate.length > 0
             ? this.calendarRepository.setCalendarsLastAccessedAt(
                 tokensNeedingAccessUpdate,
                 accessNow,
@@ -326,20 +386,31 @@ export class CalendarSyncAllService {
           withCalendarSyncSpan("calendar_sync.response_hydration", () =>
             this.metrics.measurePhase("response_hydration", () =>
               this.calendarService.findCalendarsForPublicSerialized(tokens, {
-                preloadedMetadata:
-                  dueCalendars.length === 0 ? metadata : undefined,
+                preloadedMetadata: shouldReloadMetadata ? undefined : metadata,
+                encoding,
                 wantsGzip,
                 withStatuses,
+                ifNoneMatch,
               }),
             ),
           ),
         ])
-        if (!background && metadata.length > 0) {
+
+        let revalidating = false
+        if (!background && (syncMode === "swr" || syncMode === "cache-only")) {
+          revalidating =
+            enqueuedRevalidation ||
+            (await this.revalidationTracker?.hasAnyRevalidating(
+              allCalendarIds,
+            )) === true
+        }
+
+        if (!isReadOnly && metadata.length > 0) {
           void this.activeUsersMetrics?.recordSync(
             metadata.map((row) => row.token),
           )
         }
-        return response
+        return revalidating ? { ...response, revalidating: true } : response
       } catch (error) {
         outcome = "error"
         throw error

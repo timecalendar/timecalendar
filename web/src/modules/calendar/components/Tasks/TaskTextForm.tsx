@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import CheckRounded from "@mui/icons-material/CheckRounded"
 import Box from "@mui/material/Box"
 import IconButton from "@mui/material/IconButton"

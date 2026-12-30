@@ -3,24 +3,20 @@ import Box from "@mui/material/Box"
 import Divider from "@mui/material/Divider"
 import Typography from "@mui/material/Typography"
 import { startOfMonth } from "date-fns"
-import { useMemo } from "react"
+import { memo, useCallback } from "react"
 import { useTranslation } from "react-i18next"
 import type { ClassCopy } from "@timecalendar/client-core/classes"
 import { AppButton } from "@timecalendar/design/components"
+import type { ClassMarks } from "../../business/classMarks"
+import type { TimetableEvents } from "../../business/eventDates"
+import { useToday } from "../../business/useNow"
 import type { SavedCalendar, WorkspaceEvent } from "../../types"
 import { CalendarList } from "../CalendarList/CalendarList"
 import { HiddenClassesButtonUI } from "../HiddenClasses/HiddenClassesButtonUI"
 import { MiniMonthCalendar } from "../MiniMonthCalendar/MiniMonthCalendar"
-import {
-  isExamApart,
-  nextDates,
-  type TimetableEvents,
-} from "../../business/eventDates"
-import { findNextCourse } from "../../business/nextCourse"
-import { NextCourseCardUI } from "../NextCourseCardUI"
-import { TasksButtonUI } from "../Tasks/TasksButtonUI"
 import { StorageStatus } from "../StorageStatus"
-import { UpcomingExamsPanel } from "../UpcomingExamsPanel/UpcomingExamsPanel"
+import { TasksButtonUI } from "../Tasks/TasksButtonUI"
+import { SidebarLiveSection } from "./SidebarLiveSection"
 import { SIDEBAR_WIDTH } from "./sidebarWidth"
 
 export type CalendarSidebarContentProps = {
@@ -28,10 +24,11 @@ export type CalendarSidebarContentProps = {
   mobile: boolean
   onClose: () => void
   anchorDate: Date
-  now: Date
+  now?: Date
   events: TimetableEvents
   calendars: readonly SavedCalendar[]
-  goneExams: readonly ClassCopy[]
+  marks?: ClassMarks
+  goneExams?: readonly ClassCopy[]
   customizedSubjectCount: number
   hiddenCount: number
   /** The tasks that are not done yet. */
@@ -46,13 +43,14 @@ export type CalendarSidebarContentProps = {
 }
 
 /** Mini month, "Mes calendriers", subjects, upcoming exams and the next course. */
-export function CalendarSidebarContent({
+export const CalendarSidebarContent = memo(function CalendarSidebarContent({
   mobile,
   onClose,
   anchorDate,
   now,
   events,
   calendars,
+  marks,
   goneExams,
   customizedSubjectCount,
   hiddenCount,
@@ -66,19 +64,45 @@ export function CalendarSidebarContent({
   onOpenTasks,
 }: CalendarSidebarContentProps) {
   const { t } = useTranslation("calendar")
-  const nextCourse = useMemo(() => findNextCourse(events, now), [events, now])
-  const examDates = useMemo(
-    () => nextDates(events, now, { hasOwnLine: isExamApart }),
-    [events, now],
-  )
+  const today = useToday()
 
-  /** Runs `action`, closing the phone drawer first. */
-  const closing =
-    <A extends unknown[]>(action: (...args: A) => void) =>
-    (...args: A) => {
+  const handleSelectDate = useCallback(
+    (date: Date) => {
       if (mobile) onClose()
-      action(...args)
-    }
+      onSelectDate(date)
+    },
+    [mobile, onClose, onSelectDate],
+  )
+  const handleOpenEvent = useCallback(
+    (event: WorkspaceEvent) => {
+      if (mobile) onClose()
+      onOpenEvent(event)
+    },
+    [mobile, onClose, onOpenEvent],
+  )
+  const handleAddCalendar = useCallback(() => {
+    if (mobile) onClose()
+    onAddCalendar()
+  }, [mobile, onClose, onAddCalendar])
+  const handleAddAgain = useCallback(
+    (calendar: SavedCalendar) => {
+      if (mobile) onClose()
+      onAddAgain(calendar)
+    },
+    [mobile, onClose, onAddAgain],
+  )
+  const handleOpenSubjects = useCallback(() => {
+    if (mobile) onClose()
+    onOpenSubjects()
+  }, [mobile, onClose, onOpenSubjects])
+  const handleOpenHidden = useCallback(() => {
+    if (mobile) onClose()
+    onOpenHidden()
+  }, [mobile, onClose, onOpenHidden])
+  const handleOpenTasks = useCallback(() => {
+    if (mobile) onClose()
+    onOpenTasks()
+  }, [mobile, onClose, onOpenTasks])
 
   return (
     <Box
@@ -96,45 +120,35 @@ export function CalendarSidebarContent({
       <MiniMonthCalendar
         key={startOfMonth(anchorDate).getTime()}
         anchorDate={anchorDate}
-        now={now}
+        now={now ?? today}
         events={events}
-        onSelectDate={closing(onSelectDate)}
+        onSelectDate={handleSelectDate}
       />
       <Divider />
       <CalendarList
         calendars={calendars}
-        onAdd={closing(onAddCalendar)}
-        onAddAgain={closing(onAddAgain)}
+        onAdd={handleAddCalendar}
+        onAddAgain={handleAddAgain}
       />
       <AppButton
         variant="soft"
         size="small"
         fullWidth
         startIcon={<PaletteOutlined />}
-        onClick={closing(onOpenSubjects)}
+        onClick={handleOpenSubjects}
         sx={{ justifyContent: "flex-start" }}
       >
         {t("sidebar.subjects", { count: customizedSubjectCount })}
       </AppButton>
-      <HiddenClassesButtonUI
-        count={hiddenCount}
-        onOpen={closing(onOpenHidden)}
-      />
-      <TasksButtonUI count={taskCount} onOpen={closing(onOpenTasks)} />
-      <UpcomingExamsPanel
-        events={examDates}
+      <HiddenClassesButtonUI count={hiddenCount} onOpen={handleOpenHidden} />
+      <TasksButtonUI count={taskCount} onOpen={handleOpenTasks} />
+      <SidebarLiveSection
+        events={events}
+        marks={marks}
         goneExams={goneExams}
         now={now}
-        onOpenEvent={closing(onOpenEvent)}
+        onOpenEvent={handleOpenEvent}
       />
-      <Box sx={{ flex: 1 }} />
-      {nextCourse && (
-        <NextCourseCardUI
-          event={nextCourse}
-          now={now}
-          onOpen={closing(onOpenEvent)}
-        />
-      )}
       <Typography
         variant="caption"
         sx={{
@@ -150,4 +164,4 @@ export function CalendarSidebarContent({
       </Typography>
     </Box>
   )
-}
+})

@@ -15,12 +15,43 @@ interface Follower {
 }
 
 const followers = new Set<Follower>()
+const rowFollowersByTable = new Map<string, Set<Follower>>()
+const settledFollowersByTable = new Map<string, Set<Follower>>()
+const dirtyTables = new Set<string>()
 const waiting = new Set<Follower>()
 let timer: ReturnType<typeof setTimeout> | undefined
+let scheduledWith: typeof setTimeout | undefined
 let connection: { remove: () => void } | undefined
+
+function addToIndex(
+  index: Map<string, Set<Follower>>,
+  names: ReadonlySet<string>,
+  follower: Follower,
+): void {
+  for (const name of names) {
+    let bucket = index.get(name)
+    if (!bucket) index.set(name, (bucket = new Set()))
+    bucket.add(follower)
+  }
+}
+
+function removeFromIndex(
+  index: Map<string, Set<Follower>>,
+  names: ReadonlySet<string>,
+  follower: Follower,
+): void {
+  for (const name of names) {
+    const bucket = index.get(name)
+    if (!bucket) continue
+    bucket.delete(follower)
+    if (bucket.size === 0) index.delete(name)
+  }
+}
 
 function tellAll(): void {
   timer = undefined
+  scheduledWith = undefined
+  dirtyTables.clear()
   const told = [...waiting]
   waiting.clear()
   const failures: unknown[] = []
@@ -37,28 +68,52 @@ function tellAll(): void {
 }
 
 function hear({ tableName }: { tableName: string }): void {
-  let isAwaited = false
-  for (const follower of followers) {
-    if (!follower.names.has(tableName)) continue
-    follower.onRow?.()
-    if (!follower.onSettled) continue
-    waiting.add(follower)
-    isAwaited = true
+  const rowFollowers = rowFollowersByTable.get(tableName)
+  if (rowFollowers) {
+    for (const follower of rowFollowers) follower.onRow?.()
   }
-  if (!isAwaited) return
-  if (timer !== undefined) clearTimeout(timer)
-  timer = setTimeout(tellAll, 0)
+  if (timer !== undefined && scheduledWith !== setTimeout) {
+    // Tests that swap real/fake timers between cases abandon pending callbacks.
+    timer = undefined
+    scheduledWith = undefined
+    dirtyTables.clear()
+    waiting.clear()
+  }
+  if (dirtyTables.has(tableName)) return
+  const settledFollowers = settledFollowersByTable.get(tableName)
+  if (!settledFollowers) return
+  dirtyTables.add(tableName)
+  for (const follower of settledFollowers) waiting.add(follower)
+  // Schedule once per burst: all synchronous writes in a transaction finish
+  // before the next macrotask, avoiding clearTimeout/setTimeout per changed row.
+  if (timer === undefined) {
+    scheduledWith = setTimeout
+    timer = setTimeout(tellAll, 0)
+  }
 }
 
 function follow(follower: Follower): () => void {
   followers.add(follower)
+  if (follower.onRow) addToIndex(rowFollowersByTable, follower.names, follower)
+  if (follower.onSettled) {
+    addToIndex(settledFollowersByTable, follower.names, follower)
+    // A follower that subscribes mid-burst must still be notified if a later
+    // write hits one of its tables before `tellAll` drains.
+    for (const name of follower.names) dirtyTables.delete(name)
+  }
   connection ??= addDatabaseChangeListener(hear)
   return () => {
     followers.delete(follower)
     waiting.delete(follower)
+    if (follower.onRow)
+      removeFromIndex(rowFollowersByTable, follower.names, follower)
+    if (follower.onSettled)
+      removeFromIndex(settledFollowersByTable, follower.names, follower)
     if (waiting.size === 0 && timer !== undefined) {
       clearTimeout(timer)
       timer = undefined
+      scheduledWith = undefined
+      dirtyTables.clear()
     }
     if (followers.size > 0) return
     connection?.remove()

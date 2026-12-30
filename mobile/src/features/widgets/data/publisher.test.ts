@@ -1,5 +1,19 @@
+import { getString, remove, STORAGE_KEYS } from "@/storage"
+
+import {
+  clearSnapshot,
+  setSnapshot as setNativeBridgeSnapshot,
+} from "./native-bridge"
 import { createWidgetSnapshotPublisher } from "./publisher"
-import type { WidgetSnapshotV1 } from "./snapshot"
+import { type WidgetSnapshotV1, widgetSnapshotContentKey } from "./snapshot"
+
+const mockNativeSetSnapshot = jest.fn((_json: string) => Promise.resolve())
+const mockNativeClearSnapshot = jest.fn(() => Promise.resolve())
+jest.mock("../../../../modules/schedule-widget", () => ({
+  setSnapshot: (json: string) => mockNativeSetSnapshot(json),
+  clearSnapshot: () => mockNativeClearSnapshot(),
+  reloadWidgets: jest.fn(),
+}))
 
 const snapshot = (uids: string[], generatedAt = 1): WidgetSnapshotV1 => ({
   version: 1,
@@ -26,7 +40,12 @@ const sentUids = (setSnapshot: jest.Mock) =>
   )
 
 describe("createWidgetSnapshotPublisher", () => {
-  beforeEach(() => jest.useFakeTimers())
+  beforeEach(() => {
+    jest.useFakeTimers()
+    mockNativeSetSnapshot.mockReset().mockResolvedValue(undefined)
+    mockNativeClearSnapshot.mockReset().mockResolvedValue(undefined)
+    remove(STORAGE_KEYS.widgetLastPublishedKey)
+  })
   afterEach(() => jest.useRealTimers())
 
   it("debounces a burst into one send of the last snapshot", () => {
@@ -103,5 +122,42 @@ describe("createWidgetSnapshotPublisher", () => {
     publisher.schedule(snapshot(["a"]))
     jest.advanceTimersByTime(10)
     expect(setSnapshot).toHaveBeenCalledTimes(2)
+  })
+
+  it("updates the shared widgetLastPublishedKey on foreground native writes and clears it on clearSnapshot", async () => {
+    const publisher = createWidgetSnapshotPublisher(
+      { setSnapshot: setNativeBridgeSnapshot },
+      { delayMs: 10 },
+    )
+    const first = snapshot(["a"], 1)
+    const second = snapshot(["b"], 2)
+
+    publisher.schedule(first)
+    jest.advanceTimersByTime(10)
+    await Promise.resolve()
+    expect(getString(STORAGE_KEYS.widgetLastPublishedKey)).toBe(
+      widgetSnapshotContentKey(first),
+    )
+
+    // A rejected native write must not overwrite the recorded content key.
+    mockNativeSetSnapshot.mockRejectedValueOnce(new Error("native busy"))
+    publisher.schedule(second)
+    jest.advanceTimersByTime(10)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(getString(STORAGE_KEYS.widgetLastPublishedKey)).toBe(
+      widgetSnapshotContentKey(first),
+    )
+
+    // Once the native write succeeds, the shared key advances to `second`.
+    publisher.schedule(second)
+    jest.advanceTimersByTime(10)
+    await Promise.resolve()
+    expect(getString(STORAGE_KEYS.widgetLastPublishedKey)).toBe(
+      widgetSnapshotContentKey(second),
+    )
+
+    await clearSnapshot()
+    expect(getString(STORAGE_KEYS.widgetLastPublishedKey)).toBeUndefined()
   })
 })

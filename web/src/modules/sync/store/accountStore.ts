@@ -12,9 +12,11 @@ import {
   failureOf,
   reportStoreError,
 } from "../../calendar/store/storeErrors"
-import type {
-  Backend,
-  TableWrites,
+import {
+  readTransactionOf,
+  type Backend,
+  type ReadTableAccess,
+  type TableWrites,
 } from "../../calendar/store/workspaceBackend"
 import {
   keyOf,
@@ -39,8 +41,10 @@ import {
   ACCOUNT_TABLES,
   type AccountRows,
   type AccountStatus,
+  type AccountTable,
   type Ending,
   RECORD_TABLES,
+  type RecordRow,
   isOfThisBrowser,
   recordKey,
   tableOf,
@@ -89,6 +93,12 @@ export type AccountState = {
   setAsideAt: string | null
 }
 
+/** Lightweight account metadata read from the `state` table alone. */
+export type AccountSummary = Pick<
+  AccountState,
+  "status" | "revision" | "hasOwnCopy" | "isNotAdded" | "setAsideAt"
+>
+
 /** How an account ended here. */
 export type Ended = {
   ending: Ending
@@ -102,6 +112,10 @@ export type AccountStore = {
   /** Fills an empty store. It is joined once the engine remembers the account. */
   begin: (writes: TableWrites) => Promise<void>
   readState: () => Promise<AccountState>
+  /** Reads only the `status` key from the `state` table in a read-only transaction. */
+  readStatus: () => Promise<AccountState["status"]>
+  /** Reads status, revision and set-aside metadata from the `state` table alone. */
+  readSummary: () => Promise<AccountSummary>
   /**
    * Calls back when what the engine reads changed, from any page. `isEdited`
    * says that the queue did. Returns how to stop.
@@ -156,6 +170,16 @@ type Transaction = <R>(
   options?: { readsEnded: boolean },
 ) => Promise<R>
 
+type ReadTransaction = <R>(
+  tables: readonly AccountTable[],
+  work: (
+    access: ReadTableAccess<AccountRows>,
+    draft: AccountDraft,
+  ) => Promise<R>,
+  ifGone: () => R,
+  options?: { readsEnded: boolean },
+) => Promise<R>
+
 const statusOf = (draft: AccountDraft) => stateOf(draft, "status") ?? "gone"
 /** Whether the account is still there, to read and to edit. */
 export const isThere = (
@@ -178,8 +202,9 @@ async function readAside(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
  * follow can say that another device won, and only this one has the text.
  */
 async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
-  for (const table of [...RECORD_TABLES, "queue"] as const)
-    await draft.load(table)
+  await Promise.all(
+    ([...RECORD_TABLES, "queue"] as const).map((table) => draft.load(table)),
+  )
   const { waiting, refused } = getUnsent({
     memory: stateOf(draft, "memory"),
     queue: queueOf(draft),
@@ -194,7 +219,14 @@ async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
 
 /** What is not in the account. Each item counts once. */
 async function readUnsent(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
-  await draft.load("offers")
+  await Promise.all([
+    draft.load("offers"),
+    ...RECORD_TABLES.map((table) => draft.load(table)),
+    draft.load("queue"),
+    ...(keeps === "device" && stateOf(draft, "ownCopy") === "notAdded"
+      ? [draft.load("aside")]
+      : []),
+  ])
   // The item of a text that was brought back is what waits, and it counts.
   const offered = draft
     .rowsOf("offers")
@@ -204,7 +236,6 @@ async function readUnsent(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
   const aside = await readAside(draft, keeps)
   // Each edit makes a row with an id of its own, but not the one of a mark that no
   // account can take: its value says whether it changed.
-  await draft.load("classMark")
   const marks = draft.rowsOf("classMark").filter(isOfThisBrowser)
   const edits = queueOf(draft).map(({ id }) => id)
   const known = new Set([...missing, ...offered].map(recordKey))
@@ -219,6 +250,7 @@ async function readUnsent(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
 
 function openStorage(
   transaction: Transaction,
+  readTransaction: ReadTransaction,
   keeps: SyncStorage["keeps"],
   context: EditContext,
 ): SyncStorage {
@@ -233,11 +265,11 @@ function openStorage(
         await draft.load("calendar")
         const before = draft.rowsOf("calendar")
         followStatus(draft, operations)
-        const { run } = openOperations(draft)
-        for (const operation of operations) await run(operation)
+        const ops = openOperations(draft)
+        for (const operation of operations) await ops.run(operation)
         await moveTimetables(draft, before, operations)
         if (!withTimetables) await dropTimetables(draft)
-        await noteUnsendable(draft, context)
+        await noteUnsendable(draft, context, ops)
         bumpRevision(draft)
         await save()
         return "applied"
@@ -255,21 +287,42 @@ function openStorage(
 
   return {
     keeps,
-    read: (records) =>
-      transaction<Snapshot>(
-        async (draft) => {
-          const tables =
+    read: (records) => {
+      const recordTables =
+        records === "all"
+          ? RECORD_TABLES
+          : [...new Set(records.map(({ kind }) => tableOf(kind)))]
+      return readTransaction<Snapshot>(
+        ["state", "queue", "offers", ...recordTables],
+        async (access, draft) => {
+          const [queueRows, offerRows, found] = await Promise.all([
+            access.all("queue"),
+            access.all("offers"),
             records === "all"
-              ? RECORD_TABLES
-              : new Set(records.map(({ kind }) => tableOf(kind)))
-          for (const table of [...tables, "queue", "offers"] as const)
-            await draft.load(table)
-          const found =
-            records === "all"
-              ? RECORD_TABLES.flatMap((table) => draft.rowsOf(table))
-              : records.flatMap(
-                  (ref) => draft.rowOf(tableOf(ref.kind), recordKey(ref)) ?? [],
-                )
+              ? Promise.all(
+                  RECORD_TABLES.map((table) => access.all(table)),
+                ).then((lists) => lists.flat())
+              : records.length === 0
+                ? Promise.resolve<RecordRow[]>([])
+                : access.get
+                  ? Promise.all(
+                      records.map((ref) =>
+                        access.get!(tableOf(ref.kind), recordKey(ref)),
+                      ),
+                    ).then((foundRows) =>
+                      foundRows.filter(
+                        (row): row is RecordRow => row !== undefined,
+                      ),
+                    )
+                  : Promise.all(
+                      recordTables.map((table) => draft.load(table)),
+                    ).then(() =>
+                      records.flatMap(
+                        (ref) =>
+                          draft.rowOf(tableOf(ref.kind), recordKey(ref)) ?? [],
+                      ),
+                    ),
+          ])
           const isOver = !isThere(statusOf(draft))
           return {
             revision: isOver ? GONE.revision : stateOf(draft, "revision")!,
@@ -277,25 +330,27 @@ function openStorage(
             // Nothing is sent for an account that ended here.
             queue: isOver
               ? []
-              : queueOf(draft).map(({ order: _, ...row }) => row),
+              : queueRows
+                  .toSorted((a, b) => a.order - b.order)
+                  .map(({ order: _, ...row }) => row),
             // The account has no such item: only its own row asks for one.
             records: found
               .filter((row) => records !== "all" || !isOfThisBrowser(row))
               .map(toRecord),
             download: stateOf(draft, "download"),
-            offers: draft.rowsOf("offers").map(toOffer),
+            offers: offerRows.map(toOffer),
             setAside: stateOf(draft, "setAside"),
           }
         },
         () => GONE,
         { readsEnded: true },
-      ),
+      )
+    },
     readDownload: () =>
-      transaction(
-        async (draft) => {
-          await draft.load("downloaded")
-          return draft.rowsOf("downloaded").map(({ record }) => record)
-        },
+      readTransaction(
+        ["state", "downloaded"],
+        async (access) =>
+          (await access.all("downloaded")).map(({ record }) => record),
         () => [],
       ),
     apply: (operations, revision) =>
@@ -348,13 +403,55 @@ export function createAccountStore(
     if (isLost || result.isOver) onGone()
     return isLost ? ifGone() : result.value
   }
+  const noWrite = () => Promise.resolve()
+  const withReadState = <R>(
+    tables: readonly AccountTable[],
+    work: (
+      access: ReadTableAccess<AccountRows>,
+      draft: AccountDraft,
+    ) => Promise<R>,
+  ) =>
+    readTransactionOf(rows, tables, async (access) => {
+      const draft = openAccountDraft({ ...access, save: noWrite })
+      await draft.load("state")
+      return work(access, draft)
+    })
+  const readWhileThere: ReadTransaction = async (
+    tables,
+    work,
+    ifGone,
+    { readsEnded } = { readsEnded: false },
+  ) => {
+    if (isClosed) return ifGone()
+    const result = await withReadState(tables, async (access, draft) => {
+      const status = statusOf(draft)
+      const isOver = !isThere(status)
+      if (status === "gone" || (isOver && !readsEnded)) return null
+      return { value: await work(access, draft), isOver }
+    }).catch((error: unknown) => {
+      // Closed in the middle: nothing of it was saved.
+      if (isClosed) return null
+      throw error
+    })
+    const isLost = !result || (keeps !== "device" && isClosed)
+    if (isLost || result.isOver) onGone()
+    return isLost ? ifGone() : result.value
+  }
+  const summaryOf = (draft: AccountDraft): AccountSummary => ({
+    status: statusOf(draft),
+    revision: stateOf(draft, "revision") ?? GONE.revision,
+    hasOwnCopy: stateOf(draft, "ownCopy") !== null,
+    isNotAdded: stateOf(draft, "notAdded") !== null,
+    setAsideAt:
+      stateOf(draft, "notAdded") ?? stateOf(draft, "setAside")?.savedAt ?? null,
+  })
   const close = () => {
     isClosed = true
     rows.close()
   }
 
   return {
-    storage: openStorage(whileThere, keeps, context),
+    storage: openStorage(whileThere, readWhileThere, keeps, context),
     workspace: {
       transaction: (work) =>
         whileThere(
@@ -372,12 +469,13 @@ export function createAccountStore(
             throw new ClosedCalendarError()
           },
         ),
-      watch: (table, onRows, onError, onRead) =>
+      watch: (table, onRows, onError, onRead, options) =>
         rows.watch(
           sourceOf(table),
           (found) => onRows(rowsForScreens(table, found)),
           onError,
           onRead,
+          options,
         ),
       close,
     },
@@ -397,17 +495,30 @@ export function createAccountStore(
       })
     },
     readState: () =>
-      withState(async (draft) => ({
-        status: statusOf(draft),
-        revision: stateOf(draft, "revision") ?? GONE.revision,
-        ...(await readUnsent(draft, keeps)),
-        hasOwnCopy: stateOf(draft, "ownCopy") !== null,
-        isNotAdded: stateOf(draft, "notAdded") !== null,
-        setAsideAt:
-          stateOf(draft, "notAdded") ??
-          stateOf(draft, "setAside")?.savedAt ??
-          null,
-      })),
+      withReadState(
+        [
+          "state",
+          "offers",
+          "queue",
+          ...RECORD_TABLES,
+          ...(keeps === "device" ? (["aside"] as const) : []),
+        ],
+        async (_access, draft) => ({
+          ...summaryOf(draft),
+          ...(await readUnsent(draft, keeps)),
+        }),
+      ),
+    readStatus: () =>
+      readTransactionOf(rows, ["state"], async (access) => {
+        const row = access.get
+          ? await access.get("state", "status")
+          : (await access.all("state")).find(({ key }) => key === "status")
+        return (row?.value ?? "gone") as AccountState["status"]
+      }),
+    readSummary: () =>
+      withReadState(["state"], (_access, draft) =>
+        Promise.resolve(summaryOf(draft)),
+      ),
     watch: (onChange) => {
       let queue: string | null = null
       const fail = (error: Error) => reportStoreError("follow account", error)
@@ -443,14 +554,23 @@ export function createAccountStore(
         return { ending, unsent }
       }),
     readRows: () =>
-      withState(async (draft) => {
-        const rows: TableWrites = new Map()
-        for (const table of WORKSPACE_TABLES) {
-          const found = await readWorkspace(draft, table)
-          rows.set(table, new Map(found.map((row) => [keyOf(table, row), row])))
-        }
-        return rows
-      }),
+      withReadState(
+        ["state", ...WORKSPACE_TABLES.map(sourceOf)],
+        async (_access, draft) => {
+          await Promise.all(
+            WORKSPACE_TABLES.map((table) => draft.load(sourceOf(table))),
+          )
+          const rows: TableWrites = new Map()
+          for (const table of WORKSPACE_TABLES) {
+            const found = await readWorkspace(draft, table)
+            rows.set(
+              table,
+              new Map(found.map((row) => [keyOf(table, row), row])),
+            )
+          }
+          return rows
+        },
+      ),
     clear: () =>
       withState(async (draft, save) => {
         await clearTables(draft, ACCOUNT_TABLES)

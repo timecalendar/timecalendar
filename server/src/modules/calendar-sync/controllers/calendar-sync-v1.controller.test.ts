@@ -1,11 +1,15 @@
 import { QueueService } from "@lyrolab/nest-shared/queue"
-import { Logger } from "@nestjs/common"
+import { Logger, ValidationPipe } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
+import { Job } from "bullmq"
+import { IsArray, IsBoolean, IsString, ValidateIf } from "class-validator"
 import { subDays, subMinutes } from "date-fns"
 import request from "lib/supertest"
 import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
 import {
   SYNC_CALENDAR_JOB,
+  SyncCalendarJob,
+  SyncCalendarJobData,
   syncCalendarJobOptions,
 } from "modules/calendar-sync/jobs/sync-calendar.job"
 import { ActiveUsersMetricsService } from "modules/calendar-sync/services/active-users-metrics.service"
@@ -229,7 +233,7 @@ describe("CalendarSyncV1Controller", () => {
       await refresh(calendar, { background }).expect(400)
     })
 
-    it("serves saved classes and enqueues background refresh with staleWhileRevalidate", async () => {
+    it("serves saved classes, returns X-Sync-Revalidating, and enqueues background refresh with X-Sync-Mode: swr", async () => {
       const addBulk = jest
         .spyOn(app.get(QueueService), "addBulk")
         .mockResolvedValue([])
@@ -239,11 +243,12 @@ describe("CalendarSyncV1Controller", () => {
       )
       const calendar = await createCalendar(isDue)
 
-      const { body } = await refresh(calendar, {
-        staleWhileRevalidate: true,
-      }).expect(status)
+      const { body, headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
 
       expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(headers["x-sync-revalidating"]).toBe("1")
       expect(fetchEvents).not.toHaveBeenCalled()
       expect(addBulk).toHaveBeenCalledWith([
         {
@@ -259,16 +264,73 @@ describe("CalendarSyncV1Controller", () => {
       )
     })
 
-    it("still syncs synchronously when staleWhileRevalidate is false", async () => {
+    it("returns X-Sync-Revalidating on 304 Not Modified when SWR enqueues background refresh", async () => {
       const addBulk = jest
         .spyOn(app.get(QueueService), "addBulk")
         .mockResolvedValue([])
       const calendar = await createCalendar(isDue)
 
-      await refresh(calendar, { staleWhileRevalidate: false }).expect(status)
+      const first = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
+      const etag = first.headers["etag"]
+      expect(etag).toBeTruthy()
+      expect(first.headers["x-sync-revalidating"]).toBe("1")
+
+      const conditional = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .set("If-None-Match", etag)
+        .expect(304)
+
+      expect(conditional.headers["etag"]).toBe(etag)
+      expect(conditional.headers["x-sync-revalidating"]).toBe("1")
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(addBulk).toHaveBeenCalledTimes(2)
+    })
+
+    it("keeps request body compatible with old strict forbidNonWhitelisted validation", async () => {
+      class OldSyncCalendarsDto {
+        @IsArray()
+        @IsString({ each: true })
+        tokens!: string[]
+
+        @ValidateIf((_, value) => value !== undefined)
+        @IsBoolean()
+        background?: boolean
+      }
+
+      const strictPipe = new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      })
+      const calendar = await createCalendar(isDue)
+      const swrBody = { tokens: [calendar.token] }
+
+      await expect(
+        strictPipe.transform(swrBody, {
+          type: "body",
+          metatype: OldSyncCalendarsDto,
+        }),
+      ).resolves.toMatchObject({ tokens: [calendar.token] })
+
+      // Unknown body fields like `staleWhileRevalidate` are rejected with 400.
+      await refresh(calendar, { staleWhileRevalidate: true }).expect(400)
+    })
+
+    it("still syncs synchronously when X-Sync-Mode is absent or unknown", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const calendar = await createCalendar(isDue)
+
+      const { headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "sync")
+        .expect(status)
 
       expect(fetchEvents).toHaveBeenCalledTimes(1)
       expect(addBulk).not.toHaveBeenCalled()
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
     })
 
     it("still syncs synchronously for a calendar with no saved content", async () => {
@@ -283,58 +345,143 @@ describe("CalendarSyncV1Controller", () => {
         fetcherCalendarEventFactory.build({ uid: "class-1" }),
       ])
 
-      const { body } = await refresh(calendar, {
-        staleWhileRevalidate: true,
-      }).expect(status)
+      const { body, headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
 
       expect(fetchEvents).toHaveBeenCalledTimes(1)
       expect(addBulk).not.toHaveBeenCalled()
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
       expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
     })
 
-    it("returns saved classes when enqueueing background refresh fails", async () => {
+    it("returns saved classes without X-Sync-Revalidating when enqueueing background refresh fails", async () => {
       jest
         .spyOn(app.get(QueueService), "addBulk")
         .mockRejectedValue(new Error("Redis unavailable"))
       const log = jest.spyOn(Logger.prototype, "error").mockReturnValue()
       const calendar = await createCalendar(isDue)
 
-      const { body } = await refresh(calendar, {
-        staleWhileRevalidate: true,
-      }).expect(status)
+      const { body, headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
 
       expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
       expect(fetchEvents).not.toHaveBeenCalled()
       expect(log).toHaveBeenCalledWith(
         "Background calendar refresh enqueue failed: Error",
       )
     })
 
-    it("enqueues nothing when both background and staleWhileRevalidate are true", async () => {
+    it("enqueues nothing when both background and X-Sync-Mode: swr are set", async () => {
       const addBulk = jest
         .spyOn(app.get(QueueService), "addBulk")
         .mockResolvedValue([])
       const calendar = await createCalendar(isDue)
 
-      await refresh(calendar, {
-        background: true,
-        staleWhileRevalidate: true,
-      }).expect(status)
+      const { headers } = await refresh(calendar, { background: true })
+        .set("X-Sync-Mode", "swr")
+        .expect(status)
 
       expect(fetchEvents).not.toHaveBeenCalled()
       expect(addBulk).not.toHaveBeenCalled()
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
     })
 
-    it.each(["yes", null])(
-      "refuses non-boolean staleWhileRevalidate %j",
-      async (staleWhileRevalidate) => {
-        const calendar = await createCalendar()
-        await refresh(calendar, { staleWhileRevalidate }).expect(400)
-      },
-    )
+    it("serves read-only cache without fetching or enqueueing with X-Sync-Mode: cache-only", async () => {
+      const addBulk = jest
+        .spyOn(app.get(QueueService), "addBulk")
+        .mockResolvedValue([])
+      const countStudent = jest.spyOn(
+        app.get(ActiveUsersMetricsService),
+        "recordSync",
+      )
+      const calendar = await createCalendar(isDue)
+      const before = await reload(calendar)
+
+      const { body, headers } = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(headers["x-sync-revalidating"]).toBeUndefined()
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(addBulk).not.toHaveBeenCalled()
+      expect(countStudent).not.toHaveBeenCalled()
+      expect(await reload(calendar)).toEqual(before)
+    })
+
+    it("makes a manual refresh wait for an active SWR worker holding syncPlannedAt and return updated content", async () => {
+      const calendar = await createCalendar(isDue)
+      let releaseUpstream!: () => void
+      const upstreamStarted = new Promise<void>((resolve) => {
+        fetchEvents.mockImplementationOnce(
+          () =>
+            new Promise((resolveFetch) => {
+              resolve()
+              releaseUpstream = () =>
+                resolveFetch([
+                  fetcherCalendarEventFactory.build({
+                    uid: "class-updated",
+                    location: "Room B2",
+                  }),
+                ])
+            }),
+        )
+      })
+
+      const workerPromise = app.get(SyncCalendarJob).process({
+        data: { calendarId: calendar.id },
+      } as Job<SyncCalendarJobData>)
+      await upstreamStarted
+
+      // Worker has already moved syncPlannedAt forward while upstream is in flight.
+      const claimedRow = await reload(calendar)
+      expect(claimedRow.syncPlannedAt.getTime()).toBeGreaterThan(Date.now())
+
+      // A cache-only follow-up while worker is active observes X-Sync-Revalidating: 1.
+      const duringWorker = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+      expect(duringWorker.headers["x-sync-revalidating"]).toBe("1")
+      expect(duringWorker.body.calendars ?? duringWorker.body).toEqual([
+        withItsClass(calendar),
+      ])
+
+      // A manual (non-SWR) refresh waits for the worker instead of returning stale rows.
+      let manualDone = false
+      const manualPromise = refresh(calendar, {})
+        .expect(status)
+        .then((res) => {
+          manualDone = true
+          return res
+        })
+
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      expect(manualDone).toBe(false)
+
+      releaseUpstream()
+      const [, manualRes] = await Promise.all([workerPromise, manualPromise])
+      const returned = manualRes.body.calendars ?? manualRes.body
+      expect(returned).toHaveLength(1)
+      expect(returned[0].events).toEqual([
+        expect.objectContaining({
+          uid: "class-updated",
+          location: "Room B2",
+        }),
+      ])
+      expect(manualRes.headers["x-sync-revalidating"]).toBeUndefined()
+
+      // Once worker finishes, cache-only no longer sets X-Sync-Revalidating.
+      const afterWorker = await refresh(calendar, {})
+        .set("X-Sync-Mode", "cache-only")
+        .expect(status)
+      expect(afterWorker.headers["x-sync-revalidating"]).toBeUndefined()
+    })
   })
 
-  it("compresses the answer like the first route", async () => {
+  it("compresses the answer like the first route and negotiates br vs gzip per RFC 9110", async () => {
     const calendar = await createCalendar()
 
     const plain = await sync([calendar.token])
@@ -343,10 +490,23 @@ describe("CalendarSyncV1Controller", () => {
     const gzipped = await sync([calendar.token])
       .set("Accept-Encoding", "gzip")
       .expect(200)
+    const brotli = await sync([calendar.token])
+      .set("Accept-Encoding", "br, gzip")
+      .expect(200)
+    const brDisallowed = await sync([calendar.token])
+      .set("Accept-Encoding", "br;q=0, gzip;q=1")
+      .expect(200)
 
     expect(plain.headers["content-encoding"]).toBeUndefined()
+    expect(plain.headers["vary"]).toMatch(/Accept-Encoding/i)
     expect(gzipped.headers["content-encoding"]).toBe("gzip")
+    expect(gzipped.headers["vary"]).toMatch(/Accept-Encoding/i)
     expect(gzipped.body).toEqual(plain.body)
+    expect(brotli.headers["content-encoding"]).toBe("br")
+    expect(brotli.headers["vary"]).toMatch(/Accept-Encoding/i)
+    expect(brotli.body).toEqual(plain.body)
+    expect(brDisallowed.headers["content-encoding"]).toBe("gzip")
+    expect(brDisallowed.body).toEqual(plain.body)
   })
 
   it("keeps the two routes apart in the cache", async () => {
@@ -604,6 +764,97 @@ describe("CalendarSyncV1Controller", () => {
         .expect(201)
 
       expect(body).toEqual([withItsClass(kept)])
+    })
+  })
+
+  describe("conditional sync with ETag and If-None-Match", () => {
+    it("returns an ETag on 200 and 304 Not Modified with empty body when unchanged", async () => {
+      const calendar = await createCalendar()
+      const first = await sync([calendar.token]).expect(200)
+      const etag = first.headers.etag
+      expect(etag).toMatch(/^"[0-9a-f]{64}"$/)
+      expect(first.headers["cache-control"]).toBe("no-store")
+
+      const contentSpy = jest.spyOn(
+        app.get(CalendarRepository),
+        "findRawContentAndSubjectsByIds",
+      )
+
+      const second = await sync([calendar.token])
+        .set("If-None-Match", etag)
+        .expect(304)
+      expect(second.headers.etag).toBe(etag)
+      expect(second.headers["cache-control"]).toBe("no-store")
+      expect(second.text).toBe("")
+      expect(contentSpy).not.toHaveBeenCalled()
+
+      // Weak ETag and comma-separated If-None-Match also match per RFC 9110.
+      const weak = await sync([calendar.token])
+        .set("If-None-Match", `"stale-tag", W/${etag}`)
+        .expect(304)
+      expect(weak.headers.etag).toBe(etag)
+      expect(weak.text).toBe("")
+    })
+
+    it("invalidates the ETag immediately when an event, name, or token set changes", async () => {
+      const first = await createCalendar()
+      const second = await createCalendar()
+
+      const initial = await sync([first.token]).expect(200)
+      const etag1 = initial.headers.etag
+
+      // 1. Adding a token to the request changes the ETag and returns 200.
+      const withSecond = await sync([first.token, second.token])
+        .set("If-None-Match", etag1)
+        .expect(200)
+      expect(withSecond.headers.etag).not.toBe(etag1)
+      expect(withSecond.body.calendars).toHaveLength(2)
+
+      // 2. Editing one event changes content ctid/xmin and invalidates ETag immediately.
+      await dataSource
+        .getRepository(CalendarContent)
+        .update(
+          { calendar: { id: first.id } },
+          { events: [calendarEventFactory.build({ uid: "class-edited" })] },
+        )
+      const afterEdit = await sync([first.token])
+        .set("If-None-Match", etag1)
+        .expect(200)
+      const etag2 = afterEdit.headers.etag
+      expect(etag2).not.toBe(etag1)
+      expect(afterEdit.body.calendars[0].events[0].uid).toBe("class-edited")
+
+      // 3. Renaming the calendar invalidates ETag immediately.
+      await dataSource
+        .getRepository(Calendar)
+        .update({ id: first.id }, { name: "Renamed Calendar" })
+      const afterRename = await sync([first.token])
+        .set("If-None-Match", etag2)
+        .expect(200)
+      expect(afterRename.headers.etag).not.toBe(etag2)
+      expect(afterRename.body.calendars[0].calendar.name).toBe(
+        "Renamed Calendar",
+      )
+    })
+
+    it("also supports ETag and 304 on legacy POST /calendars/sync without breaking 201 clients", async () => {
+      const calendar = await createCalendar()
+      const first = await request(app)
+        .post("/calendars/sync")
+        .send({ tokens: [calendar.token] })
+        .expect(201)
+      const etag = first.headers.etag
+      expect(etag).toMatch(/^"[0-9a-f]{64}"$/)
+      expect(first.headers["cache-control"]).toBe("no-store")
+
+      const second = await request(app)
+        .post("/calendars/sync")
+        .send({ tokens: [calendar.token] })
+        .set("If-None-Match", etag)
+        .expect(304)
+      expect(second.headers.etag).toBe(etag)
+      expect(second.headers["cache-control"]).toBe("no-store")
+      expect(second.text).toBe("")
     })
   })
 })

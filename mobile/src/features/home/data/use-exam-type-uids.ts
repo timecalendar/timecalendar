@@ -2,11 +2,11 @@ import {
   and,
   calendarEvents,
   classEventId,
-  preferredClass,
   db,
-  eq,
+  examClass,
   gt,
   lt,
+  preferredClass,
   useLiveQuery,
 } from "@/db"
 
@@ -24,7 +24,7 @@ export function useExamTypeUids(from: Date, to: Date): ReadonlySet<string> {
       .where(
         and(
           preferredClass,
-          eq(calendarEvents.type, "exam"),
+          examClass,
           gt(calendarEvents.endsAt, fromIso),
           lt(calendarEvents.startsAt, toIso),
         ),

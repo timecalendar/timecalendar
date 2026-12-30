@@ -43,10 +43,29 @@ type Oklch = readonly [number, number, number]
 
 const BLACK: Rgb = [0, 0, 0]
 const WHITE: Rgb = [255, 255, 255]
+const OPAQUE_HEX_RE = /^#[0-9A-F]{6}$/i
+const MAX_CACHE_ENTRIES = 512
+
+const appearanceCache = new Map<string, Readonly<EventAppearance>>()
+const inkCache = new Map<string, string>()
+
+function setBounded<V>(cache: Map<string, V>, key: string, value: V): V {
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+  cache.set(key, value)
+  return value
+}
+
+function normalizeOpaqueHex(value: unknown, fallback: string): string {
+  return typeof value === "string" && OPAQUE_HEX_RE.test(value)
+    ? value.toUpperCase()
+    : fallback
+}
 
 function parseOpaqueHex(value: unknown): Rgb | undefined {
-  if (typeof value !== "string" || !/^#[0-9A-F]{6}$/i.test(value))
-    return undefined
+  if (typeof value !== "string" || !OPAQUE_HEX_RE.test(value)) return undefined
   return [
     Number.parseInt(value.slice(1, 3), 16),
     Number.parseInt(value.slice(3, 5), 16),
@@ -263,7 +282,12 @@ export function resolveEventAppearance(input: {
   scheme: EventAppearanceScheme
   increasedContrast: boolean
 }): Readonly<EventAppearance> {
-  const source = parseOpaqueHex(input.color) ?? FALLBACK_RGB
+  const normalizedColor = normalizeOpaqueHex(input.color, EventFallbackColor)
+  const cacheKey = `${normalizedColor}|${input.scheme}|${input.increasedContrast ? 1 : 0}`
+  const cached = appearanceCache.get(cacheKey)
+  if (cached !== undefined) return cached
+
+  const source = parseOpaqueHex(normalizedColor) ?? FALLBACK_RGB
   const [sourceL, sourceC, sourceH] = rgbToOklch(source)
   const dark = input.scheme === "dark"
   const canvas = CANVAS_RGB[input.scheme]
@@ -348,16 +372,20 @@ export function resolveEventAppearance(input: {
     ? foreground
     : oklchToRgb(profile.borderL, scaleChroma(profile.borderC, 0.8), sourceH)
 
-  return Object.freeze({
-    source: rgbToHex(source),
-    surface: rgbToHex(surface),
-    foreground: rgbToHex(foreground),
-    secondaryForeground: rgbToHex(secondaryForeground),
-    accent: rgbToHex(accent),
-    border: rgbToHex(border),
-    outline: rgbToHex(input.increasedContrast ? foreground : accent),
-    increasedContrast: input.increasedContrast,
-  })
+  return setBounded(
+    appearanceCache,
+    cacheKey,
+    Object.freeze({
+      source: rgbToHex(source),
+      surface: rgbToHex(surface),
+      foreground: rgbToHex(foreground),
+      secondaryForeground: rgbToHex(secondaryForeground),
+      accent: rgbToHex(accent),
+      border: rgbToHex(border),
+      outline: rgbToHex(input.increasedContrast ? foreground : accent),
+      increasedContrast: input.increasedContrast,
+    }),
+  )
 }
 
 /**
@@ -372,17 +400,30 @@ export function resolveEventInk(input: {
   /** The page behind it, an opaque #RRGGBB. */
   page: string
 }): string {
+  const normalizedColor = normalizeOpaqueHex(input.color, EventFallbackColor)
+  const normalizedPage = normalizeOpaqueHex(
+    input.page,
+    EventCanvas[input.scheme],
+  )
+  const cacheKey = `${normalizedColor}|${input.scheme}|${input.increasedContrast ? 1 : 0}|${normalizedPage}`
+  const cached = inkCache.get(cacheKey)
+  if (cached !== undefined) return cached
+
   const accent = parseOpaqueHex(resolveEventAppearance(input).accent)!
-  const page = parseOpaqueHex(input.page) ?? CANVAS_RGB[input.scheme]
+  const page = parseOpaqueHex(normalizedPage) ?? CANVAS_RGB[input.scheme]
   const floor = input.increasedContrast ? 7 : 4.5
   const [lightness, chroma, hue] = rgbToOklch(accent)
-  return rgbToHex(
-    tuneLightness(
-      lightness,
-      chroma,
-      hue,
-      input.scheme === "dark" ? 1 : -1,
-      (candidate) => rgbContrast(candidate, page) >= floor,
+  return setBounded(
+    inkCache,
+    cacheKey,
+    rgbToHex(
+      tuneLightness(
+        lightness,
+        chroma,
+        hue,
+        input.scheme === "dark" ? 1 : -1,
+        (candidate) => rgbContrast(candidate, page) >= floor,
+      ),
     ),
   )
 }

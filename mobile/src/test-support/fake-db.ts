@@ -308,12 +308,10 @@ export function createFakeDb(config: {
       }
       const selected = take === null ? result : result.slice(0, take)
       if (projection === undefined) return selected
+      const projectedEntries = Object.entries(projection)
       return selected.map((row) =>
         Object.fromEntries(
-          Object.entries(projection).map(([key, token]) => [
-            key,
-            row[fieldOf(token)],
-          ]),
+          projectedEntries.map(([key, token]) => [key, row[fieldOf(token)]]),
         ),
       )
     }
@@ -348,17 +346,54 @@ export function createFakeDb(config: {
     return builder
   }
 
+  const PLACEHOLDER = Symbol("placeholder")
+
+  const resolveRow = (template: Row, params?: Row): Row => {
+    const resolved: Row = {}
+    for (const [k, v] of Object.entries(template)) {
+      if (
+        v !== null &&
+        typeof v === "object" &&
+        PLACEHOLDER in (v as Record<symbol, unknown>)
+      ) {
+        const name = (v as Record<symbol, string>)[PLACEHOLDER]!
+        resolved[k] = params?.[name]
+      } else {
+        resolved[k] = v
+      }
+    }
+    return resolved
+  }
+
   const makeInsert = (token: unknown): Record<string, unknown> => {
     const store = storeOf(token)
     const pk = pkOf(token)
     let staged: Row[] = []
-    let consumed = false
-    // Insert the staged rows (unless an onConflict path already consumed them).
-    // Shared by the awaited (`then`) and synchronous (`run`) executors — the
-    // repositories that write inside a synchronous transaction call `.run()`.
-    const flush = () => {
-      if (!consumed) {
-        for (const row of staged) store.set(String(row[pk]), { ...row })
+    let conflictSet: Row | null = null
+    // Insert or upsert the staged rows (resolving placeholders when executed
+    // via a prepared statement). Handles both single-row explicit `set` and
+    // multi-row `excluded.*` batch upserts. Shared by awaited (`then`),
+    // synchronous (`run`), and prepared (`prepare().run(params)`) executors.
+    const flush = (params?: Row) => {
+      if (conflictSet !== null) {
+        const set = resolveRow(conflictSet, params)
+        for (const rawRow of staged) {
+          const row = resolveRow(rawRow, params)
+          const key = String(row[pk] ?? set[pk])
+          const patch: Row = {}
+          for (const [col, val] of Object.entries(set)) {
+            patch[col] =
+              typeof val === "string" && val.startsWith("excluded.")
+                ? row[col]
+                : val
+          }
+          store.set(key, { ...store.get(key), ...row, ...patch })
+        }
+        return
+      }
+      for (const row of staged) {
+        const resolved = resolveRow(row, params)
+        store.set(String(resolved[pk]), { ...resolved })
       }
     }
     const builder: Record<string, unknown> = {
@@ -369,13 +404,15 @@ export function createFakeDb(config: {
       },
       onConflictDoUpdate: ({ target, set }: { target: unknown; set: Row }) => {
         spies.onConflictDoUpdate({ target, set })
-        // Upsert by pk: insert when absent, overwrite when present (Flutter put).
-        const first = staged[0] ?? {}
-        const key = String(first[pk] ?? set[pk])
-        store.set(key, { ...store.get(key), ...first, ...set })
-        consumed = true
+        conflictSet = set
         return builder
       },
+      prepare: () => ({
+        run: (params?: Row) => {
+          flush(params)
+          notify()
+        },
+      }),
       then: (resolve: (v: unknown) => unknown) => {
         flush()
         notify()
@@ -480,19 +517,31 @@ export function createFakeDb(config: {
   // The literal predicates the app writes: the empty-set read's always-false,
   // the full-table DELETE's `1 = 1` (which keeps SQLite's update hook firing),
   // and `trim(${column}, …)`, a column token (`trim(<field>)`) for eq/inArray.
-  const sql = (
-    parts: TemplateStringsArray,
-    ...values: unknown[]
-  ): Condition => {
-    spies.sql(parts)
-    if (parts[0]?.trim() === "trim(" && typeof values[0] === "string") {
-      // A column token, not a predicate: eq/inArray consume it as `col`.
-      return `trim(${fieldOf(values[0])})` as unknown as Condition
-    }
-    return parts.join("").trim() === "1 = 1"
-      ? { op: "alwaysTrue" }
-      : { op: "alwaysFalse" }
-  }
+  const sql = Object.assign(
+    (parts: TemplateStringsArray, ...values: unknown[]): Condition => {
+      spies.sql(parts)
+      if (
+        values.length === 1 &&
+        values[0] !== null &&
+        typeof values[0] === "object" &&
+        PLACEHOLDER in (values[0] as Record<symbol, unknown>)
+      ) {
+        return values[0] as unknown as Condition
+      }
+      const text = parts.join("").trim()
+      if (parts[0]?.trim() === "trim(" && typeof values[0] === "string") {
+        // A column token, not a predicate: eq/inArray consume it as `col`.
+        return `trim(${fieldOf(values[0])})` as unknown as Condition
+      }
+      if (text.startsWith("excluded.")) {
+        return text as unknown as Condition
+      }
+      return text === "1 = 1" ? { op: "alwaysTrue" } : { op: "alwaysFalse" }
+    },
+    {
+      placeholder: (name: string) => ({ [PLACEHOLDER]: name }),
+    },
+  )
   const useLiveQuery = (query: { all: () => Row[] }, deps: unknown[]) => {
     spies.useLiveQuery(query, deps)
     const React = jest.requireActual<typeof import("react")>("react")

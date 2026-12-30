@@ -6,7 +6,7 @@ import { act, renderHook } from "@testing-library/react-native"
 import { StrictMode } from "react"
 import { AppState, type AppStateStatus } from "react-native"
 
-import { customFetch } from "@/api/mutator"
+import { customFetch, readResponseRevalidating } from "@/api/mutator"
 import {
   findAll as findAllUserCalendars,
   updateNames as updateUserCalendarNames,
@@ -31,6 +31,7 @@ jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
 jest.mock("@/features/activity", () => ({ refreshNewestPage: jest.fn() }))
 
 const mockFetch = customFetch as jest.Mock
+const mockReadResponseRevalidating = readResponseRevalidating as jest.Mock
 const mockFindAll = findAllUserCalendars as jest.Mock
 const mockUpdateNames = updateUserCalendarNames as jest.Mock
 const mockCommit = jest.spyOn(repository, "commitSync")
@@ -112,6 +113,7 @@ beforeEach(() => {
   known = () => true
   jest.spyOn(Date, "now").mockImplementation(() => now)
   mockFetch.mockReset().mockImplementation(answer)
+  mockReadResponseRevalidating.mockReset().mockReturnValue(false)
   mockFindAll
     .mockReset()
     .mockImplementation(() =>
@@ -247,7 +249,7 @@ describe("the launch", () => {
     expect(removeSubscription).toHaveBeenCalledTimes(1)
   })
 
-  it("uses staleWhileRevalidate on launch and foreground return, not on manual refresh", async () => {
+  it("sends X-Sync-Mode: swr header on launch and foreground return, not on manual refresh, keeping body backward-compatible", async () => {
     await launch()
     const calendarScreen = await screen()
     atMinute(10)
@@ -260,11 +262,32 @@ describe("the launch", () => {
     const bodies = mockFetch.mock.calls.map(
       ([, { body }]) => JSON.parse(body as string) as unknown,
     )
+    const modes = mockFetch.mock.calls.map(
+      ([, { headers }]) =>
+        (headers as Record<string, string> | undefined)?.["X-Sync-Mode"],
+    )
     expect(bodies).toEqual([
-      { tokens: ["calendar-1"], staleWhileRevalidate: true },
       { tokens: ["calendar-1"] },
-      { tokens: ["calendar-1"], staleWhileRevalidate: true },
+      { tokens: ["calendar-1"] },
+      { tokens: ["calendar-1"] },
     ])
+    expect(modes).toEqual(["swr", undefined, "swr"])
+  })
+
+  it("does not lock out foreground return for 15 minutes while an SWR response is still revalidating", async () => {
+    mockReadResponseRevalidating.mockReturnValueOnce(true)
+    await launch()
+    expect(requests()).toBe(1)
+
+    // Returning 1 minute later (before the follow-up completes) still refreshes.
+    atMinute(1)
+    await comeBack()
+    expect(requests()).toBe(2)
+
+    // Once a non-revalidating response arrives, normal 15-minute freshness applies.
+    atMinute(10)
+    await comeBack()
+    expect(requests()).toBe(2)
   })
 })
 

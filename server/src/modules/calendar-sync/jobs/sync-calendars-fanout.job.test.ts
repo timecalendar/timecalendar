@@ -71,7 +71,7 @@ describe("SyncCalendarsFanoutJob", () => {
           attempts: 3,
           backoff: { type: "exponential", delay: 60_000 },
           removeOnComplete: true,
-          removeOnFail: { age: 15 * 60 },
+          removeOnFail: true,
         },
       },
     ])

@@ -126,6 +126,24 @@ describe("readWith", () => {
     )
     expect(description).toBe("")
   })
+  it("returns the event untouched on an empty reading, still adding a pre-existing type tag", () => {
+    const classEvent = fetcherCalendarEventFactory.build({
+      title: "Personal appointment",
+      description: "Mme DUPONT est hospitalisée",
+      type: EventType.CLASS,
+      tags: [],
+    })
+    expect(readWith(() => ({}))(classEvent)).toBe(classEvent)
+
+    const tdEvent = fetcherCalendarEventFactory.build({
+      title: "Personal TD",
+      type: EventType.TD,
+      tags: [],
+    })
+    const result = readWith(() => ({}))(tdEvent)
+    expect(result.tags.map(({ name }) => name)).toEqual(["TD"])
+    expect(result.description).toBe(tdEvent.description)
+  })
 })
 
 describe("readWith on what no school means", () => {

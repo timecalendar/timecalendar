@@ -3,8 +3,10 @@ import { mmkvQueryStorage, STORAGE_KEYS } from "@/storage"
 import { cancelInFlightApiRequests } from "./mutator"
 import {
   clearQueryRuntime,
+  isAbortOrTimeoutError,
   queryClient,
   quiesceQueryRuntime,
+  shouldRetryQuery,
 } from "./query-client"
 
 jest.mock("./mutator", () => ({
@@ -46,4 +48,23 @@ it("removes persisted data and clears query and mutation caches", () => {
   ).toBeNull()
   expect(queryClient.getQueryCache().getAll()).toHaveLength(0)
   expect(queryClient.getMutationCache().getAll()).toHaveLength(0)
+})
+
+it("does not retry AbortError or TimeoutError while keeping 2 retries for transient errors", () => {
+  const abortError = Object.assign(new Error("Aborted"), { name: "AbortError" })
+  const timeoutError = Object.assign(new Error("Timed out"), {
+    name: "TimeoutError",
+  })
+  const networkError = new Error("Network request failed")
+
+  expect(isAbortOrTimeoutError(abortError)).toBe(true)
+  expect(isAbortOrTimeoutError(timeoutError)).toBe(true)
+  expect(isAbortOrTimeoutError(networkError)).toBe(false)
+  expect(isAbortOrTimeoutError(null)).toBe(false)
+
+  expect(shouldRetryQuery(0, abortError)).toBe(false)
+  expect(shouldRetryQuery(0, timeoutError)).toBe(false)
+  expect(shouldRetryQuery(0, networkError)).toBe(true)
+  expect(shouldRetryQuery(1, networkError)).toBe(true)
+  expect(shouldRetryQuery(2, networkError)).toBe(false)
 })

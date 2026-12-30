@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./components": "./src/components/index.ts",
+    "./toaster": "./src/components/Toaster/Toaster.tsx",
     "./theme": "./src/theme/index.ts",
     "./tokens": "./src/tokens/index.ts",
     "./color": "./src/color/index.ts",
@@ -18,9 +19,14 @@
     "./fonts.css": {
       "types": "./src/fonts.css.d.ts",
       "default": "./src/fonts.css"
+    },
+    "./theme-vars.css": {
+      "types": "./src/theme-vars.css.d.ts",
+      "default": "./src/theme-vars.css"
     }
   },
   "scripts": {
+    "generate:theme-vars": "node scripts/generate-theme-vars.mjs",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint --fix",

@@ -1,13 +1,13 @@
 import {
   Dexie,
-  liveQuery,
+  type ObservabilitySet,
   type PromiseExtended,
   type Table,
   type Transaction,
 } from "dexie"
 import { copyCutSubjects } from "./cutSubjects"
 import { OutdatedPageError } from "./storeErrors"
-import type { Backend, TableAccess } from "./workspaceBackend"
+import type { Backend, ReadTableAccess, TableAccess } from "./workspaceBackend"
 import { WORKSPACE_TABLES, type WorkspaceRows } from "./workspaceRows"
 
 // The only file that knows Dexie. A change of `SCHEMA_VERSION` makes every tab
@@ -54,23 +54,37 @@ const defineLocal = (db: Dexie) => {
 
 // Tables of the transaction itself. With those of `db`, Dexie would have to
 // guess which transaction is running, and can guess wrong between two of them.
+const readTableAccess = <Rows>(
+  transaction: Transaction,
+): ReadTableAccess<Rows> => {
+  const table = <T extends keyof Rows & string>(name: T) =>
+    transaction.table(name) as Table<Rows[T], string>
+  return {
+    all: async (name) => table(name).toArray(),
+    get: async (name, key) => table(name).get(key),
+  }
+}
+
 export const tableAccess = <Rows>(
   transaction: Transaction,
 ): TableAccess<Rows> => {
   const table = <T extends keyof Rows & string>(name: T) =>
     transaction.table(name) as Table<Rows[T], string>
   return {
-    all: async (name) => table(name).toArray(),
+    ...readTableAccess<Rows>(transaction),
     save: async (writes) => {
-      const requests = [...writes].flatMap(([name, rows]) => {
-        const kept = [...rows.values()].filter((row) => row !== null)
-        const removed = [...rows].flatMap(([key, row]) => (row ? [] : [key]))
-        return [
-          table(name).bulkPut(kept as Rows[typeof name][]),
-          table(name).bulkDelete(removed),
-        ]
-      })
-      await Promise.all(requests)
+      const requests: Promise<unknown>[] = []
+      for (const [name, rows] of writes) {
+        const kept: Rows[typeof name][] = []
+        const removed: string[] = []
+        for (const [key, row] of rows) {
+          if (row !== null) kept.push(row as Rows[typeof name])
+          else removed.push(key)
+        }
+        if (kept.length > 0) requests.push(table(name).bulkPut(kept))
+        if (removed.length > 0) requests.push(table(name).bulkDelete(removed))
+      }
+      if (requests.length > 0) await Promise.all(requests)
     },
   }
 }
@@ -139,28 +153,71 @@ export async function openDatabase<Rows>(
   )
   await db.open()
 
+  // Tracks mutatedParts objects from this backend's own transactions whose
+  // watchers should skip a redundant same-tab re-read (other tabs still get
+  // fresh mutatedParts over BroadcastChannel and re-read normally).
+  const skipParts = new Map<string, WeakSet<ObservabilitySet>>()
+
   return {
-    transaction: async (work) => {
+    transaction: async (work, options) => {
       // Dexie never tries again after an opening that failed, for example while
       // the browser was still deleting the site data.
       if (!left) await db.open()
+      const mode = options?.mode ?? "rw"
+      const scope = options?.tables ? [...options.tables] : [...tables]
+      const skipSelfWatch = options?.skipSelfWatch
       let abort = () => {}
-      const run = db.transaction("rw", [...tables], (transaction) => {
-        // A browser can save half of what a closing page was writing.
-        abort = () => transaction.abort()
-        window.addEventListener("pagehide", abort)
+      const run = db.transaction(mode, scope, async (transaction) => {
+        if (mode === "rw") {
+          // A browser can save half of what a closing page was writing.
+          abort = () => transaction.abort()
+          window.addEventListener("pagehide", abort)
+        }
         // The connection of the transaction itself: nothing can have replaced
         // it since the check. Rows of the old shape never reach a newer schema.
         if (isNewer(transaction.idbtrans.db)) {
           onOutdated()
           throw new OutdatedPageError()
         }
-        return work(tableAccess<Rows>(transaction))
+        const result = await work(tableAccess<Rows>(transaction))
+        if (mode === "rw" && skipSelfWatch && skipSelfWatch.length > 0) {
+          const parts = (
+            transaction.idbtrans as IDBTransaction & {
+              mutatedParts?: ObservabilitySet
+            }
+          ).mutatedParts
+          if (parts) {
+            for (const tableName of skipSelfWatch) {
+              let set = skipParts.get(tableName)
+              if (!set) {
+                set = new WeakSet()
+                skipParts.set(tableName, set)
+              }
+              set.add(parts)
+            }
+          }
+        }
+        return result
       })
-      return run.finally(() => window.removeEventListener("pagehide", abort))
+      return run.finally(() => {
+        if (mode === "rw") window.removeEventListener("pagehide", abort)
+      })
     },
-    watch: (name, onRows, onError, onRead) => {
-      let isRead = false
+    readTransaction: async (readTables, work) => {
+      if (!left) await db.open()
+      return db.transaction("r", [...readTables], (transaction) => {
+        if (isNewer(transaction.idbtrans.db)) {
+          onOutdated()
+          throw new OutdatedPageError()
+        }
+        return work(readTableAccess<Rows>(transaction))
+      })
+    },
+    watch: (name, onRows, onError, onRead, options) => {
+      let isRead = Boolean(options?.skipInitial)
+      let stopped = false
+      let running = false
+      let pending = false
       const notRead = (inner: unknown) =>
         Object.assign(new Error("Not read"), { inner })
       const read = (attempts: number): PromiseExtended<unknown[]> =>
@@ -178,17 +235,59 @@ export async function openDatabase<Rows>(
               .catch(() => undefined)
               .then(() => read(attempts - 1))
           })
-      const subscription = liveQuery(() => {
+      const trigger = () => {
+        if (stopped) return
+        if (running) {
+          pending = true
+          return
+        }
+        running = true
+        pending = false
         onRead?.()
-        return read(READ_ATTEMPTS) as PromiseExtended<never[]>
-      }).subscribe({
-        next: (rows) => {
-          isRead = true
-          onRows(rows)
-        },
-        error: onError,
-      })
-      return () => subscription.unsubscribe()
+        void read(READ_ATTEMPTS)
+          .then(
+            (rows) => {
+              if (stopped) return
+              isRead = true
+              onRows(rows as never[])
+            },
+            (error: unknown) => {
+              if (stopped) return
+              if (
+                error instanceof Error &&
+                (error.name === "DatabaseClosedError" ||
+                  error.name === "AbortError")
+              )
+                return
+              onError(error instanceof Error ? error : new Error(String(error)))
+            },
+          )
+          .finally(() => {
+            running = false
+            if (pending && !stopped) trigger()
+          })
+      }
+      const prefix = `idb://${databaseName}/${name}/`
+      const onMutated = (parts: ObservabilitySet) => {
+        if (stopped) return
+        if (parts.all) {
+          trigger()
+          return
+        }
+        if (skipParts.get(name)?.has(parts)) return
+        for (const key in parts) {
+          if (key.startsWith(prefix)) {
+            trigger()
+            return
+          }
+        }
+      }
+      Dexie.on.storagemutated.subscribe(onMutated)
+      if (!options?.skipInitial) queueMicrotask(trigger)
+      return () => {
+        stopped = true
+        Dexie.on.storagemutated.unsubscribe(onMutated)
+      }
     },
     close: leave,
   }

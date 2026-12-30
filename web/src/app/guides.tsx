@@ -1,8 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { loadNamespaces } from "@/lib/i18n"
 import { HomeLayout } from "@/components/layouts/HomeLayout"
 import { ImportGuidesPage } from "@/modules/guides/pages/ImportGuidesPage"
 
 export const Route = createFileRoute("/guides")({
+  staticData: { i18n: [["fr", ["assistant", "home"]]] },
+  beforeLoad: () => loadNamespaces("fr", ["assistant", "home"]),
   head: () => ({
     meta: [
       { title: "Guides d'import iCal - TimeCalendar" },

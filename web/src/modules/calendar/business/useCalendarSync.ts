@@ -1,6 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo } from "react"
 import {
   type CalendarSyncHistory,
+  clearAppliedSyncEtag,
+  recordAppliedSyncEtag,
   useCalendarSyncQuery,
 } from "../data/queries/calendars"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
@@ -19,8 +22,10 @@ const shownTimetables = ({
   calendars.map(({ token }) => ({ lastSyncedAt: eventCache[token]?.syncedAt }))
 
 // The store is read when the event happens, so a success that another tab just
-// wrote counts too.
+// wrote counts too. A stale-while-revalidate response whose follow-up has not
+// finished never locks out foreground refreshes for 15 minutes.
 const refreshesOnReturn = (history: CalendarSyncHistory) =>
+  Boolean(history.revalidating) ||
   isRefreshDue({
     ...history,
     calendars: shownTimetables(useWorkspaceStore.getState()),
@@ -33,32 +38,53 @@ const refreshesOnReturn = (history: CalendarSyncHistory) =>
  * does when the timetable is old enough (see `calendarFreshness.ts`).
  */
 export function useCalendarSync() {
+  const queryClient = useQueryClient()
   const calendars = useWorkspaceStore((state) => state.calendars)
   const eventCache = useWorkspaceStore((state) => state.eventCache)
+  // One that the server no longer has can be without a token. Stabilize the
+  // array reference by value so calendar metadata updates (e.g. `lastSyncedAt`)
+  // do not re-trigger the apply effect or cancel its completion handler.
+  const tokensKey = [...new Set(calendars.flatMap((c) => c.token || []))]
+    .sort()
+    .join("\0")
   const tokens = useMemo(
-    // One that the server no longer has can be without a token.
-    () => [...new Set(calendars.flatMap((c) => c.token || []))].sort(),
-    [calendars],
+    () => (tokensKey ? tokensKey.split("\0") : []),
+    [tokensKey],
   )
 
   const query = useCalendarSyncQuery(tokens, refreshesOnReturn)
 
   useEffect(() => {
-    if (query.data)
-      void workspaceActions.applySyncResults(
-        query.data.calendars,
-        query.data.syncedAt,
-        query.data.missing,
-      )
-  }, [query.data])
+    const data = query.data
+    if (!data || data.unchanged) return
+    let cancelled = false
+    void workspaceActions
+      .applySyncResults(data.calendars, data.syncedAt, data.missing)
+      .then((applied) => {
+        if (cancelled) return
+        if (applied && data.responseEtag) {
+          recordAppliedSyncEtag(queryClient, tokens, data)
+        } else {
+          clearAppliedSyncEtag(queryClient, tokens)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [query.data, queryClient, tokens])
 
+  const unchangedSyncedAt =
+    query.data?.unchanged && !query.data.revalidating
+      ? query.data.syncedAt
+      : null
   const lastSyncedAt = useMemo(() => {
     const times = shownTimetables({ calendars, eventCache })
       .map(({ lastSyncedAt: time }) => time)
       .filter((time): time is string => Boolean(time))
-      .sort()
+    if (unchangedSyncedAt) times.push(unchangedSyncedAt)
+    times.sort()
     return times.at(-1) ?? null
-  }, [calendars, eventCache])
+  }, [calendars, eventCache, unchangedSyncedAt])
 
   return {
     hasRemoteCalendars: tokens.length > 0,

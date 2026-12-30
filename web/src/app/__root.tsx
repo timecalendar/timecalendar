@@ -13,9 +13,11 @@ import {
 } from "@tanstack/react-router"
 import { useState, type ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
-import { Toaster } from "@timecalendar/design/components"
+import plusJakartaLatinWoff2 from "@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url"
+import { DeferredToaster } from "@/components/DeferredToaster"
 import fontsCss from "@timecalendar/design/fonts.css?url"
 import { theme } from "@timecalendar/design/theme"
+import themeVarsCss from "@timecalendar/design/theme-vars.css?url"
 import { contentPolicy } from "@/lib/content-policy"
 import { publicEnvScript, readPublicEnv, siteUrl } from "@/lib/env"
 import { i18n } from "@/lib/i18n"
@@ -62,6 +64,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           href: "/assets/images/favicon.svg",
         },
         { rel: "icon", type: "image/png", href: "/assets/images/favicon.png" },
+        {
+          rel: "preload",
+          as: "font",
+          type: "font/woff2",
+          crossOrigin: "anonymous",
+          href: plusJakartaLatinWoff2,
+        },
+        { rel: "stylesheet", href: themeVarsCss },
         { rel: "stylesheet", href: fontsCss },
       ],
       scripts: [{ children: publicEnvScript(loaderData ?? readPublicEnv()) }],
@@ -73,7 +83,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 // One Emotion cache per render on the server (a shared one would skip styles
 // it already emitted for an earlier request); in the browser it adopts the
 // server's <style data-emotion="tc …"> tags before hydration.
-const createEmotionCache = () => createCache({ key: "tc" })
+export const createEmotionCache = () => createCache({ key: "tc" })
 
 function RootShell({ children }: { children: ReactNode }) {
   const { queryClient } = Route.useRouteContext()
@@ -92,11 +102,15 @@ function RootShell({ children }: { children: ReactNode }) {
         />
         <I18nextProvider i18n={i18n}>
           <CacheProvider value={emotionCache}>
-            <ThemeProvider theme={theme} defaultMode={DEFAULT_MODE}>
+            <ThemeProvider
+              theme={theme}
+              defaultMode={DEFAULT_MODE}
+              disableStyleSheetGeneration
+            >
               <CssBaseline />
               <QueryClientProvider client={queryClient}>
                 {children}
-                <Toaster />
+                <DeferredToaster />
               </QueryClientProvider>
             </ThemeProvider>
           </CacheProvider>

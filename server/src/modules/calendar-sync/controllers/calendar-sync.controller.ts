@@ -11,7 +11,9 @@ import {
 } from "config/observability/client-requests"
 import { Request, Response } from "express"
 import {
+  parseSyncMode,
   sendSerializedCalendars,
+  SYNC_MODE_HEADER,
   withSyncAbortSignal,
 } from "modules/calendar-sync/helpers/sync-http.helper"
 import { CreateCalendarDto } from "modules/calendar-sync/models/dto/create-calendar.dto"
@@ -30,7 +32,7 @@ import {
   type ImportOutcome,
   recordImport,
 } from "modules/import-failure/import-metrics"
-import { acceptsGzip } from "modules/shared/http/accept-encoding"
+import { pickEncoding } from "modules/shared/http/accept-encoding"
 
 @Controller("calendars")
 @ApiTags("Calendars")
@@ -76,7 +78,7 @@ export class CalendarSyncController {
   async syncCalendars(
     @Body() payload: SyncCalendarsDto,
     @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
+    @Res() response: Response,
   ): Promise<CalendarWithContent[]> {
     return withSyncAbortSignal(request, response, async (signal) => {
       const useSerializedFastPath =
@@ -86,15 +88,29 @@ export class CalendarSyncController {
           "function" &&
         this.calendarSyncAllService.supportsSerializedFastPath()
 
+      const syncMode = parseSyncMode(request.headers?.[SYNC_MODE_HEADER])
       if (!useSerializedFastPath) {
-        return this.calendarSyncAllService.syncAllForUser(payload, { signal })
+        const result = await this.calendarSyncAllService.syncAllForUser(
+          payload,
+          { signal },
+          { syncMode },
+        )
+        if (typeof response?.json === "function") {
+          response.status(HttpStatus.CREATED).json(result)
+          return undefined as unknown as CalendarWithContent[]
+        }
+        return result
       }
 
       const serialized =
         await this.calendarSyncAllService.syncAllForUserSerialized(
           payload,
           { signal },
-          { wantsGzip: acceptsGzip(request.headers?.["accept-encoding"]) },
+          {
+            encoding: pickEncoding(request.headers?.["accept-encoding"]),
+            ifNoneMatch: request.headers?.["if-none-match"],
+            syncMode,
+          },
         )
       sendSerializedCalendars(response, HttpStatus.CREATED, serialized)
       return undefined as unknown as CalendarWithContent[]

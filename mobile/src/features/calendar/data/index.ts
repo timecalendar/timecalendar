@@ -33,6 +33,7 @@ export {
   shiftDayKey,
   startOfDayInZone,
   utcDayKey,
+  zonedWallTimeToDate,
   zoneOffsetMinutes,
 } from "./day-key"
 export {
@@ -83,6 +84,7 @@ export {
   useExamOverrideActions,
 } from "./exam-overrides-hooks"
 export {
+  type MarkBook,
   type MarkUndo,
   readMarkBook,
   useExamOverrides,
@@ -90,6 +92,7 @@ export {
 export {
   type AppLocale,
   capitalized,
+  format24HourTime,
   formatClockTime,
   formatCompactMonthYear,
   formatDayAs,

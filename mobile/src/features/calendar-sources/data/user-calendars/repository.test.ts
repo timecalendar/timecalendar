@@ -198,6 +198,15 @@ describe("user-calendars repository", () => {
     }
     await updateNames(answer)
     expect(updates).toEqual([])
+    // Equivalent instant formatted without fractional milliseconds writes nothing either.
+    await updateNames([
+      {
+        id: "cal-1",
+        name: calendar.name,
+        lastUpdatedAt: "2026-12-24T08:12:00Z",
+      },
+    ])
+    expect(updates).toEqual([])
   })
 
   it("updateNames keeps the date beside a name of the student", async () => {

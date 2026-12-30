@@ -9,7 +9,7 @@ const sources = import.meta.glob<string>("/src/**/*.{ts,tsx}", {
 it("is the only way to show a message that can name something of a student", () => {
   const files = Object.entries(sources)
     .filter(([path]) => !/\.(test|stories)\.tsx?$|\/testing\//.test(path))
-    .filter(([, source]) => /from ["']sonner["']/.test(source))
+    .filter(([, source]) => /(?:from|import\()\s*["']sonner["']/.test(source))
     .map(([path]) => path)
   expect(files.toSorted()).toEqual([
     // The messages of the router, about the page itself.

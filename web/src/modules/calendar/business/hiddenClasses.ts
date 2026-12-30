@@ -1,8 +1,8 @@
 import type { ClassCopy } from "@timecalendar/client-core/classes"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { HiddenSubject, SavedCalendar, WorkspaceEvent } from "../types"
-import type { ClassMarks } from "./classMarks"
-import { cutKeyOf, cutTitle, subjectKeyOfEvent } from "./longTitles"
+import { buildUidFilter, type ClassMarks } from "./classMarks"
+import { cutKeyOf, cutTitle, subjectKeyOf } from "./longTitles"
 import type { DistinctSubject } from "./subjectOverrides"
 import { mergeVisibleEvents } from "./workspaceEvents"
 
@@ -12,11 +12,28 @@ import { mergeVisibleEvents } from "./workspaceEvents"
 /** Whether a class, as the school gives it, is hidden: itself or by its name. */
 export function hiddenTest(
   subjects: readonly HiddenSubject[],
-  { marksOf }: ClassMarks,
+  { marked, marksOf }: ClassMarks,
 ) {
   const keys = new Set<SubjectKey>(subjects.map(({ key }) => key))
-  return (event: WorkspaceEvent) =>
-    keys.has(subjectKeyOfEvent(event)) || marksOf(event)?.hidden === true
+  const hiddenMarks = marked.filter(({ hidden }) => hidden === true)
+  const hasHiddenMarks = hiddenMarks.length > 0
+  if (keys.size === 0 && !hasHiddenMarks) return () => false
+  const mayBeHidden = hasHiddenMarks ? buildUidFilter(hiddenMarks) : null
+  const titleKeyCache = keys.size > 0 ? new Map<string, SubjectKey>() : null
+  return (event: WorkspaceEvent) => {
+    if (titleKeyCache) {
+      const rawTitle = event.originalTitle ?? event.title
+      let key = titleKeyCache.get(rawTitle)
+      if (key === undefined) {
+        key = subjectKeyOf(rawTitle)
+        titleKeyCache.set(rawTitle, key)
+      }
+      if (keys.has(key)) return true
+    }
+    if (!hasHiddenMarks) return false
+    if (mayBeHidden && !mayBeHidden(event.uid)) return false
+    return marksOf(event)?.hidden === true
+  }
 }
 
 /**

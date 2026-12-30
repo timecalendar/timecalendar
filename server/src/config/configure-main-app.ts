@@ -49,16 +49,28 @@ const configureMainApp = (
       transform: true,
     }),
   )
-  app.use(compression({ level: 1 }))
+  app.use(
+    compression({
+      level: 1,
+      filter: (req, res) => {
+        // Controllers that negotiate encoding themselves (and compute strong
+        // ETags over the exact wire bytes) opt out so the middleware never
+        // re-compresses an identity response into br/deflate under a mismatched ETag.
+        if (res.locals?.skipCompression) return false
+        return compression.filter(req, res)
+      },
+    }),
+  )
   app.use(helmet({ contentSecurityPolicy: false }))
   // The only place that sets CORS. No allowedHeaders: the answer then allows
   // whichever headers the browser asks for, TimeCalendar-Client included.
   // Browsers keep it for two hours. Without `exposedHeaders`, a page does not see
-  // how long to wait after a 429.
+  // how long to wait after a 429, the ETag of a conditional sync, or whether
+  // a stale-while-revalidate refresh is still running in the background.
   app.enableCors({
     origin: "*",
     maxAge: 7200,
-    exposedHeaders: ["Retry-After"],
+    exposedHeaders: ["Retry-After", "ETag", "X-Sync-Revalidating"],
   })
   app.use(countClientRequests())
   app.use("/calendars", timeImports())

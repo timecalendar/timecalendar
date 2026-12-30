@@ -1,8 +1,29 @@
 import { Injectable } from "@nestjs/common"
 import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { slugify } from "modules/shared/utils/slugify"
+import { EventSubject } from "modules/subject/models/event-subject.model"
 import { CalendarSubjectRepository } from "modules/subject/repositories/calendar-subject.repository"
 import { randomColor } from "modules/subject/utils/random-color"
+
+/** Computes initial unique subject entries for a brand-new calendar. */
+export function buildInitialSubjects(
+  events: readonly CalendarEvent[],
+): EventSubject[] {
+  const subjects: EventSubject[] = []
+  const seenTitles = new Set<string>()
+  const seenSlugs = new Set<string>()
+  for (let i = 0; i < events.length; i++) {
+    const { title } = events[i]
+    if (seenTitles.has(title)) continue
+    seenTitles.add(title)
+
+    const slug = slugify(title)
+    if (seenSlugs.has(slug)) continue
+    seenSlugs.add(slug)
+    subjects.push({ name: slug, color: `#${randomColor()}` })
+  }
+  return subjects
+}
 
 @Injectable()
 export class SubjectService {

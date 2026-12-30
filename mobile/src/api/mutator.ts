@@ -10,11 +10,38 @@ export class ApiError<TBody = unknown> extends Error {
     readonly body: TBody,
     /** The header `Retry-After`, in seconds. */
     readonly retryAfter: number | null = null,
+    /** The header `ETag`, when present (e.g. on 304 Not Modified). */
+    readonly etag: string | null = null,
+    /** True when the response carried `X-Sync-Revalidating: 1`. */
+    readonly revalidating: boolean = false,
   ) {
     super(`API request failed with status ${status}`)
     this.name = "ApiError"
   }
 }
+
+const responseEtags = new WeakMap<object, string>()
+const responseRevalidating = new WeakMap<object, boolean>()
+
+const readEtag = (headers: Headers | undefined): string | null => {
+  const value = headers?.get?.("etag")?.trim()
+  return value || null
+}
+
+const readRevalidating = (headers: Headers | undefined): boolean =>
+  headers?.get?.("x-sync-revalidating")?.trim() === "1"
+
+/** Returns the `ETag` header carried by the HTTP response that produced `data`. */
+export const readResponseEtag = (data: unknown): string | undefined =>
+  typeof data === "object" && data !== null
+    ? responseEtags.get(data)
+    : undefined
+
+/** Returns true when the HTTP response that produced `data` carried `X-Sync-Revalidating: 1`. */
+export const readResponseRevalidating = (data: unknown): boolean =>
+  typeof data === "object" && data !== null
+    ? responseRevalidating.get(data) === true
+    : false
 
 // Orval uses this to type the `error` of every generated hook.
 export type ErrorType<TBody> = ApiError<TBody>
@@ -192,6 +219,16 @@ const request = async (
     responseStatus = response.status
 
     const body = await parseBody(response, sensitiveExportGuide)
+    const etag = readEtag(response.headers)
+    const revalidating = readRevalidating(response.headers)
+    if (
+      isSuccess(response.status) &&
+      typeof body === "object" &&
+      body !== null
+    ) {
+      if (etag) responseEtags.set(body, etag)
+      if (revalidating) responseRevalidating.set(body, true)
+    }
 
     if (__DEV__) {
       if (sensitiveExportGuide) {
@@ -254,6 +291,8 @@ export const customFetch = async <T>(
       response.status,
       response.data,
       readRetryAfter(response.headers),
+      readEtag(response.headers),
+      readRevalidating(response.headers),
     )
   }
   return response.data as T

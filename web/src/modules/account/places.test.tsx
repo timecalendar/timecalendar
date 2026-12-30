@@ -4,7 +4,8 @@ import { configure, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { STATES } from "@timecalendar/client-core/sync/testing"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { NAMESPACES, SUPPORTED_LANGUAGES, resources } from "@/locales"
+import { NAMESPACES, SUPPORTED_LANGUAGES } from "@/locales"
+import { allResources as resources } from "@/test/allLocales"
 import { CalendarWorkspacePage } from "@/modules/calendar/pages/CalendarWorkspacePage"
 import {
   useWorkspaceStore,

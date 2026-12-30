@@ -593,7 +593,7 @@ describe("a full storage", () => {
     room.bytes = used()
     const { transaction } = backend
     let isFull = false
-    let refreshed: Promise<void> | undefined
+    let refreshed: Promise<unknown> | undefined
     backend.transaction = (work) =>
       transaction((tables) =>
         work({

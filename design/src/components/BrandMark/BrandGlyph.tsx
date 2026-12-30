@@ -1,90 +1,49 @@
 import Box from "@mui/material/Box"
-import { useId } from "react"
+import type { Theme } from "@mui/material/styles"
+import brandGlyphDarkUrl from "./brand-glyph-dark.svg?url"
+import brandGlyphLightUrl from "./brand-glyph-light.svg?url"
 
 export type BrandGlyphProps = { size?: number }
 
-// Exact geometry from mobile/scripts/render-brand-assets.mjs (flat 2026 mark).
-const CARD_PATH =
-  "M409.6 0c35.84 0 53.77 0 67.46 6.98a64 64 0 0 1 27.97 27.97c6.98 13.69 6.98 31.61 6.98 67.46L512 409.6c0 35.84 0 53.77 -6.98 67.46a64 64 0 0 1 -27.97 27.97c-13.69 6.98 -31.61 6.98 -67.46 6.98L102.4 512c-35.84 0 -53.77 0 -67.46 -6.98a64 64 0 0 1 -27.97 -27.97c-6.98 -13.69 -6.98 -31.61 -6.98 -67.46L0 102.4c0 -35.84 0 -53.77 6.98 -67.46a64 64 0 0 1 27.97 -27.97c13.69 -6.98 31.61 -6.98 67.46 -6.98Z"
+const glyphBoxSx = (theme: Theme) => ({
+  display: "inline-block",
+  flexShrink: 0,
+  "& > img": {
+    display: "block",
+    width: "100%",
+    height: "100%",
+  },
+  "& > .tc-brand-glyph-dark": {
+    display: "none",
+  },
+  ...theme.applyStyles("dark", {
+    "& > .tc-brand-glyph-light": { display: "none" },
+    "& > .tc-brand-glyph-dark": { display: "block" },
+  }),
+})
 
-const BODY_PATH =
-  "M414.4 8c31.36 0 47.04 0 59.02 6.1a56 56 0 0 1 24.47 24.47c6.1 11.98 6.1 27.66 6.1 59.02L504 414.4c0 31.36 0 47.04 -6.1 59.02a56 56 0 0 1 -24.47 24.47c-11.98 6.1 -27.66 6.1 -59.02 6.1L97.6 504c-31.36 0 -47.04 0 -59.02 -6.1a56 56 0 0 1 -24.47 -24.47c-6.1 -11.98 -6.1 -27.66 -6.1 -59.02L8 97.6c0 -31.36 0 -47.04 6.1 -59.02a56 56 0 0 1 24.47 -24.47c11.98 -6.1 27.66 -6.1 59.02 -6.1Z"
-
-const BLOCKS = [
-  {
-    d: "M112.9 158c6.16 0 9.24 0 11.59 1.2a11 11 0 0 1 4.81 4.81c1.2 2.35 1.2 5.43 1.2 11.59L130.5 226.4c0 6.16 0 9.24 -1.2 11.59a11 11 0 0 1 -4.81 4.81c-2.35 1.2 -5.43 1.2 -11.59 1.2L61.6 244c-6.16 0 -9.24 0 -11.59 -1.2a11 11 0 0 1 -4.81 -4.81c-1.2 -2.35 -1.2 -5.43 -1.2 -11.59L44 175.6c0 -6.16 0 -9.24 1.2 -11.59a11 11 0 0 1 4.81 -4.81c2.35 -1.2 5.43 -1.2 11.59 -1.2Z",
-    fill: "#E8A2F1",
-  },
-  {
-    d: "M112.9 270c6.16 0 9.24 0 11.59 1.2a11 11 0 0 1 4.81 4.81c1.2 2.35 1.2 5.43 1.2 11.59L130.5 450.4c0 6.16 0 9.24 -1.2 11.59a11 11 0 0 1 -4.81 4.81c-2.35 1.2 -5.43 1.2 -11.59 1.2L61.6 468c-6.16 0 -9.24 0 -11.59 -1.2a11 11 0 0 1 -4.81 -4.81c-1.2 -2.35 -1.2 -5.43 -1.2 -11.59L44 287.6c0 -6.16 0 -9.24 1.2 -11.59a11 11 0 0 1 4.81 -4.81c2.35 -1.2 5.43 -1.2 11.59 -1.2Z",
-    fill: "#FFE15A",
-  },
-  {
-    d: "M225.4 158c6.16 0 9.24 0 11.59 1.2a11 11 0 0 1 4.81 4.81c1.2 2.35 1.2 5.43 1.2 11.59L243 338.4c0 6.16 0 9.24 -1.2 11.59a11 11 0 0 1 -4.81 4.81c-2.35 1.2 -5.43 1.2 -11.59 1.2L174.1 356c-6.16 0 -9.24 0 -11.59 -1.2a11 11 0 0 1 -4.81 -4.81c-1.2 -2.35 -1.2 -5.43 -1.2 -11.59L156.5 175.6c0 -6.16 0 -9.24 1.2 -11.59a11 11 0 0 1 4.81 -4.81c2.35 -1.2 5.43 -1.2 11.59 -1.2Z",
-    fill: "#A9EB9C",
-  },
-  {
-    d: "M225.4 382c6.16 0 9.24 0 11.59 1.2a11 11 0 0 1 4.81 4.81c1.2 2.35 1.2 5.43 1.2 11.59L243 450.4c0 6.16 0 9.24 -1.2 11.59a11 11 0 0 1 -4.81 4.81c-2.35 1.2 -5.43 1.2 -11.59 1.2L174.1 468c-6.16 0 -9.24 0 -11.59 -1.2a11 11 0 0 1 -4.81 -4.81c-1.2 -2.35 -1.2 -5.43 -1.2 -11.59L156.5 399.6c0 -6.16 0 -9.24 1.2 -11.59a11 11 0 0 1 4.81 -4.81c2.35 -1.2 5.43 -1.2 11.59 -1.2Z",
-    fill: "#8DC8FF",
-  },
-  {
-    d: "M337.9 158c6.16 0 9.24 0 11.59 1.2a11 11 0 0 1 4.81 4.81c1.2 2.35 1.2 5.43 1.2 11.59L355.5 450.4c0 6.16 0 9.24 -1.2 11.59a11 11 0 0 1 -4.81 4.81c-2.35 1.2 -5.43 1.2 -11.59 1.2L286.6 468c-6.16 0 -9.24 0 -11.59 -1.2a11 11 0 0 1 -4.81 -4.81c-1.2 -2.35 -1.2 -5.43 -1.2 -11.59L269 175.6c0 -6.16 0 -9.24 1.2 -11.59a11 11 0 0 1 4.81 -4.81c2.35 -1.2 5.43 -1.2 11.59 -1.2Z",
-    fill: "#E8A2F1",
-  },
-  {
-    d: "M450.4 158c6.16 0 9.24 0 11.59 1.2a11 11 0 0 1 4.81 4.81c1.2 2.35 1.2 5.43 1.2 11.59L468 338.4c0 6.16 0 9.24 -1.2 11.59a11 11 0 0 1 -4.81 4.81c-2.35 1.2 -5.43 1.2 -11.59 1.2L399.1 356c-6.16 0 -9.24 0 -11.59 -1.2a11 11 0 0 1 -4.81 -4.81c-1.2 -2.35 -1.2 -5.43 -1.2 -11.59L381.5 175.6c0 -6.16 0 -9.24 1.2 -11.59a11 11 0 0 1 4.81 -4.81c2.35 -1.2 5.43 -1.2 11.59 -1.2Z",
-    fill: "#8DC8FF",
-  },
-  {
-    d: "M450.4 382c6.16 0 9.24 0 11.59 1.2a11 11 0 0 1 4.81 4.81c1.2 2.35 1.2 5.43 1.2 11.59L468 450.4c0 6.16 0 9.24 -1.2 11.59a11 11 0 0 1 -4.81 4.81c-2.35 1.2 -5.43 1.2 -11.59 1.2L399.1 468c-6.16 0 -9.24 0 -11.59 -1.2a11 11 0 0 1 -4.81 -4.81c-1.2 -2.35 -1.2 -5.43 -1.2 -11.59L381.5 399.6c0 -6.16 0 -9.24 1.2 -11.59a11 11 0 0 1 4.81 -4.81c2.35 -1.2 5.43 -1.2 11.59 -1.2Z",
-    fill: "#FFE15A",
-  },
-] as const
-
-/** The flat 2026 app icon (a calendar card with coloured courses) drawn as SVG. */
-export const BrandGlyph = ({ size = 32 }: BrandGlyphProps) => {
-  const clipId = `tc-brand-card-${useId()}`
-
-  return (
-    <Box
-      component="svg"
-      viewBox="0 0 512 512"
-      aria-hidden
-      sx={(theme) => ({
-        width: size,
-        height: size,
-        flexShrink: 0,
-        display: "block",
-        "--tc-glyph-body": "#FFFFFF",
-        "--tc-glyph-frame": "#F0365A",
-        "--tc-glyph-dot": "#2B2A33",
-        ...theme.applyStyles("dark", {
-          "--tc-glyph-body": "#1C1C1E",
-          "--tc-glyph-frame": "#FF4468",
-          "--tc-glyph-dot": "#0E0E10",
-        }),
-      })}
-    >
-      <defs>
-        <clipPath id={clipId}>
-          <path d={CARD_PATH} />
-        </clipPath>
-      </defs>
-      <path d={BODY_PATH} fill="var(--tc-glyph-body)" />
-      <g clipPath={`url(#${clipId})`}>
-        <rect width="512" height="128" fill="var(--tc-glyph-frame)" />
-        <path
-          d={CARD_PATH}
-          fill="none"
-          stroke="var(--tc-glyph-frame)"
-          strokeWidth="32"
-        />
-      </g>
-      <circle cx="130.5" cy="64" r="24" fill="var(--tc-glyph-dot)" />
-      <circle cx="381.5" cy="64" r="24" fill="var(--tc-glyph-dot)" />
-      {BLOCKS.map((block, index) => (
-        <path key={index} d={block.d} fill={block.fill} />
-      ))}
-    </Box>
-  )
-}
+/** The flat 2026 app icon (a calendar card with coloured courses) rendered from static SVG assets. */
+export const BrandGlyph = ({ size = 32 }: BrandGlyphProps) => (
+  <Box
+    component="span"
+    aria-hidden
+    style={{ width: size, height: size }}
+    sx={glyphBoxSx}
+  >
+    <img
+      src={brandGlyphLightUrl}
+      alt=""
+      width={size}
+      height={size}
+      className="tc-brand-glyph-light"
+    />
+    <img
+      src={brandGlyphDarkUrl}
+      alt=""
+      width={size}
+      height={size}
+      loading="lazy"
+      className="tc-brand-glyph-dark"
+    />
+  </Box>
+)

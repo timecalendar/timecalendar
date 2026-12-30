@@ -51,9 +51,7 @@ A device learns about a restore at its next request, even when it has nothing to
 device presents a counter higher than the server's, with the same epoch, the server
 treats it as a forgotten restore and starts a new epoch.
 
-**A daily encrypted dump of this database alone,** stored outside the cluster, makes a restore possible
-without the provider's copy. A restore never overwrites the running database: it fills a new one, which
-replaces the old. It is rehearsed before anybody outside the team signs in.
+A restore never overwrites the running database: it fills a new one, which replaces the old.
 
 **Pause.** Three switches in the existing `feature_flag` table, effective within a minute:
 

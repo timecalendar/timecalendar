@@ -7,6 +7,7 @@ import {
 } from "@timecalendar/client-core/sync"
 import { createApiInstance } from "../api"
 import { UnavailableError } from "./unavailable"
+import type { Session } from "./sessionStore.server"
 import type { WebSessions } from "./webSessions.server"
 
 const isOurCode = (code: unknown): code is ErrorCode =>
@@ -35,6 +36,7 @@ export async function callAccountApi<T>(
   sessions: WebSessions,
   id: string,
   call: AccountCall<T>,
+  session?: Session,
 ): Promise<NetworkAnswer<T> | null> {
   const tryWith = (token: string) => {
     const headers = { Authorization: `Bearer ${token}` }
@@ -47,7 +49,7 @@ export async function callAccountApi<T>(
     )
   }
 
-  const token = await sessions.accessToken(id)
+  const token = await sessions.accessToken(id, undefined, session)
   if (!token) return null
   const answer = await tryWith(token)
   if (answer.status !== "error" || answer.code !== "UNAUTHENTICATED")

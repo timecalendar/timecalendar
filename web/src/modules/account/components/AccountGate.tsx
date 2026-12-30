@@ -1,4 +1,10 @@
 import { type ReactNode, useEffect, useState } from "react"
+import { i18n, loadNamespaces } from "@/lib/i18n"
+import {
+  hasAccountSignal,
+  readSignedIn,
+} from "@/modules/sync/session/accountMarker"
+import { hasLocks } from "@/modules/sync/session/withLock"
 import { openAccount } from "../data/accountSource"
 import { AccountProvider, type OpenedAccount } from "./AccountProvider"
 
@@ -9,9 +15,21 @@ export function AccountGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let isCurrent = true
     const open = async () => {
+      const hasKnownAccount =
+        hasLocks() && (hasAccountSignal() || readSignedIn() !== null)
+      const lng = i18n.language.startsWith("en") ? "en" : "fr"
+      const screensModule = hasKnownAccount ? import("../screens") : null
+      screensModule?.catch(() => undefined)
+      const localesLoad = hasKnownAccount
+        ? loadNamespaces(lng, ["account", "accountDeletion"])
+        : null
+      localesLoad?.catch(() => undefined)
       const account = await openAccount()
       if (!account) return
-      const screens = await import("../screens")
+      const [screens] = await Promise.all([
+        screensModule ?? import("../screens"),
+        localesLoad ?? loadNamespaces(lng, ["account", "accountDeletion"]),
+      ])
       if (isCurrent) setOpened({ account, screens })
     }
     open().catch((error: unknown) => {

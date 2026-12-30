@@ -327,6 +327,58 @@ describe("groupTasks", () => {
       "b",
     ])
   })
+
+  it("matches bucketOf across timed, all-day, and DST-transition zones", () => {
+    const scenarios = [
+      { zone: "Europe/Paris", now: new Date("2027-03-28T09:00:00Z") },
+      { zone: "America/Los_Angeles", now: new Date("2026-12-15T04:00:00Z") },
+      { zone: "America/Santiago", now: new Date("2026-09-06T12:00:00Z") },
+      { zone: "Atlantic/Azores", now: new Date("2026-10-25T12:00:00Z") },
+    ]
+    for (const { zone, now } of scenarios) {
+      const owners = [
+        timedEvent(
+          "overdue",
+          new Date(now.getTime() - 48 * 3_600_000).toISOString(),
+          new Date(now.getTime() - 47 * 3_600_000).toISOString(),
+        ),
+        timedEvent(
+          "today-early",
+          new Date(now.getTime() - 3_600_000).toISOString(),
+          new Date(now.getTime() + 3_600_000).toISOString(),
+        ),
+        timedEvent(
+          "tomorrow",
+          new Date(now.getTime() + 26 * 3_600_000).toISOString(),
+          new Date(now.getTime() + 27 * 3_600_000).toISOString(),
+        ),
+        timedEvent(
+          "week-edge",
+          new Date(now.getTime() + 7 * 86_400_000).toISOString(),
+          new Date(now.getTime() + 7 * 86_400_000 + 3_600_000).toISOString(),
+        ),
+        timedEvent(
+          "later",
+          new Date(now.getTime() + 14 * 86_400_000).toISOString(),
+          new Date(now.getTime() + 14 * 86_400_000 + 3_600_000).toISOString(),
+        ),
+        dateOnlyEvent("allday-past", "2026-01-01", "2026-01-02"),
+        dateOnlyEvent("allday-future", "2028-01-01", "2028-01-02"),
+      ]
+      const tasks = owners.map((owner, idx) => ({
+        item: checklistItem(`t-${idx}`, owner.id),
+        owner,
+      }))
+      const grouped = groupTasks(tasks, now, zone)
+      const byId = new Map<string, string>()
+      for (const bucket of grouped.open) {
+        for (const task of bucket.tasks) byId.set(task.owner.id, bucket.key)
+      }
+      for (const owner of owners) {
+        expect(byId.get(owner.id)).toBe(bucketOf(owner, now, zone))
+      }
+    }
+  })
 })
 
 describe("countdownFor", () => {

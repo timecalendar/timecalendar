@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import { z } from "zod"
 import { DeleteAccountAnswerAppleEnum } from "@timecalendar/api-client"
 import type { ErrorCode, NetworkAnswer } from "@timecalendar/client-core/sync"

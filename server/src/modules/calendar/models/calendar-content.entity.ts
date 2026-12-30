@@ -1,6 +1,7 @@
 import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import {
+  AfterLoad,
   Column,
   Entity,
   JoinColumn,
@@ -71,10 +72,27 @@ export class CalendarContent {
   })
   events: CalendarEvent[]
 
+  /**
+   * Latest successful sync timestamp for this content row. Updated on unchanged
+   * syncs without rewriting the large `events` JSON column, and projected onto
+   * events on load and public serialization.
+   */
+  @Column({ type: "timestamptz", nullable: true })
+  exportedAt: Date | null
+
   @OneToOne(() => Calendar, { onDelete: "CASCADE" })
   @JoinColumn()
   calendar: Calendar
 
   @RelationId((calendarContent: CalendarContent) => calendarContent.calendar)
   calendarId: string
+
+  @AfterLoad()
+  applyContentExportedAt() {
+    if (this.exportedAt && Array.isArray(this.events)) {
+      for (let i = 0; i < this.events.length; i++) {
+        this.events[i].exportedAt = this.exportedAt
+      }
+    }
+  }
 }

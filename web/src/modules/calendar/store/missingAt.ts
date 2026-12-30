@@ -74,6 +74,7 @@ export function missingSince(
 export const saveMissing =
   (verdicts: Verdicts): WorkspaceWork<void> =>
   async (tx) => {
+    if (!Object.values(verdicts).some(({ missing }) => missing)) return
     for (const row of await tx.all("calendars")) {
       if (!verdicts[row.token]?.missing) continue
       const missingAt = missingSince(row, verdicts)

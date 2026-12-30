@@ -1,5 +1,9 @@
 import type { DateMove, SeenDate } from "@timecalendar/client-core/events"
-import { subjectKeyOf } from "../business/longTitles"
+import {
+  MAX_DISPLAYED_TITLE_LENGTH,
+  subjectKeyOf,
+} from "../business/longTitles"
+import type { CalendarEventData } from "../types"
 import { fillClassCopies } from "./classMarkEdits"
 import {
   canBeCut,
@@ -14,6 +18,8 @@ import {
   rememberEdits,
   type Comparison,
 } from "./legacyImport"
+import { readLegacyBlock } from "./legacyWorkspace"
+import { hasCopy } from "../business/classMarks"
 import type {
   TableAccess,
   TableWrites,
@@ -421,6 +427,27 @@ const comparisons = new WeakMap<WorkspaceBackend, Comparison>()
 /** What it last looked for the copies of the class marks with. */
 const searches = new WeakMap<WorkspaceBackend, string>()
 
+class NeedsFullScopeError extends Error {
+  override name = "NeedsFullScopeError"
+}
+
+const longTitleCache = new WeakMap<readonly CalendarEventData[], boolean>()
+
+/** Whether any in-memory held timetable contains a title exceeding 300 chars. */
+function hasHeldLongTitles(held: EventCache): boolean {
+  for (const entry of Object.values(held)) {
+    let has = longTitleCache.get(entry.events)
+    if (has === undefined) {
+      has = entry.events.some(
+        ({ title }) => title.trim().length > MAX_DISPLAYED_TITLE_LENGTH,
+      )
+      longTitleCache.set(entry.events, has)
+    }
+    if (has) return true
+  }
+  return false
+}
+
 /**
  * Brings in what the old block holds, then runs `work`, in one transaction.
  * Rejects, with nothing saved, on failure. `verdicts` is what the page heard of
@@ -439,96 +466,183 @@ export async function writeWorkspace<R>(
     verdicts = () => ({}),
     held = () => ({}),
     onWritten,
+    tables: scopedTables,
+    skipSelfWatch,
   }: {
     withTimetables?: boolean
     verdicts?: () => Verdicts
     held?: () => EventCache
     onWritten?: ((written: WrittenTables) => void) | undefined
+    tables?: readonly WorkspaceTable[]
+    skipSelfWatch?: readonly WorkspaceTable[]
   } = {},
 ) {
   const isAccount = backend.account !== undefined
-  const { comparison, search, ...result } = await backend.transaction(
-    async (tables) => {
-      const draft = { ...openDraft(tables, keyOf), ...openRepairs(tables) }
-      const moves: DateMove[] = []
-      const unrecorded = recordInto(
-        draft,
-        { changes: [], moves },
-        isAccount,
-        held,
-      )
-      if (!isAccount && (await readGiven(unrecorded)))
-        throw new ClosedCalendarError()
-      let comparison = isAccount
-        ? null
-        : await importLegacyBlock(unrecorded, comparisons.get(backend))
-      await saveMissing(verdicts())(unrecorded)
-      const fillCopies = (known?: string) =>
-        fillClassCopies(unrecorded, known, held(), newerMarksOf)
-      let search = await fillCopies(searches.get(backend))
-      const changes: ItemChange[] = []
-      const value = await work(
-        recordInto(draft, { changes, moves }, isAccount, held),
-      )
-      // The edit can make room for a calendar of the same block.
-      if (comparison?.isWaiting)
-        comparison = await importLegacyBlock(
-          unrecorded,
-          comparison,
-          comparison.raw,
+
+  const runTransaction = (narrowScope: readonly WorkspaceTable[] | null) =>
+    backend.transaction(
+      async (tables) => {
+        const draft = { ...openDraft(tables, keyOf), ...openRepairs(tables) }
+        if (narrowScope) {
+          await Promise.all(narrowScope.map((table) => draft.load(table)))
+        }
+        const moves: DateMove[] = []
+        const unrecorded = recordInto(
+          draft,
+          { changes: [], moves },
+          isAccount,
+          held,
         )
-      // Now, as these timetables may not be saved.
-      if (draft.writes.has("timetables")) search = await fillCopies()
-      const refreshed = [...(draft.writes.get("timetables")?.values() ?? [])]
-      const calendars = await unrecorded.all("calendars")
-      const copies = await copyCutSubjects(
-        [
-          ...(refreshed.filter((row) => row !== null) as TimetableRow[]),
-          ...heldTimetables(held(), calendars),
-        ],
-        () => unrecorded.all("subjects"),
-      )
-      for (const subject of copies) await unrecorded.fill("subjects", subject)
-      if (!isAccount)
-        await rememberEdits(unrecorded, changes, comparison !== null)
-      const timetables = withTimetables
-        ? []
-        : await unrecorded.all("timetables")
-      // Every read is over: nothing is waited for from here to the last write, so
-      // what the page heard during the reads counts too.
-      const heard = verdicts()
-      const canGo = canComeAgain(
-        calendars.map((row) => ({
-          token: row.token,
-          missingAt: row.missingAt || missingSince(row, heard),
-        })),
-      )
-      for (const row of timetables.filter(canGo))
-        draft.write("timetables", row.token, null)
-      const edits = draft.edits.map((edit, rank): WrittenEdit => ({
-        ...edit,
-        isRepair: draft.isRepairIn(rank),
-      }))
-      await tables.save(draft.writes, edits)
-      if (onWritten) {
-        const written: WrittenTables = {}
-        for (const table of draft.writes.keys())
-          if (table !== "meta")
-            Object.assign(written, { [table]: await tables.all(table) })
-        onWritten(written)
-      }
-      return {
-        comparison,
-        search,
-        value,
-        changes,
-        moves,
-        withTimetables,
-        /** The old block cannot be read, and may hold calendars. */
-        isBlockMissing: !isAccount && !comparison && calendars.length === 0,
-      }
-    },
-  )
+        if (!isAccount && (await readGiven(unrecorded)))
+          throw new ClosedCalendarError()
+        const rawLegacy = isAccount ? null : readLegacyBlock()
+        if (narrowScope && rawLegacy !== null) throw new NeedsFullScopeError()
+        let comparison = isAccount
+          ? null
+          : await importLegacyBlock(
+              unrecorded,
+              comparisons.get(backend),
+              rawLegacy,
+            )
+        if (narrowScope && !comparison) throw new NeedsFullScopeError()
+        const currentVerdicts = verdicts()
+        if (
+          narrowScope &&
+          !narrowScope.includes("calendars") &&
+          Object.values(currentVerdicts).some(({ missing }) => missing)
+        )
+          throw new NeedsFullScopeError()
+        await saveMissing(currentVerdicts)(unrecorded)
+        if (narrowScope) {
+          const marks = await unrecorded.all("classMarks")
+          if (marks.some((mark) => !hasCopy(mark)))
+            throw new NeedsFullScopeError()
+        }
+        if (
+          narrowScope &&
+          hasHeldLongTitles(held()) &&
+          (!narrowScope.includes("calendars") ||
+            !narrowScope.includes("subjects"))
+        )
+          throw new NeedsFullScopeError()
+        const fillCopies = (known?: string) =>
+          fillClassCopies(unrecorded, known, held(), newerMarksOf)
+        let search = narrowScope ? "" : await fillCopies(searches.get(backend))
+        const changes: ItemChange[] = []
+        const value = await work(
+          recordInto(draft, { changes, moves }, isAccount, held),
+        )
+        // The edit can make room for a calendar of the same block.
+        if (comparison?.isWaiting)
+          comparison = await importLegacyBlock(
+            unrecorded,
+            comparison,
+            comparison.raw,
+          )
+        // Now, as these timetables may not be saved.
+        if (draft.writes.has("timetables")) search = await fillCopies()
+        const refreshed = [...(draft.writes.get("timetables")?.values() ?? [])]
+        const hasLongHeld = hasHeldLongTitles(held())
+        if (
+          narrowScope &&
+          (refreshed.length > 0 || hasLongHeld) &&
+          (!narrowScope.includes("calendars") ||
+            !narrowScope.includes("subjects"))
+        )
+          throw new NeedsFullScopeError()
+        const needsCalendars =
+          !withTimetables ||
+          refreshed.length > 0 ||
+          hasLongHeld ||
+          (!isAccount && !comparison)
+        const calendars = needsCalendars
+          ? await unrecorded.all("calendars")
+          : []
+        if (refreshed.length > 0 || hasLongHeld) {
+          const copies = await copyCutSubjects(
+            [
+              ...(refreshed.filter((row) => row !== null) as TimetableRow[]),
+              ...heldTimetables(held(), calendars),
+            ],
+            () => unrecorded.all("subjects"),
+          )
+          for (const subject of copies)
+            await unrecorded.fill("subjects", subject)
+        }
+        if (!isAccount)
+          await rememberEdits(unrecorded, changes, comparison !== null)
+        const timetables = withTimetables
+          ? []
+          : await unrecorded.all("timetables")
+        if (timetables.length > 0) {
+          // Every read is over: nothing is waited for from here to the last write, so
+          // what the page heard during the reads counts too.
+          const heard = verdicts()
+          const canGo = canComeAgain(
+            calendars.map((row) => ({
+              token: row.token,
+              missingAt: row.missingAt || missingSince(row, heard),
+            })),
+          )
+          for (const row of timetables.filter(canGo))
+            draft.write("timetables", row.token, null)
+        }
+        const edits = draft.edits.map((edit, rank): WrittenEdit => ({
+          ...edit,
+          isRepair: draft.isRepairIn(rank),
+        }))
+        await tables.save(draft.writes, edits)
+        if (onWritten) {
+          const written: WrittenTables = {}
+          for (const table of draft.writes.keys()) {
+            if (table === "meta") continue
+            Object.assign(written, {
+              [table]: draft.loading(table)
+                ? draft.rowsOf(table)
+                : await tables.all(table),
+            })
+          }
+          onWritten(written)
+        }
+        return {
+          comparison,
+          search,
+          value,
+          changes,
+          moves,
+          withTimetables,
+          /** The old block cannot be read, and may hold calendars. */
+          isBlockMissing: !isAccount && !comparison && calendars.length === 0,
+        }
+      },
+      {
+        ...(narrowScope ? { tables: narrowScope } : {}),
+        ...(skipSelfWatch &&
+        withTimetables &&
+        (isAccount || readLegacyBlock() === null)
+          ? { skipSelfWatch }
+          : {}),
+      },
+    )
+
+  const canNarrow =
+    !isAccount &&
+    scopedTables !== undefined &&
+    withTimetables &&
+    readLegacyBlock() === null &&
+    !hasHeldLongTitles(held()) &&
+    !Object.values(verdicts()).some(({ missing }) => missing)
+  const narrowScope = canNarrow
+    ? [...new Set<WorkspaceTable>([...scopedTables, "meta", "classMarks"])]
+    : null
+
+  const { comparison, search, ...result } = narrowScope
+    ? await runTransaction(narrowScope).catch((error: unknown) => {
+        if (error instanceof NeedsFullScopeError) return runTransaction(null)
+        throw error
+      })
+    : await runTransaction(null)
+
   if (comparison) comparisons.set(backend, comparison)
   searches.set(backend, search)
   return result

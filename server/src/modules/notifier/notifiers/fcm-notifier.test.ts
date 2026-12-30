@@ -1,11 +1,16 @@
 import { QueueService } from "@lyrolab/nest-shared/queue"
 import { EventForChangeDetection } from "modules/calendar-log/models/change-detection/find-event-changes"
 import {
+  buildPushDeduplicationId,
+  SEND_PUSH_DEDUPLICATION_TTL_MS,
   SEND_PUSH_JOB,
   sendPushJobOptions,
 } from "modules/notifier/jobs/send-push.constants"
 import { CalendarChangeItem } from "modules/notifier/models/notifier"
-import { FcmNotifier } from "modules/notifier/notifiers/fcm-notifier"
+import {
+  buildFcmCalendarChangedJob,
+  FcmNotifier,
+} from "modules/notifier/notifiers/fcm-notifier"
 
 describe("FcmNotifier", () => {
   const add = jest.fn()
@@ -77,5 +82,80 @@ describe("FcmNotifier", () => {
     await fcmNotifier.onCalendarChanged({ ...basePayload, changes: [] })
 
     expect(add).not.toHaveBeenCalled()
+  })
+
+  it("reuses precomputedPush without rebuilding when provided", async () => {
+    const precomputedPush = {
+      notification: { title: "Cached title", body: "Cached body" },
+      data: { action: "calendar_changed", payload: "{}" },
+      collapseId: "event-1",
+      threadId: "schedule",
+    }
+
+    await fcmNotifier.onCalendarChanged({
+      ...basePayload,
+      calendarIds: ["cal-1"],
+      changes: [{ type: "new", event }],
+      precomputedPush,
+    })
+
+    expect(add).toHaveBeenCalledTimes(1)
+    expect(add.mock.calls[0][1].push).toBe(precomputedPush)
+
+    add.mockReset()
+    await fcmNotifier.onCalendarChanged({
+      ...basePayload,
+      changes: [{ type: "new", event }],
+      precomputedPush: null,
+    })
+    expect(add).not.toHaveBeenCalled()
+  })
+
+  it("derives deterministic BullMQ deduplication options and forwards orderingKey when outboxRowIds are provided", () => {
+    const jobA = buildFcmCalendarChangedJob(
+      { type: "fcm", token: "token-123" },
+      {
+        ...basePayload,
+        calendarIds: ["cal-1"],
+        changes: [{ type: "new", event }],
+        outboxRowIds: ["row-2", "row-1"],
+        orderingKey: "001767085200000000:001767085140000000",
+      },
+    )
+    const jobB = buildFcmCalendarChangedJob(
+      { type: "fcm", token: "token-123" },
+      {
+        ...basePayload,
+        calendarIds: ["cal-1"],
+        changes: [{ type: "new", event }],
+        outboxRowIds: ["row-1", "row-2"],
+        orderingKey: "001767085200000000:001767085140000000",
+      },
+    )
+    const jobOtherSub = buildFcmCalendarChangedJob(
+      { type: "fcm", token: "token-456" },
+      {
+        ...basePayload,
+        subscriptionId: "sub-2",
+        calendarIds: ["cal-1"],
+        changes: [{ type: "new", event }],
+        outboxRowIds: ["row-1", "row-2"],
+      },
+    )
+
+    expect(jobA?.opts).toEqual({
+      ...sendPushJobOptions,
+      deduplication: {
+        id: buildPushDeduplicationId("sub-1", ["row-1", "row-2"]),
+        ttl: SEND_PUSH_DEDUPLICATION_TTL_MS,
+      },
+    })
+    expect(jobA?.opts?.deduplication).toEqual(jobB?.opts?.deduplication)
+    expect(jobA?.opts?.deduplication?.id).not.toBe(
+      jobOtherSub?.opts?.deduplication?.id,
+    )
+    expect(jobA?.data).toMatchObject({
+      orderingKey: "001767085200000000:001767085140000000",
+    })
   })
 })

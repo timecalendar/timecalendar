@@ -227,7 +227,7 @@ describe("CalendarSyncAllService", () => {
       expect((await findCalendar(calendar.id)).url).toBe(sourceUrl)
     })
 
-    it("enqueues due calendars with saved content when staleWhileRevalidate is true", async () => {
+    it("enqueues due calendars with saved content when syncMode is swr", async () => {
       const savedEvent = calendarEventFactory.build()
       const calendar = await calendarFactory()
         .transient({ events: [savedEvent] })
@@ -236,10 +236,11 @@ describe("CalendarSyncAllService", () => {
         .spyOn(app.get(QueueService), "addBulk")
         .mockResolvedValue([])
 
-      const data = await service.syncAllForUser({
-        tokens: [calendar.token],
-        staleWhileRevalidate: true,
-      })
+      const data = await service.syncAllForUser(
+        { tokens: [calendar.token] },
+        {},
+        { syncMode: "swr" },
+      )
 
       expect(data).toHaveLength(1)
       expect(data[0].events[0].uid).toBe(savedEvent.uid)
@@ -254,7 +255,7 @@ describe("CalendarSyncAllService", () => {
       addBulk.mockRestore()
     })
 
-    it("syncs a brand-new calendar synchronously even with staleWhileRevalidate", async () => {
+    it("syncs a brand-new calendar synchronously even with syncMode swr", async () => {
       const calendar = await calendarFactory().create({
         syncPlannedAt: new Date("2022-01-05T11:00:00Z"),
       })
@@ -265,10 +266,11 @@ describe("CalendarSyncAllService", () => {
         .spyOn(app.get(QueueService), "addBulk")
         .mockResolvedValue([])
 
-      const data = await service.syncAllForUser({
-        tokens: [calendar.token],
-        staleWhileRevalidate: true,
-      })
+      const data = await service.syncAllForUser(
+        { tokens: [calendar.token] },
+        {},
+        { syncMode: "swr" },
+      )
 
       expect(icalFetcher.fetch).toHaveBeenCalledTimes(1)
       expect(addBulk).not.toHaveBeenCalled()
@@ -288,10 +290,11 @@ describe("CalendarSyncAllService", () => {
         app.get(CalendarSyncMetricsService),
       )
 
-      const data = await serviceWithoutQueue.syncAllForUser({
-        tokens: [calendar.token],
-        staleWhileRevalidate: true,
-      })
+      const data = await serviceWithoutQueue.syncAllForUser(
+        { tokens: [calendar.token] },
+        {},
+        { syncMode: "swr" },
+      )
 
       expect(icalFetcher.fetch).toHaveBeenCalledTimes(1)
       expect(data[0].events[0].uid).toBe(events[0].uid)
