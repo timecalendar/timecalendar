@@ -21,7 +21,7 @@ import {
   type WidgetSnapshotV1,
 } from "@/features/widgets/data"
 import { initializeSchema } from "@/startup"
-import { getString, setString, STORAGE_KEYS } from "@/storage"
+import { getString, STORAGE_KEYS } from "@/storage"
 
 import { reportFailure } from "./failures"
 import { type MessageResult, recordBackgroundStep } from "./native-bridge"
@@ -39,12 +39,7 @@ async function publishWidgetSnapshotIfChanged(
   if (getString(STORAGE_KEYS.widgetLastPublishedKey) === key) {
     return false
   }
-  await setWidgetSnapshot(JSON.stringify(summary))
-  try {
-    setString(STORAGE_KEYS.widgetLastPublishedKey, key)
-  } catch {
-    // Best-effort dedupe key; never fails snapshot publication.
-  }
+  await setWidgetSnapshot(JSON.stringify(summary), key)
   return true
 }
 
@@ -184,8 +179,9 @@ export async function refreshInBackground({
     if (outcome.status === "no-calendars") return "noData"
     if (outcome.status === "failed") return failed(outcome.reason)
     if (outcome.hasNameError) reportFailure("name-write")
-    // Every calendar kept its classes.
-    if (outcome.received.size === 0) return "noData"
+    // Every calendar kept its classes. Still rebuild rolling widget/watch
+    // snapshots on 304 so local/personal events advance as time passes.
+    if (outcome.received.size === 0 && !outcome.notModified) return "noData"
     // The refresh of a later message, or of a screen. They tell the widgets themselves.
     if ((outcome.savedAt ?? Date.now()) >= saveUntil) return failed("deadline")
 

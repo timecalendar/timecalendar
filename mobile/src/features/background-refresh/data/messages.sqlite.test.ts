@@ -7,6 +7,7 @@ import {
   calendarEvents,
   db,
   legacyMigrationRepository,
+  personalEvents,
   userCalendars,
   writeSyncOperations,
 } from "@/db"
@@ -22,7 +23,10 @@ import {
 import { hideClass } from "@/features/class-marks/data"
 import { addTask } from "@/features/event-checklists/data"
 import { resetWatchForTests } from "@/features/watch/data/send"
-import type { WidgetSnapshotV1 } from "@/features/widgets/data"
+import {
+  setWidgetSnapshot,
+  type WidgetSnapshotV1,
+} from "@/features/widgets/data"
 import {
   clearBackendResetJournal,
   remove,
@@ -1159,6 +1163,101 @@ describe("with a timetable", () => {
       ).toEqual(["day-8-class"])
       expect(falseWatch.sent).toHaveLength(2)
       expect(mockResults["m-day2"]).toBe("newData")
+    })
+
+    it("updates shared widget dedup key on foreground writes so background refresh does not skip returning to an earlier room", async () => {
+      // 1. Background refresh publishes room A01.
+      server.mockImplementation(async () => algebraIn("A01"))
+      await receive("m-bg-a")
+      expect(roomsInWidgets()).toEqual(["A01"])
+
+      // 2. Foreground publishes room B99 through native-bridge setWidgetSnapshot.
+      const fgSnapshot: WidgetSnapshotV1 = {
+        ...(JSON.parse(mockSetSnapshot.mock.calls[0]![0]) as WidgetSnapshotV1),
+        generatedAt: NOW + 1_000,
+        events: [
+          {
+            ...(
+              JSON.parse(mockSetSnapshot.mock.calls[0]![0]) as WidgetSnapshotV1
+            ).events[0]!,
+            location: "B99",
+          },
+        ],
+      }
+      await setWidgetSnapshot(JSON.stringify(fgSnapshot))
+      expect(roomsInWidgets()).toEqual(["A01", "B99"])
+
+      // 3. Background refresh sees room A01 again -> must NOT think A01 is still displayed!
+      server.mockImplementation(async () => algebraIn("A01"))
+      await receive("m-bg-a-again")
+      expect(roomsInWidgets()).toEqual(["A01", "B99", "A01"])
+    })
+
+    it("rebuilds rolling widget snapshot on background 304 even when cached response has empty received (unsaved calendars) and SQLite has personal events", async () => {
+      const etag = '"etag-unsaved"'
+      const unsavedAnswer = refreshAnswer([], { unsaved: ["token-cal-1"] })
+      const seenStatuses: number[] = []
+      global.fetch = (async (url: string, init: RequestInit) => {
+        if (new URL(url).pathname !== REFRESH) {
+          return {
+            status: 200,
+            headers: new Headers(),
+            text: () => Promise.resolve(JSON.stringify({ items: [] })),
+          }
+        }
+        const headers = new Headers(init.headers)
+        if (headers.get("if-none-match") === etag) {
+          seenStatuses.push(304)
+          return {
+            status: 304,
+            headers: new Headers({ etag }),
+            text: () => Promise.resolve(""),
+          }
+        }
+        seenStatuses.push(200)
+        return {
+          status: 200,
+          headers: new Headers({ etag }),
+          text: () => Promise.resolve(JSON.stringify(unsavedAnswer)),
+        }
+      }) as never
+
+      // Remove synced classes and add a personal event on Day 8 (outside Day 1's 7-day window, inside Day 2's).
+      db.delete(calendarEvents).run()
+      db.insert(personalEvents)
+        .values({
+          uid: "personal-day-8",
+          title: "Doctor",
+          color: "#1E88E5",
+          startsAt: "2026-11-02T10:00:00.000Z",
+          endsAt: "2026-11-02T11:00:00.000Z",
+          exportedAt: "2026-10-26T04:00:00.000Z",
+        })
+        .run()
+
+      // Seed ETag with an unsaved-only response (received.size === 0).
+      await syncCalendars()
+
+      // Day 1 background 304: publishes empty Day 1..7 window.
+      await receive("m-personal-day1")
+      expect(seenStatuses).toEqual([200, 304])
+      expect(mockSetSnapshot).toHaveBeenCalledTimes(1)
+      expect(
+        (JSON.parse(mockSetSnapshot.mock.calls[0]![0]) as WidgetSnapshotV1)
+          .events,
+      ).toEqual([])
+
+      // Day 2 background 304 (still received.size === 0!): rolling window advances and includes personal-day-8!
+      jest.setSystemTime(NOW + 24 * 60 * 60 * 1000)
+      await receive("m-personal-day2")
+      expect(seenStatuses).toEqual([200, 304, 304])
+      expect(mockSetSnapshot).toHaveBeenCalledTimes(2)
+      expect(
+        (
+          JSON.parse(mockSetSnapshot.mock.calls[1]![0]) as WidgetSnapshotV1
+        ).events.map((e) => e.uid),
+      ).toEqual(["personal-day-8"])
+      expect(mockResults["m-personal-day2"]).toBe("newData")
     })
   })
 })
