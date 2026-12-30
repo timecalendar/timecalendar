@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import CheckRounded from "@mui/icons-material/CheckRounded"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
@@ -13,8 +14,6 @@ import { AppButton } from "@timecalendar/design/components"
 import type { FlatSchoolGroup, FormHelpers } from "../../types"
 import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { GroupChecklistUI } from "./GroupChecklistUI"
-
-const MAX_VISIBLE_GROUPS = 200
 
 const createSchema = (t: TFunction<"calendar">) =>
   z.object({
@@ -57,16 +56,30 @@ export function GroupPickerForm({
   >({ resolver: zodResolver(schema), defaultValues: { groups: [], name: "" } })
   const selectedCount = useWatch({ control, name: "groups" }).length
 
+  const needle = filter.trim().toLowerCase()
+  const hasFilter = needle.length > 0
+
+  // Precompute lowercased search keys lazily on the first filter keystroke so
+  // opening 5,000+ ADE groups pays zero string-lowercasing cost upfront.
+  const indexedGroups = useMemo(
+    () =>
+      hasFilter
+        ? groups.map((group) => ({
+            group,
+            searchPath: group.path.toLowerCase(),
+          }))
+        : null,
+    [groups, hasFilter],
+  )
+
   const visible = useMemo(() => {
-    const needle = filter.trim().toLocaleLowerCase("fr")
-    return (
-      needle
-        ? groups.filter((group) =>
-            group.path.toLocaleLowerCase("fr").includes(needle),
-          )
-        : groups
-    ).slice(0, MAX_VISIBLE_GROUPS)
-  }, [groups, filter])
+    if (!indexedGroups) return groups
+    const matched: FlatSchoolGroup[] = []
+    for (const item of indexedGroups) {
+      if (item.searchPath.includes(needle)) matched.push(item.group)
+    }
+    return matched
+  }, [groups, indexedGroups, needle])
 
   return (
     <Stack

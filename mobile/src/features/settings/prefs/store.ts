@@ -1,9 +1,7 @@
 import { getCalendars } from "expo-localization"
 
-import {
-  hasTimezoneRecord,
-  isTimezoneRuntimeSupported,
-} from "@/features/settings/data"
+import { isTimezoneRuntimeSupported } from "@/features/settings/data"
+import { hasTimezoneRecord } from "@/features/settings/data/timezone-catalog"
 import { detectLocale, type SupportedLocale } from "@/i18n/detect-locale"
 import {
   getBoolean,

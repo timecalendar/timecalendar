@@ -819,3 +819,68 @@ describe("a subject under a cut title", () => {
     ])
   })
 })
+
+describe("read-only transactions on an account database", () => {
+  it("reads status, summary and storage snapshots in readonly mode without full-table scans", async () => {
+    const store = createAccountStore(
+      await openAccountDatabase(`ro-${crypto.randomUUID()}`, fail, fail),
+      { keeps: "device", queueEdit },
+    )
+    try {
+      await store.begin(new Map())
+      await join(store.storage)
+
+      const seen: { op: "get" | "getAll"; mode: string; stores: string[] }[] =
+        []
+      const origGet = Reflect.get(IDBObjectStore.prototype, "get") as (
+        this: IDBObjectStore,
+        query: IDBValidKey | IDBKeyRange,
+      ) => IDBRequest
+      const origGetAll = Reflect.get(IDBObjectStore.prototype, "getAll") as (
+        this: IDBObjectStore,
+      ) => IDBRequest<unknown[]>
+      vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(function (
+        this: IDBObjectStore,
+        query: IDBValidKey | IDBKeyRange,
+      ) {
+        seen.push({
+          op: "get",
+          mode: this.transaction.mode,
+          stores: [...this.transaction.objectStoreNames],
+        })
+        return origGet.call(this, query)
+      })
+      vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementation(function (
+        this: IDBObjectStore,
+      ) {
+        seen.push({
+          op: "getAll",
+          mode: this.transaction.mode,
+          stores: [...this.transaction.objectStoreNames],
+        })
+        return origGetAll.call(this)
+      })
+
+      expect(await store.readStatus()).toBe("open")
+      expect(seen).toEqual([{ op: "get", mode: "readonly", stores: ["state"] }])
+
+      seen.length = 0
+      expect((await store.readSummary()).status).toBe("open")
+      expect(seen).toEqual([
+        { op: "getAll", mode: "readonly", stores: ["state"] },
+      ])
+
+      seen.length = 0
+      expect((await store.storage.read([])).memory).not.toBeNull()
+      expect(seen.every((entry) => entry.mode === "readonly")).toBe(true)
+      expect(
+        seen.every(
+          (entry) => entry.stores.toSorted().join(",") === "offers,queue,state",
+        ),
+      ).toBe(true)
+    } finally {
+      vi.restoreAllMocks()
+      store.close()
+    }
+  })
+})

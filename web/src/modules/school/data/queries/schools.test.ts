@@ -5,7 +5,7 @@ import {
   TEST_API_URL,
 } from "@/modules/calendar/testing/serverFnStub"
 import { server } from "@/test/msw"
-import { schoolSeoUrlSchema } from "./schools"
+import { schoolSeoUrlSchema } from "./schoolSchemas"
 
 vi.mock(
   "@tanstack/react-start",

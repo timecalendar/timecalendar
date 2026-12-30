@@ -14,7 +14,7 @@ import {
   getTimezoneCityLabel,
   getTimezoneRecord,
   type TimezoneCatalogLocale,
-} from "@/features/settings/data"
+} from "@/features/settings/data/timezone-catalog"
 import {
   restoreManualTimezone,
   setAutomaticTimezone,

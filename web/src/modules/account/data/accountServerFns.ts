@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start"
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server"
 import type {

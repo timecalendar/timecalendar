@@ -117,6 +117,30 @@ export function buildSubjectList(
   )
 }
 
+const foldedEntryCache = new WeakMap<SubjectEntry, string>()
+const foldedListCache = new WeakMap<
+  readonly SubjectEntry[],
+  readonly string[]
+>()
+
+function foldedTextOf(entry: SubjectEntry): string {
+  let text = foldedEntryCache.get(entry)
+  if (text === undefined) {
+    text = searchText(entry)
+    foldedEntryCache.set(entry, text)
+  }
+  return text
+}
+
+function foldedTextsOf(entries: readonly SubjectEntry[]): readonly string[] {
+  let texts = foldedListCache.get(entries)
+  if (texts === undefined || texts.length !== entries.length) {
+    texts = entries.map(foldedTextOf)
+    foldedListCache.set(entries, texts)
+  }
+  return texts
+}
+
 /** Case- and accent-insensitive search over name, feed code and note. */
 export function filterSubjects(
   entries: readonly SubjectEntry[],
@@ -124,7 +148,12 @@ export function filterSubjects(
 ): SubjectEntry[] {
   const needle = foldForSearch(query)
   if (needle === "") return [...entries]
-  return entries.filter((entry) => matchesFolded(searchText(entry), needle))
+  const folded = foldedTextsOf(entries)
+  const matches: SubjectEntry[] = []
+  for (let i = 0; i < entries.length; i += 1) {
+    if (matchesFolded(folded[i]!, needle)) matches.push(entries[i]!)
+  }
+  return matches
 }
 
 function searchText(entry: SubjectEntry): string {

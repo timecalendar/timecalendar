@@ -1,4 +1,5 @@
 import { EventForChangeDetection } from "modules/calendar-log/models/change-detection/find-event-changes"
+import { NotifyOptions } from "modules/firebase/models/notify-options.model"
 import { NotificationLocale } from "modules/notification-subscription/models/notification-locale"
 
 export interface FcmNotifierRecipient {
@@ -24,6 +25,7 @@ export interface OnCalendarChangedPayload {
   changes: CalendarChangeItem[]
   locale: NotificationLocale
   timezone: string
+  precomputedPush?: NotifyOptions | null
 }
 
 export interface OnCalendarChangedData {

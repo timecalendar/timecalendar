@@ -107,12 +107,19 @@ export type Account = {
 const isKnown = () => hasAccountSignal() || readSignedIn() !== null
 
 async function open(): Promise<Account | null> {
-  if (!hasLocks() || !(isAccountOffered() || isKnown())) return null
-  const { readOffer } = await import("./accountOffer")
+  const known = isKnown()
+  if (!hasLocks() || !(isAccountOffered() || known)) return null
+  const offerModule = import("./accountOffer")
+  // Start loading the connection chunk in parallel when this browser already
+  // has a kept account or sign-in cookie, avoiding a serial chunk waterfall.
+  const connectionModule = known ? import("./accountConnection") : null
+  connectionModule?.catch(() => undefined)
+  const { readOffer } = await offerModule
   const offer = readOffer()
   // The engine is only downloaded for who can use it.
-  if (!isKnown() && !(await offer)?.isOffered) return null
-  const { connectAccount } = await import("./accountConnection")
+  if (!known && !isKnown() && !(await offer)?.isOffered) return null
+  const { connectAccount } = await (connectionModule ??
+    import("./accountConnection"))
   return connectAccount(offer)
 }
 

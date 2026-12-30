@@ -50,10 +50,13 @@ const answerWith = (answer: () => Response) => {
 
 describe("a request about the account", () => {
   it("goes to our API with the token of the session", async () => {
-    const { ask } = await setUp()
+    const { ask, fake } = await setUp()
+    const getSpy = vi.spyOn(fake.redis, "get")
     const tokens = answerWith(() => HttpResponse.json({ status: "none" }))
     expect(await ask()).toEqual({ status: "ok", answer: { status: "none" } })
     expect(tokens).toEqual(["Bearer access-alice-1"])
+    // Session is read and decrypted once, then reused by callAccountApi.
+    expect(getSpy).toHaveBeenCalledOnce()
   })
 
   it("never uses the session of somebody else than the page shows", async () => {

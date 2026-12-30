@@ -236,6 +236,17 @@ export const calendarEvents = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.uid, t.userCalendarId] }),
     index("calendar_events_range_idx").on(t.allDay, t.startsAt, t.endsAt),
+    index("calendar_events_display_uid_idx")
+      .on(t.displayUid)
+      .where(sql`${t.displayUid} is not null`),
+    index("calendar_events_exam_idx")
+      .on(t.endsAt, t.startsAt)
+      .where(sql`${t.type} = 'exam'`),
+    index("calendar_events_title_idx").on(t.title),
+    index("calendar_events_calendar_order_idx").on(
+      t.userCalendarId,
+      t.sourceOrder,
+    ),
   ],
 )
 
@@ -344,6 +355,7 @@ export const activityLogs = sqliteTable(
   (t) => [
     index("activity_logs_created_at_idx").on(t.createdAt),
     index("activity_logs_calendar_id_idx").on(t.calendarId),
+    index("activity_logs_created_at_id_idx").on(t.createdAt, t.id),
   ],
 )
 

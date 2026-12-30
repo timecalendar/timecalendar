@@ -7,6 +7,8 @@ import { Account } from "modules/account/models/account.entity"
 import { ClosedAccount } from "modules/account/models/closed-account.entity"
 import { type EntityManager, Repository } from "typeorm"
 
+const DAY = 24 * 60 * 60 * 1000
+
 export type FoundAccount =
   | { status: "none" }
   | { status: "open"; account: Account }
@@ -48,7 +50,14 @@ export class AccountRepository {
       // Again after inserting: a deletion wins, whatever it waited for. The
       // exception takes the new row back.
       const after = await findIn(manager, login)
-      if (after.status !== "open") throw new AccountException("ACCOUNT_DELETED")
+      if (
+        after.status !== "open" ||
+        (await manager.existsBy(ClosedAccount, {
+          issuer: login.issuer,
+          subject: login.subject,
+        }))
+      )
+        throw new AccountException("ACCOUNT_DELETED")
       return after.account
     })
   }
@@ -58,7 +67,8 @@ export class AccountRepository {
    * An account that was warned is 23 months old, so its first use counts, and
    * takes the warning back.
    */
-  async markUsed(id: string): Promise<void> {
+  async markUsed(id: string, lastUsedAt?: Date): Promise<void> {
+    if (lastUsedAt && lastUsedAt.getTime() > Date.now() - DAY) return
     await this.accounts
       .createQueryBuilder()
       .update()
@@ -70,15 +80,17 @@ export class AccountRepository {
 }
 
 /**
- * `account` first, then `closed_account`: a deletion fills the second when it
- * empties the first, so one that ends in between is still seen.
+ * Checks `account` first and only queries `closed_account` when no open
+ * account exists. A real deletion moves the row from `account` to
+ * `closed_account` atomically in one transaction.
  */
 const findIn = async (
   manager: EntityManager,
   { issuer, subject }: Login,
 ): Promise<FoundAccount> => {
   const account = await manager.findOneBy(Account, { issuer, subject })
+  if (account) return { status: "open", account }
   if (await manager.existsBy(ClosedAccount, { issuer, subject }))
     return { status: "closed" }
-  return account ? { status: "open", account } : { status: "none" }
+  return { status: "none" }
 }

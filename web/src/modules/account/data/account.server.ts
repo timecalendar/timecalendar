@@ -76,7 +76,7 @@ export const askAccount = <T>(
     const session = id && (await sessions.read(id))
     if (!session) return refused("UNAUTHENTICATED")
     if (session.person !== person) return refused("OTHER_ACCOUNT")
-    const answer = await callAccountApi(sessions, id, call)
+    const answer = await callAccountApi(sessions, id, call, session)
     // The login server ended the session.
     if (!answer) return refused("UNAUTHENTICATED")
     if (answer.status !== "ok")

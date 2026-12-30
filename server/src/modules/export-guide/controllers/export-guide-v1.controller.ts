@@ -16,6 +16,7 @@ import {
 } from "modules/export-guide/models/dto/export-guide.dto"
 import { ExportGuideQueryDto } from "modules/export-guide/models/dto/export-guide-query.dto"
 import { ExportGuideService } from "modules/export-guide/services/export-guide.service"
+import { acceptsGzip } from "modules/shared/http/accept-encoding"
 
 @Controller("v1/export-guides")
 @ApiTags("Export Guides")
@@ -49,6 +50,7 @@ export class ExportGuideV1Controller {
   findCatalogue(
     @Query() query: ExportGuideQueryDto,
     @Headers("if-none-match") ifNoneMatch: string | undefined,
+    @Headers("accept-encoding") acceptEncoding: string | undefined,
     @Res() response: Response,
   ): void {
     const representation = this.service.get(
@@ -56,22 +58,35 @@ export class ExportGuideV1Controller {
       query.clientSchema,
       query.catalogueVersion,
     )
-    response.setHeader("ETag", representation.etag)
+    const wantsGzip = acceptsGzip(acceptEncoding)
+    const etag = wantsGzip ? representation.gzipEtag : representation.etag
+    response.setHeader("ETag", etag)
     response.setHeader("Content-Language", representation.locale)
+    if (typeof response.vary === "function") {
+      response.vary("Accept-Encoding")
+    } else {
+      response.setHeader("Vary", "Accept-Encoding")
+    }
     if (
       ifNoneMatch
         ?.split(",")
         .map((value) => value.trim())
-        .includes(representation.etag)
+        .includes(etag)
     ) {
       response.status(304).end()
       return
     }
+    const body = wantsGzip
+      ? representation.gzipBuffer
+      : representation.bodyBuffer
+    if (response.locals) {
+      response.locals.skipCompression = true
+    }
     response.setHeader("Content-Type", "application/json; charset=utf-8")
-    response.setHeader(
-      "Content-Length",
-      Buffer.byteLength(representation.body, "utf8"),
-    )
-    response.status(200).end(representation.body)
+    if (wantsGzip) {
+      response.setHeader("Content-Encoding", "gzip")
+    }
+    response.setHeader("Content-Length", body.byteLength)
+    response.status(200).end(body)
   }
 }

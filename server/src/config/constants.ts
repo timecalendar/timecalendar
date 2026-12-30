@@ -116,6 +116,14 @@ export const API_TOKEN = env.API_TOKEN ?? ""
 
 export const DATABASE_URL = env.DATABASE_URL ?? ""
 export const DATABASE_LOGGING = isEnvTrue(env.DATABASE_LOGGING)
+// Retains pg's default (10) so prod + preprod replicas stay within the shared
+// 97-connection PostgreSQL cluster capacity across all databases; raise via
+// DATABASE_POOL_MAX only when the cluster budget allows it.
+export const DATABASE_POOL_MAX = parsePositiveInt(env.DATABASE_POOL_MAX, 10)
+export const DATABASE_POOL_CONNECTION_TIMEOUT_MS = parsePositiveInt(
+  env.DATABASE_POOL_CONNECTION_TIMEOUT_MS,
+  10_000,
+)
 
 export const RUN_MIGRATIONS = isEnvTrue(env.RUN_MIGRATIONS)
 export const S3_PUBLIC_BUCKET_CLIENT_URL = env.S3_PUBLIC_BUCKET_CLIENT_URL ?? ""

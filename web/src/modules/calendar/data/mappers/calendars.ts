@@ -55,11 +55,16 @@ const text = (value: unknown, max: number): string | null => {
 const asReceived = (value: unknown): string | null =>
   typeof value === "string" && value.trim() ? value : null
 
-/** A valid ISO instant, normalised, or null. */
-export const parseInstant = (value: unknown): string | null => {
+const parseInstantMs = (value: unknown): number | null => {
   if (typeof value !== "string" || value.length > 64) return null
   const time = Date.parse(value)
-  return Number.isFinite(time) ? new Date(time).toISOString() : null
+  return Number.isFinite(time) ? time : null
+}
+
+/** A valid ISO instant, normalised, or null. */
+export const parseInstant = (value: unknown): string | null => {
+  const time = parseInstantMs(value)
+  return time === null ? null : new Date(time).toISOString()
 }
 
 const stringList = (value: unknown): string[] =>
@@ -92,21 +97,22 @@ export function parseCalendarEvent(raw: unknown): CalendarEventData | null {
   if (!isRecord(raw)) return null
   const uid = asReceived(raw.uid)
   const title = asReceived(raw.title)
-  const start = parseInstant(raw.startsAt)
-  const end = parseInstant(raw.endsAt)
-  if (!uid || !title || !start || !end) return null
-  if (Date.parse(end) < Date.parse(start)) return null
+  const startMs = parseInstantMs(raw.startsAt)
+  const endMs = parseInstantMs(raw.endsAt)
+  if (!uid || !title || startMs === null || endMs === null) return null
+  if (endMs < startMs) return null
+  const start = new Date(startMs).toISOString()
+  // A zero-length event still gets a visible block.
+  const end = new Date(
+    endMs === startMs ? startMs + 30 * 60_000 : endMs,
+  ).toISOString()
   const fields = isRecord(raw.fields) ? raw.fields : {}
   return {
     uid,
     title:
       title.length > MAX_TITLE_LENGTH ? text(title, MAX_TITLE_LENGTH)! : title,
     start,
-    // A zero-length event still gets a visible block.
-    end:
-      end === start
-        ? new Date(Date.parse(start) + 30 * 60_000).toISOString()
-        : end,
+    end,
     allDay: raw.allDay === true,
     type: parseType(raw.type),
     color: sanitizeHexColor(raw.color),

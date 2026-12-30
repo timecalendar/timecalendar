@@ -7,6 +7,7 @@ import { compressHttpResponse } from "@/lib/compressResponse.server"
 import { readServerPublicEnv } from "@/lib/env"
 import { answerWithoutLeftSession } from "@/lib/session/leftSession.server"
 import { getSessionServices } from "@/lib/session/services.server"
+import { createSsrHtmlCache } from "@/lib/ssrHtmlCache.server"
 
 /**
  * For the browsers that do not send `Sec-Fetch-Site`. Our own address is a
@@ -47,6 +48,22 @@ const endLeftSession = createMiddleware().server(({ request, next }) =>
   ),
 )
 
+const publicSsrCache = createSsrHtmlCache({
+  isEnabled: () =>
+    !import.meta.env.DEV &&
+    import.meta.env.MODE !== "test" &&
+    !process.env.VITEST,
+})
+
+const cachePublicSsr = createMiddleware().server(({ request, next }) =>
+  publicSsrCache.handle(request, async () => (await next()).response),
+)
+
 export const startInstance = createStart(() => ({
-  requestMiddleware: [refuseOtherSites, compressResponse, endLeftSession],
+  requestMiddleware: [
+    refuseOtherSites,
+    compressResponse,
+    endLeftSession,
+    cachePublicSsr,
+  ],
 }))

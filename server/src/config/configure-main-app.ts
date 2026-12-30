@@ -49,7 +49,18 @@ const configureMainApp = (
       transform: true,
     }),
   )
-  app.use(compression({ level: 1 }))
+  app.use(
+    compression({
+      level: 1,
+      filter: (req, res) => {
+        // Controllers that negotiate encoding themselves (and compute strong
+        // ETags over the exact wire bytes) opt out so the middleware never
+        // re-compresses an identity response into br/deflate under a mismatched ETag.
+        if (res.locals?.skipCompression) return false
+        return compression.filter(req, res)
+      },
+    }),
+  )
   app.use(helmet({ contentSecurityPolicy: false }))
   // The only place that sets CORS. No allowedHeaders: the answer then allows
   // whichever headers the browser asks for, TimeCalendar-Client included.
