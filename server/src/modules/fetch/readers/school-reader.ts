@@ -150,22 +150,9 @@ const lostExamDetails = (
     )
 }
 
-/** Keeps the first of the values that say the same thing. */
-const uniqueByWords = (values: string[]): string[] => {
-  const seen = new Set<string>()
-  return values.filter((value) => {
-    const key = wordsOf(value).join(" ") || value
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-}
-
 /** "Algèbre CM" says nothing more under the class "Algèbre" with its CM tag. */
-const withoutType = (text: string, type: EventType): string =>
-  wordsOf(text)
-    .filter((word) => word !== fold(type))
-    .join(" ")
+const withoutType = (words: string[], foldedType: string): string =>
+  words.filter((word) => word !== foldedType).join(" ")
 
 const describe = (
   groups: string[],
@@ -173,29 +160,48 @@ const describe = (
   shown: { title: string; location: string; teachers: string[] },
   type: EventType,
 ): string => {
-  const said = new Set(
-    [shown.title, shown.location, ...shown.teachers, ...groups].map((text) =>
-      withoutType(text, type),
-    ),
-  )
-  const titleWords = new Set([...wordsOf(shown.title), fold(type), "examen"])
-  const useful = uniqueByWords(notes).filter((note) => {
-    // A note in another alphabet has no word that we can compare.
-    if (wordsOf(note).length === 0) return /\p{L}/u.test(note)
-    const words = withoutType(note, type)
-    return (
+  const foldedType = fold(type)
+  const shownTitleWords = wordsOf(shown.title)
+  const said = new Set<string>([
+    withoutType(shownTitleWords, foldedType),
+    withoutType(wordsOf(shown.location), foldedType),
+  ])
+  for (let i = 0; i < shown.teachers.length; i++) {
+    said.add(withoutType(wordsOf(shown.teachers[i]), foldedType))
+  }
+  for (let i = 0; i < groups.length; i++) {
+    said.add(withoutType(wordsOf(groups[i]), foldedType))
+  }
+  const titleWords = new Set([...shownTitleWords, foldedType, "examen"])
+
+  const seen = new Set<string>()
+  const useful: string[] = []
+  for (let i = 0; i < notes.length; i++) {
+    const note = notes[i]
+    const noteWords = wordsOf(note)
+    const dedupKey = noteWords.join(" ") || note
+    if (seen.has(dedupKey)) continue
+    seen.add(dedupKey)
+
+    if (noteWords.length === 0) {
+      // A note in another alphabet has no word that we can compare.
+      if (/\p{L}/u.test(note)) useful.push(note)
+      continue
+    }
+    const words = withoutType(noteWords, foldedType)
+    if (
       words !== "" &&
       !/^\d{1,4}$/.test(note.trim()) &&
       !said.has(words) &&
-      !wordsOf(note).every((word) => titleWords.has(word))
-    )
-  })
-  return [
-    ...(groups.length > 0
-      ? [`${groups.length > 1 ? "Groupes" : "Groupe"} : ${groups.join(", ")}`]
-      : []),
-    ...useful,
-  ].join("\n")
+      !noteWords.every((word) => titleWords.has(word))
+    ) {
+      useful.push(note)
+    }
+  }
+
+  if (groups.length === 0) return useful.join("\n")
+  const groupLine = `${groups.length > 1 ? "Groupes" : "Groupe"} : ${groups.join(", ")}`
+  return useful.length === 0 ? groupLine : `${groupLine}\n${useful.join("\n")}`
 }
 
 const logger = new Logger("SchoolReader")
@@ -225,76 +231,110 @@ export const withoutPrivateLines = (description: string): string => {
 const isPrivateTitle = (title: string): boolean =>
   title.split(" - ").some(isPrivateNote)
 
+const isEmptyReading = (reading: Reading): boolean => {
+  for (const key in reading) {
+    if (Object.prototype.hasOwnProperty.call(reading, key)) return false
+  }
+  return true
+}
+
+const applyReading = (
+  event: FetcherCalendarEvent,
+  safeReading: Reading | undefined,
+): FetcherCalendarEvent => {
+  // Not an event of the school: a personal calendar stays as it is.
+  if (safeReading !== undefined && isEmptyReading(safeReading)) {
+    const typeTag = TYPE_TAGS[event.type]
+    return typeTag ? { ...event, tags: [...event.tags, typeTag] } : event
+  }
+  const reading = safeReading ?? {}
+
+  const readTitle = reading.title ? squeeze(reading.title) : ""
+  const saysPrivateNote =
+    readTitle !== "" &&
+    isPrivateTitle(readTitle) &&
+    !isPrivateTitle(event.title)
+  const title =
+    readTitle !== "" && namesSomething(readTitle) && !saysPrivateNote
+      ? readTitle
+      : event.title
+  const location =
+    reading.location === undefined ? event.location : squeeze(reading.location)
+  const isRenamed = title !== event.title || location !== event.location
+
+  let type: EventType
+  if (reading.type === EventType.EXAM) {
+    const writtenTitle = fold(event.title)
+    type = NOT_A_TEST.some((about) => about.test(writtenTitle))
+      ? typeWithoutTest(writtenTitle)
+      : EventType.EXAM
+  } else {
+    type = reading.type ?? event.type
+  }
+  const typeTag = TYPE_TAGS[type]
+  const labels =
+    reading.labels && reading.labels.length > 0
+      ? unique(reading.labels).map(labelTag)
+      : []
+
+  const teachers = reading.teachers
+    ? unique(reading.teachers.map(squeeze)).filter(canBeTeacher)
+    : event.teachers
+
+  const groups: string[] = []
+  if (reading.groups && reading.groups.length > 0) {
+    const titleWords = wordsOf(title).join(" ")
+    const seenGroups = new Set<string>()
+    for (let i = 0; i < reading.groups.length; i++) {
+      const squeezed = squeeze(reading.groups[i])
+      if (!squeezed) continue
+      const groupWords = wordsOf(squeezed).join(" ")
+      const key = groupWords || squeezed
+      if (seenGroups.has(key)) continue
+      seenGroups.add(key)
+      if (groupWords !== titleWords) groups.push(squeezed)
+    }
+  }
+
+  const notes = reading.notes?.filter((note) => !isPrivateNote(note))
+  const examDetails =
+    type === EventType.EXAM && notes
+      ? lostExamDetails(
+          event.title,
+          [title, ...teachers, ...notes, ...groups].join(" "),
+          reading.labels ?? [],
+        )
+      : []
+
+  return {
+    ...event,
+    title,
+    location,
+    type,
+    teachers,
+    tags:
+      typeTag || labels.length > 0
+        ? [...event.tags, ...(typeTag ? [typeTag] : []), ...labels]
+        : [...event.tags],
+    description: notes
+      ? describe(
+          groups,
+          examDetails.length > 0 ? [...examDetails, ...notes] : notes,
+          { title, location, teachers },
+          type,
+        )
+      : withoutPrivateLines(event.description),
+    fields: reading.canceled
+      ? { ...event.fields, canceled: true }
+      : event.fields,
+    ...(isRenamed
+      ? { source: { title: event.title, location: event.location } }
+      : {}),
+  }
+}
+
 /** Puts what a reader found in the event, the same way for every school. */
 export const readWith =
   (reader: SchoolReader): EventTransformPipe =>
-  (event) => {
-    const safeReading = readSafely(reader, event)
-    const reading = safeReading ?? {}
-    // Not an event of the school: a personal calendar stays as it is.
-    const isPersonal =
-      safeReading !== undefined && Object.keys(reading).length === 0
-
-    const readTitle = squeeze(reading.title ?? "")
-    const saysPrivateNote =
-      isPrivateTitle(readTitle) && !isPrivateTitle(event.title)
-    const title =
-      namesSomething(readTitle) && !saysPrivateNote ? readTitle : event.title
-    const location =
-      reading.location === undefined
-        ? event.location
-        : squeeze(reading.location)
-    const isRenamed = title !== event.title || location !== event.location
-
-    const writtenTitle = fold(event.title)
-    const type =
-      reading.type === EventType.EXAM &&
-      NOT_A_TEST.some((about) => about.test(writtenTitle))
-        ? typeWithoutTest(writtenTitle)
-        : (reading.type ?? event.type)
-    const typeTag = TYPE_TAGS[type]
-    const labels = unique(reading.labels ?? []).map(labelTag)
-
-    const teachers = reading.teachers
-      ? unique(reading.teachers.map(squeeze)).filter(canBeTeacher)
-      : event.teachers
-
-    const titleWords = wordsOf(title).join(" ")
-    const groups = uniqueByWords(
-      (reading.groups ?? []).map(squeeze).filter(Boolean),
-    ).filter((group) => wordsOf(group).join(" ") !== titleWords)
-    const notes = reading.notes?.filter((note) => !isPrivateNote(note))
-    const examDetails =
-      type === EventType.EXAM && notes
-        ? lostExamDetails(
-            event.title,
-            [title, ...teachers, ...notes, ...groups].join(" "),
-            reading.labels ?? [],
-          )
-        : []
-
-    return {
-      ...event,
-      title,
-      location,
-      type,
-      teachers,
-      tags: [...event.tags, ...(typeTag ? [typeTag] : []), ...labels],
-      description: notes
-        ? describe(
-            groups,
-            [...examDetails, ...notes],
-            { title, location, teachers },
-            type,
-          )
-        : isPersonal
-          ? event.description
-          : withoutPrivateLines(event.description),
-      fields: reading.canceled
-        ? { ...event.fields, canceled: true }
-        : event.fields,
-      ...(isRenamed
-        ? { source: { title: event.title, location: event.location } }
-        : {}),
-    }
-  }
+  (event) =>
+    applyReading(event, readSafely(reader, event))

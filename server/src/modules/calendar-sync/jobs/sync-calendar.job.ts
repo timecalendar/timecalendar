@@ -40,7 +40,9 @@ export class SyncCalendarJob implements JobProcessorInterface {
     if (!calendar) return
 
     try {
-      await this.calendarSyncService.sync(calendar)
+      await this.calendarSyncService.sync(calendar, {
+        returnFullEntity: false,
+      })
     } catch (error) {
       if (
         error instanceof CalendarSyncFailure &&

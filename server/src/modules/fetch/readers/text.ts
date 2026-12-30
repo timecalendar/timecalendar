@@ -1,15 +1,21 @@
 /** Small text tools that every school reader shares. */
 
+// eslint-disable-next-line no-control-regex
+const NON_ASCII = /[^\x00-\x7f]/
+const COMBINING_MARKS = /[\u0300-\u036f]/g
+
 /** Lower case, without accents, to compare words. */
-export const fold = (text: string): string =>
-  text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+export const fold = (text: string): string => {
+  if (!text) return ""
+  const lower = text.toLowerCase()
+  return NON_ASCII.test(lower)
+    ? lower.normalize("NFD").replace(COMBINING_MARKS, "")
+    : lower
+}
 
 /** One space between words, none around. */
 export const squeeze = (text: string): string =>
-  text.replace(/\s+/g, " ").trim()
+  text ? text.replace(/\s+/g, " ").trim() : ""
 
 /** The lines of a text that hold something, squeezed. */
 export const linesOf = (text: string): string[] =>

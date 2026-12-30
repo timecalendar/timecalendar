@@ -8,6 +8,100 @@ import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { idToEntity } from "modules/shared/utils/typeorm/id-to-entity"
 import { DeepPartial, EntityManager, Repository } from "typeorm"
 
+const toJsonComparable = (value: unknown): unknown =>
+  value instanceof Date
+    ? Number.isNaN(value.getTime())
+      ? null
+      : value.toISOString()
+    : value
+
+const areJsonValuesEqual = (a: unknown, b: unknown): boolean => {
+  const left = toJsonComparable(a)
+  const right = toJsonComparable(b)
+  if (left === right) return true
+  if (
+    left === null ||
+    right === null ||
+    typeof left !== "object" ||
+    typeof right !== "object"
+  ) {
+    return false
+  }
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false
+    for (let i = 0; i < left.length; i++) {
+      if (!areJsonValuesEqual(left[i], right[i])) return false
+    }
+    return true
+  }
+  if (Array.isArray(right)) return false
+
+  const leftObj = left as Record<string, unknown>
+  const rightObj = right as Record<string, unknown>
+
+  for (const key in leftObj) {
+    if (!Object.prototype.hasOwnProperty.call(leftObj, key)) continue
+    const lVal = leftObj[key]
+    if (lVal === undefined) continue
+    if (!areJsonValuesEqual(lVal, rightObj[key])) return false
+  }
+  for (const key in rightObj) {
+    if (!Object.prototype.hasOwnProperty.call(rightObj, key)) continue
+    const rVal = rightObj[key]
+    if (rVal === undefined) continue
+    if (leftObj[key] === undefined) return false
+  }
+  return true
+}
+
+const areEventObjectsEqual = (stored: unknown, incoming: unknown): boolean => {
+  if (
+    stored === null ||
+    incoming === null ||
+    typeof stored !== "object" ||
+    typeof incoming !== "object" ||
+    Array.isArray(stored) ||
+    Array.isArray(incoming)
+  ) {
+    return false
+  }
+  const leftObj = stored as Record<string, unknown>
+  const rightObj = incoming as Record<string, unknown>
+
+  for (const key in leftObj) {
+    if (key === "exportedAt") continue
+    if (!Object.prototype.hasOwnProperty.call(leftObj, key)) continue
+    const lVal = leftObj[key]
+    if (lVal === undefined) continue
+    if (!areJsonValuesEqual(lVal, rightObj[key])) return false
+  }
+  for (const key in rightObj) {
+    if (key === "exportedAt") continue
+    if (!Object.prototype.hasOwnProperty.call(rightObj, key)) continue
+    const rVal = rightObj[key]
+    if (rVal === undefined) continue
+    if (leftObj[key] === undefined) return false
+  }
+  return true
+}
+
+/**
+ * Compares persisted raw JSON events against incoming `CalendarEvent[]`
+ * across every rendered and stored property except `exportedAt`.
+ */
+export const areCalendarEventsContentEqual = (
+  existingRaw: unknown,
+  incoming: unknown,
+): boolean => {
+  if (!Array.isArray(existingRaw) || !Array.isArray(incoming)) return false
+  const len = existingRaw.length
+  if (len !== incoming.length) return false
+  for (let i = 0; i < len; i++) {
+    if (!areEventObjectsEqual(existingRaw[i], incoming[i])) return false
+  }
+  return true
+}
+
 @Injectable()
 export class CalendarContentRepository {
   constructor(
@@ -41,7 +135,7 @@ export class CalendarContentRepository {
       previousContent: CalendarContent | null,
     ) => Promise<void>,
   ) {
-    const eventsJson = JSON.stringify(calendarContent.events ?? [])
+    const incomingEvents = (calendarContent.events ?? []) as CalendarEvent[]
 
     return this.repository.manager.transaction(async (manager) => {
       if (typeof manager.query !== "function") {
@@ -78,15 +172,25 @@ export class CalendarContentRepository {
         : null
 
       let savedId: string
+      let savedEvents = incomingEvents
       if (existingRow) {
-        await manager.query(
-          `UPDATE "calendar_content"
-           SET "events" = $1::json
-           WHERE "id" = $2`,
-          [eventsJson, existingRow.id],
-        )
         savedId = existingRow.id
+        // Skip the multi-MB JSON rewrite when every event field (excluding
+        // `exportedAt`) is identical: avoids WAL/TOAST bloat and preserves
+        // `(ctid, xmin)` so downstream read caches stay warm.
+        if (areCalendarEventsContentEqual(existingRow.events, incomingEvents)) {
+          savedEvents = previousContent!.events
+        } else {
+          const eventsJson = JSON.stringify(incomingEvents)
+          await manager.query(
+            `UPDATE "calendar_content"
+             SET "events" = $1::json
+             WHERE "id" = $2`,
+            [eventsJson, existingRow.id],
+          )
+        }
       } else {
+        const eventsJson = JSON.stringify(incomingEvents)
         const inserted: { id: string }[] = await manager.query(
           `INSERT INTO "calendar_content" ("calendarId", "events")
            VALUES ($1, $2::json)
@@ -101,7 +205,7 @@ export class CalendarContentRepository {
       return Object.assign(new CalendarContent(), {
         id: savedId,
         calendarId,
-        events: calendarContent.events as CalendarEvent[],
+        events: savedEvents,
       })
     })
   }

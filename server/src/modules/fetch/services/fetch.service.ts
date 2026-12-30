@@ -98,6 +98,6 @@ export class FetchService {
       !strategy.isMatchingUrl(calendarSource)
     const readingStrategy = isElsewhere ? genericStrategy : strategy
     const rawEvents = await readingStrategy.fetchEvents(transformedUrl, context)
-    return readingStrategy.transformEvents(rawEvents)
+    return readingStrategy.transformEventsAsync(rawEvents)
   }
 }

@@ -120,5 +120,53 @@ describe("SchoolStrategy", () => {
         },
       ])
     })
+
+    it("transformEventsAsync matches transformEvents and keeps timeout protection", async () => {
+      expect(await strategy.transformEventsAsync([event])).toEqual(
+        strategy.transformEvents([event]),
+      )
+
+      const slowStrategy = new SchoolStrategy({
+        school: "generic",
+        reader: ({ title }) => ({
+          title: /^(?:a+)+$/.test(title) ? "" : "Algèbre",
+        }),
+      })
+      const events = ["one", `${"a".repeat(60)}!`, "three"].map((title) =>
+        fetcherCalendarEventFactory.build({
+          title,
+          description: "TEST est malade\nL1",
+        }),
+      )
+
+      const shown = await slowStrategy.transformEventsAsync(events)
+      expect(shown.map(({ title }) => title)).toEqual([
+        "Algèbre",
+        events[1].title,
+        "three",
+      ])
+      expect(shown.map(({ description }) => description)).toEqual([
+        "L1",
+        "L1",
+        "L1",
+      ])
+    })
+
+    it("transformEventsAsync completes cleanly even under fake timers with large batches", async () => {
+      jest.useFakeTimers({ now: new Date("2026-09-01T08:00:00Z") })
+      try {
+        const batch = Array.from({ length: 200 }, (_, i) =>
+          fetcherCalendarEventFactory.build({
+            uid: `evt-${i}`,
+            title: `MATH101 Algèbre ${i}`,
+          }),
+        )
+        const result = await strategy.transformEventsAsync(batch)
+        expect(result).toHaveLength(200)
+        expect(result[0].title).toBe("Algèbre 0")
+      } finally {
+        jest.useRealTimers()
+      }
+    })
   })
 })

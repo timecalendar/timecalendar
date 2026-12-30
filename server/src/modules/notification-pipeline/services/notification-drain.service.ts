@@ -9,6 +9,7 @@ import {
   NotificationOutboxRepository,
 } from "modules/notification-pipeline/repositories/notification-outbox.repository"
 import { NotificationFrequency } from "modules/notification-subscription/models/notification-frequency.enum"
+import { NotifyUserOptions } from "modules/notifier/models/notifier"
 import { NotifierService } from "modules/notifier/services/notifier.service"
 
 export const DRAIN_BATCH_SIZE = 500
@@ -39,6 +40,9 @@ export class NotificationDrainService {
       bySubscription.set(row.subscriptionId, group)
     }
 
+    const drainedAt = now()
+    const notifications: NotifyUserOptions[] = []
+
     for (const [subscriptionId, group] of bySubscription) {
       // Deactivated or token-less subscriptions get no push; their rows are
       // still deleted by the caller so they never clog the outbox.
@@ -48,19 +52,23 @@ export class NotificationDrainService {
       const merged = mergeCalendarChanges(
         group.map((row) => row.calendarChange),
       )
-      const changes = filterByDaysAhead(merged, nbDaysAhead, now())
+      const changes = filterByDaysAhead(merged, nbDaysAhead, drainedAt)
 
       const calendarIds = Array.from(
         new Set(group.map((row) => row.calendarId).filter(Boolean)),
       )
 
-      await this.notifierService.notifyUser({
+      notifications.push({
         recipient: { type: "fcm", token },
         data: {
           type: "calendar_changed",
           payload: { subscriptionId, calendarIds, changes, locale, timezone },
         },
       })
+    }
+
+    if (notifications.length > 0) {
+      await this.notifierService.notifyUsers(notifications)
     }
   }
 }

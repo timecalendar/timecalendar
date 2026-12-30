@@ -1,4 +1,4 @@
-import { QueueService } from "@lyrolab/nest-shared/queue"
+import { QueueBulkJob, QueueService } from "@lyrolab/nest-shared/queue"
 import {
   SEND_PUSH_JOB,
   SendPushJobData,
@@ -11,6 +11,28 @@ import {
 import { Notifier } from "modules/notifier/models/notifier.interface"
 import { buildCalendarChangedPush } from "modules/notifier/notifiers/fcm-push-builder"
 
+export const buildFcmCalendarChangedJob = (
+  recipient: FcmNotifierRecipient,
+  payload: OnCalendarChangedPayload,
+): QueueBulkJob | null => {
+  const push = buildCalendarChangedPush(payload)
+  if (!push) return null
+
+  const data: SendPushJobData = {
+    subscriptionId: payload.subscriptionId,
+    token: recipient.token,
+    ...(payload.calendarIds && payload.calendarIds.length > 0
+      ? { calendarIds: payload.calendarIds }
+      : {}),
+    push,
+  }
+  return {
+    name: SEND_PUSH_JOB,
+    data,
+    opts: sendPushJobOptions,
+  }
+}
+
 export class FcmNotifier implements Notifier {
   constructor(
     private readonly queueService: QueueService,
@@ -18,17 +40,9 @@ export class FcmNotifier implements Notifier {
   ) {}
 
   async onCalendarChanged(payload: OnCalendarChangedPayload): Promise<void> {
-    const push = buildCalendarChangedPush(payload)
-    if (!push) return
+    const job = buildFcmCalendarChangedJob(this.recipient, payload)
+    if (!job) return
 
-    const data: SendPushJobData = {
-      subscriptionId: payload.subscriptionId,
-      token: this.recipient.token,
-      ...(payload.calendarIds && payload.calendarIds.length > 0
-        ? { calendarIds: payload.calendarIds }
-        : {}),
-      push,
-    }
-    await this.queueService.add(SEND_PUSH_JOB, data, sendPushJobOptions)
+    await this.queueService.add(job.name, job.data, job.opts)
   }
 }
