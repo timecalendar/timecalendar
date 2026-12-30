@@ -1,5 +1,5 @@
-import { memo } from "react"
 import { RepeatSymbol } from "@timecalendar/design/components"
+import { memo } from "react"
 import { i18n } from "@/lib/i18n"
 import { eventColorVars } from "../business/eventStyle"
 import type { WorkspaceEvent } from "../types"

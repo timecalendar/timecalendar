@@ -2,16 +2,18 @@ import EventAvailableRounded from "@mui/icons-material/EventAvailableRounded"
 import Box from "@mui/material/Box"
 import CircularProgress from "@mui/material/CircularProgress"
 import Typography from "@mui/material/Typography"
-import { useMemo } from "react"
+import { memo, useMemo } from "react"
+import { useTranslation } from "react-i18next"
 import { SuspenseErrorBoundary } from "@/components/SuspenseErrorBoundary"
 import { eventsInRange, viewRange } from "../business/dateHelpers"
 import { findOtherWeek, type TimetableEvents } from "../business/eventDates"
 import type { CalendarViewMode, WorkspaceEvent } from "../types"
 import { AgendaViewUI } from "./AgendaViewUI"
+import { LiveAgendaView } from "./LiveAgendaView"
+import { LiveMobileDayView } from "./MobileDayView/LiveMobileDayView"
 import { MobileDayView } from "./MobileDayView/MobileDayView"
-import { WeekJumpButtonUI } from "./WeekJumpButtonUI"
 import { DownloadedGrid, GRID_KEY } from "./TimedCalendarGrid/DownloadedGrid"
-import { useTranslation } from "react-i18next"
+import { WeekJumpButtonUI } from "./WeekJumpButtonUI"
 
 export type CalendarViewportUIProps = {
   /** What the week of `anchorDate` shows. */
@@ -21,7 +23,8 @@ export type CalendarViewportUIProps = {
   /** The view actually drawn (phones draw the day view for every timed view). */
   view: CalendarViewMode
   anchorDate: Date
-  now: Date
+  /** Optional explicit clock; when omitted, only views that need it subscribe to `useNow()`. */
+  now?: Date
   mobile: boolean
   showCalendar: boolean
   onSelectEvent: (event: WorkspaceEvent) => void
@@ -32,7 +35,7 @@ export type CalendarViewportUIProps = {
  * The calendar body of the workspace: the agenda, the phone day timeline or
  * the desktop timed grid, with a way out of an empty week.
  */
-export function CalendarViewportUI({
+export const CalendarViewportUI = memo(function CalendarViewportUI({
   weekEvents,
   events,
   view,
@@ -54,7 +57,7 @@ export function CalendarViewportUI({
   )
 
   if (view === "agenda")
-    return (
+    return now ? (
       <AgendaViewUI
         events={weekEvents}
         jumpTarget={jumpTarget}
@@ -64,15 +67,33 @@ export function CalendarViewportUI({
         onJumpTo={onJumpTo}
         showCalendar={showCalendar}
       />
+    ) : (
+      <LiveAgendaView
+        events={weekEvents}
+        jumpTarget={jumpTarget}
+        anchorDate={anchorDate}
+        onSelectEvent={onSelectEvent}
+        onJumpTo={onJumpTo}
+        showCalendar={showCalendar}
+      />
     )
 
   if (mobile)
-    return (
+    return now ? (
       <MobileDayView
         events={weekEvents}
         jumpTarget={jumpTarget}
         anchorDate={anchorDate}
         now={now}
+        onSelectDate={onJumpTo}
+        onSelectEvent={onSelectEvent}
+        showCalendar={showCalendar}
+      />
+    ) : (
+      <LiveMobileDayView
+        events={weekEvents}
+        jumpTarget={jumpTarget}
+        anchorDate={anchorDate}
         onSelectDate={onJumpTo}
         onSelectEvent={onSelectEvent}
         showCalendar={showCalendar}
@@ -136,4 +157,4 @@ export function CalendarViewportUI({
       )}
     </Box>
   )
-}
+})

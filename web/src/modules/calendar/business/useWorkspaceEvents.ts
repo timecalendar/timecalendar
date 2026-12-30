@@ -86,11 +86,15 @@ export function useWorkspaceEvents(editedTasks: readonly Task[] = NO_TASKS) {
         raw,
         subjects,
         examOverrides,
-        (event) => marks.marksOf(event)?.exam,
+        marks.marked.length === 0
+          ? undefined
+          : (event) => marks.marksOf(event)?.exam,
       ),
     [subjects, examOverrides, marks],
   )
   const classes = useMemo(() => {
+    if (hiddenSubjects.length === 0 && marks.marked.length === 0)
+      return restyle(rawEvents)
     const isHidden = hiddenTest(hiddenSubjects, marks)
     return restyle(rawEvents.filter((event) => !isHidden(event)))
   }, [rawEvents, hiddenSubjects, marks, restyle])
@@ -160,11 +164,18 @@ export function useWorkspaceEvents(editedTasks: readonly Task[] = NO_TASKS) {
     [hiddenSubjects, distinctSubjects, restyle, marks, calendars],
   )
 
-  const visibleCalendars = calendars.filter((calendar) => calendar.visible)
+  const visibleCalendars = useMemo(
+    () => calendars.filter((calendar) => calendar.visible),
+    [calendars],
+  )
   const workspaceName =
     visibleCalendars.length === 1
       ? visibleCalendars[0]!.name
       : DEFAULT_CALENDAR_NAME
+  const openTaskCount = useMemo(
+    () => savedTasks.filter(({ done }) => !done).length,
+    [savedTasks],
+  )
 
   return {
     calendars,
@@ -172,7 +183,7 @@ export function useWorkspaceEvents(editedTasks: readonly Task[] = NO_TASKS) {
     tasks,
     /** The classes and events that have tasks, hidden ones too. */
     taskEvents,
-    openTaskCount: savedTasks.filter(({ done }) => !done).length,
+    openTaskCount,
     /**
      * A calendar, an event of the student's own, or a task that is left once its
      * calendar is removed: there is a timetable.

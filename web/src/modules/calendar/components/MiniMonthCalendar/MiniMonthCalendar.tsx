@@ -1,7 +1,7 @@
 import Box from "@mui/material/Box"
 import { addDays, addMonths, format, isSameMonth, startOfMonth } from "date-fns"
 import { fr } from "date-fns/locale"
-import { useMemo, useState } from "react"
+import { memo, useMemo, useState } from "react"
 import {
   busyDayKeys,
   formatDayKey,
@@ -27,7 +27,7 @@ export type MiniMonthCalendarProps = {
  * A Monday-first month grid: today ringed, the active week tinted, a dot under
  * days with courses. Remount it (key) to follow the anchor to another month.
  */
-export function MiniMonthCalendar({
+export const MiniMonthCalendar = memo(function MiniMonthCalendar({
   anchorDate,
   now,
   events,
@@ -132,4 +132,4 @@ export function MiniMonthCalendar({
       </Box>
     </Box>
   )
-}
+})

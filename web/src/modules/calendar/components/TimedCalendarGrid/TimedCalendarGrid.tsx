@@ -8,6 +8,7 @@ import FullCalendar, {
 import frLocale from "@fullcalendar/react/locales/fr"
 import Box from "@mui/material/Box"
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -56,7 +57,7 @@ const readWorkspaceEvent = (
   extendedProps?.workspaceEvent as WorkspaceEvent | undefined
 
 /** The week / 5-day / day timed grid. */
-export function TimedCalendarGrid({
+export const TimedCalendarGrid = memo(function TimedCalendarGrid({
   events,
   view,
   anchorDate,
@@ -184,4 +185,4 @@ export function TimedCalendarGrid({
       />
     </Box>
   )
-}
+})
