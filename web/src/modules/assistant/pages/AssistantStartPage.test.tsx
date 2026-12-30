@@ -21,6 +21,11 @@ import AssistantPage from "./AssistantPage"
 import AssistantStartPage from "./AssistantStartPage"
 import AssistantStepPage from "./AssistantStepPage"
 
+vi.mock(
+  "@tanstack/react-start",
+  () => import("@/modules/calendar/testing/serverFnStub"),
+)
+
 const API_URL = "http://api.test"
 
 const schoolDto = {
