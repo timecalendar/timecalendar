@@ -4,7 +4,9 @@ import {
   QueueBulkJob,
   QueueService,
 } from "@lyrolab/nest-shared/queue"
+import { getQueueToken } from "@nestjs/bullmq"
 import { Injectable } from "@nestjs/common"
+import { ModuleRef } from "@nestjs/core"
 import { Job, JobsOptions, Queue } from "bullmq"
 import { createHash } from "node:crypto"
 import { BACKGROUND_REFRESH_ENABLED } from "config/constants"
@@ -50,7 +52,6 @@ type RedisPipelineLike = {
 
 type RedisClientLike = {
   pipeline: () => RedisPipelineLike
-  del: (...keys: string[]) => Promise<number>
 }
 
 /**
@@ -68,6 +69,7 @@ export class DailyRefreshJob implements JobProcessorInterface {
   constructor(
     private readonly queueService: QueueService,
     private readonly subscriptionService: NotificationSubscriptionService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   async process({ data }: Job<DailyRefreshJobData>) {
@@ -83,11 +85,7 @@ export class DailyRefreshJob implements JobProcessorInterface {
     )
 
     const day = at.toISOString().slice(0, 10)
-    const {
-      items: unclaimed,
-      claimedKeys,
-      redis,
-    } = await this.claimDailyTokens(page, day)
+    const unclaimed = await this.claimDailyTokens(page, day)
 
     if (unclaimed.length > 0) {
       const push = buildDailyRefreshPush()
@@ -121,14 +119,11 @@ export class DailyRefreshJob implements JobProcessorInterface {
         })
       }
 
-      try {
-        await this.queueService.addBulk(bulkJobs)
-      } catch (error) {
-        if (redis && claimedKeys.length > 0) {
-          await redis.del(...claimedKeys).catch(() => undefined)
-        }
-        throw error
-      }
+      // BullMQ's `addBulk` uses a non-transactional pipeline, so a partial
+      // failure or timeout can leave earlier batches already enqueued. Keep
+      // the per-token claims intact on error rather than deleting them and
+      // risking duplicate daily pushes on the 04:30 run.
+      await this.queueService.addBulk(bulkJobs)
     }
 
     if (page.length < DAILY_REFRESH_PAGE_SIZE) return
@@ -146,6 +141,18 @@ export class DailyRefreshJob implements JobProcessorInterface {
     )
   }
 
+  private getNotificationsQueue(): Queue | null {
+    try {
+      return (
+        this.moduleRef.get<Queue>(getQueueToken(NOTIFICATIONS_QUEUE), {
+          strict: false,
+        }) ?? null
+      )
+    } catch {
+      return null
+    }
+  }
+
   /**
    * Atomically claims each FCM token once per UTC day in Redis (scoped to the
    * BullMQ queue prefix) so a re-subscribed phone or shifted page between the
@@ -154,20 +161,12 @@ export class DailyRefreshJob implements JobProcessorInterface {
   private async claimDailyTokens(
     page: BackgroundSubscription[],
     day: string,
-  ): Promise<{
-    items: BackgroundSubscription[]
-    claimedKeys: string[]
-    redis: RedisClientLike | null
-  }> {
-    if (page.length === 0) {
-      return { items: [], claimedKeys: [], redis: null }
-    }
+  ): Promise<BackgroundSubscription[]> {
+    if (page.length === 0) return []
 
-    const queue = (
-      this.queueService as unknown as { queues?: Map<string, Queue> }
-    )?.queues?.get(NOTIFICATIONS_QUEUE)
+    const queue = this.getNotificationsQueue()
     if (!queue) {
-      return { items: page, claimedKeys: [], redis: null }
+      return page
     }
 
     const redis = (await queue.client) as unknown as RedisClientLike
@@ -182,19 +181,25 @@ export class DailyRefreshJob implements JobProcessorInterface {
     }
     const results = await pipe.exec()
     if (!results) {
-      return { items: page, claimedKeys: [], redis: null }
+      throw new Error("Redis pipeline aborted while claiming daily push tokens")
     }
 
     const items: BackgroundSubscription[] = []
-    const claimedKeys: string[] = []
     for (let i = 0; i < page.length; i++) {
       const entry = results[i]
-      if (entry && !entry[0] && entry[1] === "OK") {
+      if (!entry) {
+        throw new Error(
+          "Incomplete Redis pipeline response while claiming daily push tokens",
+        )
+      }
+      if (entry[0]) {
+        throw entry[0]
+      }
+      if (entry[1] === "OK") {
         items.push(page[i])
-        claimedKeys.push(keys[i])
       }
     }
-    return { items, claimedKeys, redis }
+    return items
   }
 }
 

@@ -101,22 +101,28 @@ export class SendPushBatchJob implements JobProcessorInterface {
       }
     }
 
-    await deliverGroup(withWake, true)
-    await deliverGroup(withoutWake, false)
-
-    if (deadSubscriptionIds.length > 0) {
-      if (typeof this.subscriptionService.deleteSubscriptions === "function") {
-        await this.subscriptionService.deleteSubscriptions(deadSubscriptionIds)
-      } else {
-        await Promise.all(
-          deadSubscriptionIds.map((id) =>
-            this.subscriptionService.deleteSubscription(id),
-          ),
-        )
+    try {
+      await deliverGroup(withWake, true)
+      await deliverGroup(withoutWake, false)
+    } finally {
+      if (deadSubscriptionIds.length > 0) {
+        if (
+          typeof this.subscriptionService.deleteSubscriptions === "function"
+        ) {
+          await this.subscriptionService.deleteSubscriptions(
+            deadSubscriptionIds,
+          )
+        } else {
+          await Promise.all(
+            deadSubscriptionIds.map((id) =>
+              this.subscriptionService.deleteSubscription(id),
+            ),
+          )
+        }
       }
     }
 
-    if (!isSilent && firstTransientError) {
+    if (firstTransientError) {
       throw firstTransientError instanceof Error
         ? firstTransientError
         : new Error(

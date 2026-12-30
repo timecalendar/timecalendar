@@ -31,6 +31,7 @@ import { CalendarContent } from "modules/calendar/models/calendar-content.entity
 import { CalendarRefresh } from "modules/calendar/models/calendar-refresh.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { CalendarContentRepository } from "modules/calendar/repositories/calendar-content.repository"
+import { CalendarRefreshRepository } from "modules/calendar/repositories/calendar-refresh.repository"
 import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
 import { FetcherCalendarEvent } from "modules/fetch/models/event.model"
 import { schoolFactory } from "modules/school/factories/school.factory"
@@ -209,6 +210,42 @@ describe("CalendarSyncService", () => {
 
       // Creation is not an update: no change detection, no CalendarLog
       expect(await findCalendarLogs(calendar.id)).toHaveLength(0)
+    })
+
+    it("still commits calendar creation when calendar_refresh tracking fails", async () => {
+      const refreshRepository = app.get(CalendarRefreshRepository)
+      const recordSuccessSpy = jest
+        .spyOn(refreshRepository, "recordSuccess")
+        .mockRejectedValueOnce(
+          new Error("canceling statement due to lock timeout"),
+        )
+
+      try {
+        const created = await service.createCalendar({
+          url: "https://www.google.com/calendar/ical/",
+          schoolName: "My school",
+          name: "Resilient Calendar",
+          customData: null,
+        })
+
+        expect(recordSuccessSpy).toHaveBeenCalledTimes(1)
+        const calendar = await dataSource
+          .getRepository(Calendar)
+          .findOneByOrFail({ token: created.token })
+        expect(calendar.name).toBe("Resilient Calendar")
+
+        const contents = await dataSource
+          .getRepository(CalendarContent)
+          .findBy({ calendar: { id: calendar.id } })
+        expect(contents).toHaveLength(1)
+
+        const subjects = await dataSource
+          .getRepository(CalendarSubject)
+          .findBy({ calendar: { id: calendar.id } })
+        expect(subjects).toHaveLength(1)
+      } finally {
+        recordSuccessSpy.mockRestore()
+      }
     })
 
     it("creates a calendar with a custom school", async () => {

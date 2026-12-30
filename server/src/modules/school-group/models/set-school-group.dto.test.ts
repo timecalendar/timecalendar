@@ -1,4 +1,5 @@
 import { BadRequestException } from "@nestjs/common"
+import { MAX_SCHOOL_GROUP_TREE_DEPTH } from "modules/school-group/models/school-group-item"
 import { SetSchoolGroupDto } from "modules/school-group/models/set-school-group.dto"
 import { CustomValidationPipe } from "modules/shared/pipes/custom-validation.pipe"
 
@@ -40,25 +41,85 @@ describe("SetSchoolGroupDto validation (IsSchoolGroupTree)", () => {
     ).resolves.toMatchObject({ groups: [] })
   })
 
-  it("validates deep trees without stack overflow", async () => {
-    let current: Record<string, unknown> = {
-      text: "Leaf",
-      value: "leaf",
-      children: [],
-    }
-    for (let depth = 0; depth < 600; depth++) {
-      current = {
-        text: `Level ${depth}`,
-        value: String(depth),
-        children: [current],
+  it("accepts trees up to MAX_SCHOOL_GROUP_TREE_DEPTH and rejects deeper trees without stack overflow", async () => {
+    const buildChain = (depth: number) => {
+      let current: Record<string, unknown> = {
+        text: "Leaf",
+        value: "leaf",
+        children: [],
       }
+      for (let level = 1; level < depth; level++) {
+        current = {
+          text: `Level ${level}`,
+          value: String(level),
+          children: [current],
+        }
+      }
+      return current
     }
 
-    const result = await validate({
-      groups: [current],
+    const atLimit = await validate({
+      groups: [buildChain(MAX_SCHOOL_GROUP_TREE_DEPTH)],
       icalUrl: "https://ade.example.fr/cal.jsp",
     })
-    expect(result.groups).toHaveLength(1)
+    expect(atLimit.groups).toHaveLength(1)
+
+    await expect(
+      validate({
+        groups: [buildChain(MAX_SCHOOL_GROUP_TREE_DEPTH + 1)],
+        icalUrl: "https://ade.example.fr/cal.jsp",
+      }),
+    ).rejects.toThrow(BadRequestException)
+
+    await expect(
+      validate({
+        groups: [buildChain(600)],
+        icalUrl: "https://ade.example.fr/cal.jsp",
+      }),
+    ).rejects.toThrow(BadRequestException)
+  })
+
+  it("rejects cyclic and shared-object school group trees", async () => {
+    const selfCycle: Record<string, unknown> = {
+      text: "Self",
+      value: "1",
+      children: [],
+    }
+    selfCycle.children = [selfCycle]
+    await expect(
+      validate({
+        groups: [selfCycle],
+        icalUrl: "https://ade.example.fr/cal.jsp",
+      }),
+    ).rejects.toThrow(BadRequestException)
+
+    const nodeA: Record<string, unknown> = {
+      text: "A",
+      value: "a",
+      children: [],
+    }
+    const nodeB: Record<string, unknown> = {
+      text: "B",
+      value: "b",
+      children: [nodeA],
+    }
+    nodeA.children = [nodeB]
+    await expect(
+      validate({
+        groups: [nodeA],
+        icalUrl: "https://ade.example.fr/cal.jsp",
+      }),
+    ).rejects.toThrow(BadRequestException)
+
+    const sharedLeaf = { text: "Shared", value: "s", children: [] }
+    await expect(
+      validate({
+        groups: [
+          { text: "Root", value: "r", children: [sharedLeaf, sharedLeaf] },
+        ],
+        icalUrl: "https://ade.example.fr/cal.jsp",
+      }),
+    ).rejects.toThrow(BadRequestException)
   })
 
   it.each([

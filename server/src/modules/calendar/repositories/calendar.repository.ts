@@ -12,7 +12,6 @@ import { CalendarCustomData } from "modules/calendar-sync/models/calendar-custom
 import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { CalendarForPublic } from "modules/calendar/models/dto/calendar-for-public.dto"
-import { extractCalendarRefreshLinkColumns } from "modules/calendar/repositories/calendar-refresh.repository"
 import { EventSubject } from "modules/subject/models/event-subject.model"
 
 export type CreateInitialCalendarParams = {
@@ -282,17 +281,17 @@ export class CalendarRepository {
   }
 
   /**
-   * Inserts a brand-new calendar together with its initial content, subjects,
-   * and refresh tracking row in one atomic PostgreSQL writable CTE.
+   * Inserts a brand-new calendar together with its initial content and
+   * subjects in one atomic PostgreSQL writable CTE.
    *
-   * Eliminates 10 extra SQL roundtrips and prevents half-created calendar rows
-   * if the process crashes mid-creation.
+   * Refresh tracking is intentionally written best-effort AFTER this commit
+   * via `CalendarRefreshService.recordSuccess`, so a locked or failing
+   * `calendar_refresh` table can never roll back calendar creation.
    */
   async createInitialCalendar(
     params: CreateInitialCalendarParams,
   ): Promise<string> {
     const attemptTime = new Date()
-    const { host, linkHash } = extractCalendarRefreshLinkColumns(params.url)
     const rows: { id: string }[] = await this.repository.query(
       `WITH new_cal AS (
          INSERT INTO "calendar" (
@@ -332,20 +331,6 @@ export class CalendarRepository {
          SELECT nc."id", $12::json
          FROM new_cal nc
          WHERE $13::boolean
-       ),
-       ins_refresh AS (
-         INSERT INTO "calendar_refresh" (
-           "calendarId",
-           "host",
-           "linkHash",
-           "workedAt",
-           "failingSince",
-           "failedDays",
-           "lastFailedOn",
-           "lastFailure"
-         )
-         SELECT nc."id", $14, $15, CAST($16 AS timestamptz), NULL, 0, NULL, NULL
-         FROM new_cal nc
        )
        SELECT "id" FROM new_cal`,
       [
@@ -362,9 +347,6 @@ export class CalendarRepository {
         JSON.stringify(params.events),
         JSON.stringify(params.subjects),
         params.subjects.length > 0,
-        host,
-        linkHash,
-        attemptTime.toISOString(),
       ],
     )
     return rows[0].id
@@ -419,6 +401,43 @@ export class CalendarRepository {
        ORDER BY c."createdAt" DESC`,
       [tokens],
     )
+  }
+
+  /**
+   * Lightweight version token for a calendar's persisted content and subjects
+   * rows (reads PostgreSQL tuple IDs without detoasting `events` JSON).
+   * Returns `null` when the calendar has no usable stored events.
+   */
+  async findPersistedContentVersion(
+    calendarId: string,
+  ): Promise<string | null> {
+    const rows: Array<{
+      contentCtid: string
+      contentXmin: string
+      subjectCtid: string | null
+      subjectXmin: string | null
+    }> = await this.repository.query(
+      `SELECT cc.ctid::text AS "contentCtid",
+              cc.xmin::text AS "contentXmin",
+              cs.ctid::text AS "subjectCtid",
+              cs.xmin::text AS "subjectXmin"
+       FROM "calendar_content" cc
+       LEFT JOIN "calendar_subject" cs
+         ON cs."calendarId" = cc."calendarId" AND cs."deletedAt" IS NULL
+       WHERE cc."calendarId" = $1
+         AND cc."events" IS NOT NULL
+         AND CASE
+               WHEN pg_column_size(cc."events") <= 64
+                 THEN json_typeof(cc."events") = 'array'
+                   AND json_array_length(cc."events") > 0
+               ELSE true
+             END
+       LIMIT 1`,
+      [calendarId],
+    )
+    if (rows.length === 0) return null
+    const row = rows[0]
+    return `${row.contentCtid}:${row.contentXmin}|${row.subjectCtid ?? ""}:${row.subjectXmin ?? ""}`
   }
 
   /**

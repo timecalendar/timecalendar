@@ -38,6 +38,7 @@ import {
   undoTaskEdit,
 } from "./repository"
 import { readTasks } from "./tasks"
+import * as timetable from "./timetable"
 import { readTimetable } from "./timetable"
 
 jest.mock("expo-sqlite", () =>
@@ -348,4 +349,30 @@ it("orders the tasks of a class that the school made again under another id", ()
   const uuid = listOf("NEW")[2]!.uuid
   reorderTasks("NEW", ["b", uuid, "a"])
   expect(texts("NEW")).toEqual(["Task b", "Later", "Task a"])
+})
+
+it("loads the timetable at most once per fallback call with multiple class-owned tasks", () => {
+  addTask("C-1", "C1 task 1")
+  addTask("C-1", "C1 task 2")
+  addTask("C-2", "C2 task 1")
+  addTask("C-2", "C2 task 2")
+  addTask("C-2", "C2 task 3")
+  learnUnplaced("unplaced-1", "pers-1")
+  // Re-issue C-1 under a new uid so targeting NEW triggers the full fallback path.
+  db.update(calendarEvents)
+    .set({ uid: "NEW" })
+    .where(eq(calendarEvents.uid, "C-1"))
+    .run()
+
+  const spy = jest.spyOn(timetable, "loadTimetable")
+  try {
+    addTask("NEW", "Fallback add")
+    expect(spy).toHaveBeenCalledTimes(1)
+
+    spy.mockClear()
+    attachTask("unplaced-1", "NEW")
+    expect(spy).toHaveBeenCalledTimes(1)
+  } finally {
+    spy.mockRestore()
+  }
 })

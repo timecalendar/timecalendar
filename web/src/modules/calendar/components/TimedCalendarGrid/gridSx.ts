@@ -1,4 +1,5 @@
 import type { Theme } from "@mui/material/styles"
+import { eventTileRules } from "../eventTileSx"
 
 // FullCalendar's classic theme reads `--fc-classic-*`: every one is bound to a
 // `--tc-*` theme variable, so the grid follows the light / dark scheme with the
@@ -104,5 +105,6 @@ export const gridSx = (theme: Theme) => {
       outlineOffset: 1,
       borderRadius: "6px",
     },
+    "& .tc-event-tile": eventTileRules(theme),
   }
 }

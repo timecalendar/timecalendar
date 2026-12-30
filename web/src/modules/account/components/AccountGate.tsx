@@ -1,4 +1,9 @@
 import { type ReactNode, useEffect, useState } from "react"
+import {
+  hasAccountSignal,
+  readSignedIn,
+} from "@/modules/sync/session/accountMarker"
+import { hasLocks } from "@/modules/sync/session/withLock"
 import { openAccount } from "../data/accountSource"
 import { AccountProvider, type OpenedAccount } from "./AccountProvider"
 
@@ -9,9 +14,13 @@ export function AccountGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let isCurrent = true
     const open = async () => {
+      const hasKnownAccount =
+        hasLocks() && (hasAccountSignal() || readSignedIn() !== null)
+      const screensModule = hasKnownAccount ? import("../screens") : null
+      screensModule?.catch(() => undefined)
       const account = await openAccount()
       if (!account) return
-      const screens = await import("../screens")
+      const screens = await (screensModule ?? import("../screens"))
       if (isCurrent) setOpened({ account, screens })
     }
     open().catch((error: unknown) => {

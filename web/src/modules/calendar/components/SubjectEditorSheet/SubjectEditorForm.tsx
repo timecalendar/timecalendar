@@ -1,3 +1,4 @@
+import "@/lib/zod-setup"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { useId } from "react"

@@ -370,4 +370,41 @@ describe("the daily message, sent once", () => {
     expect(Math.max(...delays)).toBeLessThan(60 * 60_000)
     expect(minutes.size).toBeGreaterThanOrEqual(5)
   })
+
+  it("keeps per-token claims intact when addBulk fails partway through so a retry never double-sends", async () => {
+    isSentWithoutWaiting()
+    const job = servers[0].get(DailyRefreshJob)
+    const queueService = servers[0].get(QueueService)
+    const realAddBulk = queueService.addBulk.bind(queueService)
+
+    // Simulate a partial BullMQ pipeline failure: first batch is enqueued,
+    // then addBulk throws.
+    const addBulkSpy = jest
+      .spyOn(queueService, "addBulk")
+      .mockImplementationOnce(async (jobs) => {
+        await realAddBulk(jobs.slice(0, 1))
+        throw new Error("redis pipeline error on later batch")
+      })
+
+    try {
+      await expect(job.process({ data: {} } as Job)).rejects.toThrow(
+        "redis pipeline error on later batch",
+      )
+      await waitUntilIdle()
+
+      // First batch was already delivered; its tokens must stay claimed.
+      expect(sent).toHaveLength(DAILY_REFRESH_BATCH_SIZE)
+
+      // A subsequent run (e.g. 04:30 retry) must NOT re-enqueue or double-send
+      // any of the tokens that were already claimed on the failed page.
+      addBulkSpy.mockRestore()
+      await runOnce()
+      await waitUntilIdle()
+
+      // Every delivered token was sent at most once (zero duplicates).
+      expect(new Set(sent).size).toBe(sent.length)
+    } finally {
+      addBulkSpy.mockRestore()
+    }
+  })
 })

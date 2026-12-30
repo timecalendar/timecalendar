@@ -80,8 +80,11 @@ type PendingHllBucket = {
 const SALT_KEY_PREFIX = "metrics:active:salt"
 const HLL_KEY_PREFIX = "metrics:active:hll"
 const REDIS_TIMEOUT_MS = 2_000
+const MAX_PENDING_BUCKETS = 12
 export const ACTIVE_USERS_FLUSH_INTERVAL_MS = 3_000
 export const ACTIVE_USERS_FLUSH_THRESHOLD = 500
+export const ACTIVE_USERS_MAX_BUFFERED_DIGESTS = 2_000
+export const ACTIVE_USERS_SHUTDOWN_DRAIN_MS = REDIS_TIMEOUT_MS
 
 /**
  * Privacy-first DAU/WAU/MAU telemetry built on Redis HyperLogLog with
@@ -94,10 +97,12 @@ export const ACTIVE_USERS_FLUSH_THRESHOLD = 500
  * - Each window gets its own ephemeral random salt in Redis that expires
  *   shortly after the window closes, so hashes cannot be correlated across
  *   windows or reversed to calendar tokens.
- * - Digests are micro-batched in memory per `(window, period)` and flushed via
- *   a single `pipeline().pfadd(key, ...digests)` every 3s, at 500 buffered
- *   digests, or on module shutdown. `EXPIRE` is issued only once per period
- *   rotation.
+ * - Digests are micro-batched in memory per `(window, period)` under strict
+ *   buffer and concurrency bounds (at most one in-flight flush, oldest digests
+ *   dropped on sustained Redis outage) and flushed via a single
+ *   `pipeline().pfadd(key, ...digests)` every 3s, at 500 buffered digests, or on
+ *   bounded module shutdown. `EXPIRE` is recorded as applied only after
+ *   verifying the individual pipeline result `[null, 1]`.
  * - All Redis operations are bounded and best-effort: a Redis blip never slows
  *   or fails a calendar sync.
  */
@@ -113,17 +118,19 @@ export class ActiveUsersMetricsService
     ActiveUserWindow,
     { period: string; salt: string }
   >()
-  // Micro-batch buffer keyed by HLL key (typically 3 entries: day/week/month).
+  // Bounded micro-batch buffer keyed by HLL key (typically 3 entries: day/week/month).
   private pending = new Map<string, PendingHllBucket>()
   private bufferedDigests = 0
   private flushTimer: NodeJS.Timeout | null = null
   private inFlightFlush: Promise<void> | null = null
-  // Tracks the latest period for which EXPIRE has been successfully sent.
+  // Tracks the latest period for which EXPIRE was confirmed succeeded (`[null, 1]`).
   private readonly lastExpiredPeriod = new Map<ActiveUserWindow, string>()
   // 1-entry cache for (day, week, month) period strings keyed by UTC day index.
   private cachedDayIndex = -1
   private cachedPeriods: Record<ActiveUserWindow, string> | null = null
   private flushImmediately = false
+  private destroyed = false
+  private shutdownDrainTimeoutMs = ACTIVE_USERS_SHUTDOWN_DRAIN_MS
 
   private readonly activeUsersGauge = meter.createObservableGauge(
     "timecalendar_active_users",
@@ -149,6 +156,7 @@ export class ActiveUsersMetricsService
   onModuleInit() {
     if (isTestEnv() || !this.redisConfig?.url) return
 
+    this.destroyed = false
     const client = new Redis(this.redisConfig.url, {
       lazyConnect: true,
       connectTimeout: REDIS_TIMEOUT_MS,
@@ -172,25 +180,30 @@ export class ActiveUsersMetricsService
   }
 
   async onModuleDestroy() {
+    this.destroyed = true
     this.activeUsersGauge.removeCallback(this.observeCallback)
     this.clearFlushTimer()
-    await this.flush()
+    await this.drainForShutdown()
     if (this.redis && this.ownsRedisClient) {
       const client = this.redis
       this.redis = null
       this.ownsRedisClient = false
+      let timer: NodeJS.Timeout | undefined
       try {
         await Promise.race([
           client.quit(),
-          new Promise<void>((resolve) =>
-            setTimeout(() => {
+          new Promise<void>((resolve) => {
+            timer = setTimeout(() => {
               client.disconnect()
               resolve()
-            }, REDIS_TIMEOUT_MS).unref(),
-          ),
+            }, REDIS_TIMEOUT_MS)
+            timer.unref()
+          }),
         ])
       } catch {
         client.disconnect()
+      } finally {
+        clearTimeout(timer)
       }
     }
   }
@@ -202,29 +215,37 @@ export class ActiveUsersMetricsService
    */
   setRedisClientForTesting(
     client: ActiveUsersRedisClient | null,
-    options?: { buffered?: boolean },
+    options?: { buffered?: boolean; shutdownDrainTimeoutMs?: number },
   ) {
     this.clearFlushTimer()
     this.pending.clear()
     this.bufferedDigests = 0
+    this.inFlightFlush = null
     this.lastExpiredPeriod.clear()
     this.saltCache.clear()
+    this.destroyed = false
     this.redis = client
     this.ownsRedisClient = false
     this.flushImmediately = !(options?.buffered ?? false)
+    this.shutdownDrainTimeoutMs =
+      options?.shutdownDrainTimeoutMs ?? ACTIVE_USERS_SHUTDOWN_DRAIN_MS
+  }
+
+  /** Diagnostic snapshot of pending buffer size for tests. */
+  getBufferedDigestCount(): number {
+    return this.bufferedDigests
   }
 
   async recordSync(
     tokens: readonly string[],
     now: Date = new Date(),
   ): Promise<void> {
-    if (!this.redis) return
+    if (!this.redis || this.destroyed) return
     const canonical = canonicalizeSyncTokens(tokens)
     if (!canonical) return
 
     try {
       const periods = this.getPeriodsForDate(now)
-      let added = 0
       for (let i = 0; i < WINDOWS.length; i++) {
         const spec = WINDOWS[i]
         const period = periods[spec.window]
@@ -233,40 +254,29 @@ export class ActiveUsersMetricsService
           cachedSalt && cachedSalt.period === period
             ? cachedSalt.salt
             : await this.getOrCreateSalt(spec.window, period, spec.ttlSeconds)
-        if (!salt || !this.redis) continue
+        if (!salt || !this.redis || this.destroyed) continue
 
         const digest = createHmac("sha256", salt)
           .update(canonical)
           .digest("base64url")
         const hllKey = `${HLL_KEY_PREFIX}:${spec.window}:${period}`
-        let bucket = this.pending.get(hllKey)
-        if (!bucket) {
-          bucket = {
-            window: spec.window,
-            period,
-            ttlSeconds: spec.ttlSeconds,
-            digests: new Set(),
-          }
-          this.pending.set(hllKey, bucket)
-        }
-        if (!bucket.digests.has(digest)) {
-          bucket.digests.add(digest)
-          added += 1
-        }
+        this.bufferDigest(hllKey, spec.window, period, spec.ttlSeconds, digest)
       }
-      this.bufferedDigests += added
 
-      if (
-        this.flushImmediately ||
-        this.bufferedDigests >= ACTIVE_USERS_FLUSH_THRESHOLD
-      ) {
+      if (this.flushImmediately) {
         await this.flush()
-      } else if (this.bufferedDigests > 0 && !this.flushTimer) {
-        this.flushTimer = setTimeout(() => {
-          this.flushTimer = null
-          void this.flush()
-        }, ACTIVE_USERS_FLUSH_INTERVAL_MS)
-        this.flushTimer.unref()
+      } else if (this.bufferedDigests >= ACTIVE_USERS_FLUSH_THRESHOLD) {
+        // Never queue or await behind an already in-flight flush during a
+        // Redis slowdown; keep at most one flush active at a time.
+        if (!this.inFlightFlush) {
+          await this.flush()
+        }
+      } else if (
+        this.bufferedDigests > 0 &&
+        !this.flushTimer &&
+        !this.inFlightFlush
+      ) {
+        this.scheduleFlushTimer()
       }
     } catch (error) {
       this.logger.warn(`Failed to record active user sync: ${String(error)}`)
@@ -276,14 +286,23 @@ export class ActiveUsersMetricsService
   /** Flushes all buffered HLL digests to Redis in a single pipeline roundtrip. */
   async flush(): Promise<void> {
     this.clearFlushTimer()
-    const client = this.redis
-    if (!client || this.pending.size === 0) {
-      if (this.inFlightFlush) {
-        await this.inFlightFlush
+    if (!this.redis) return
+
+    const existingFlush = this.inFlightFlush
+    if (existingFlush) {
+      await existingFlush
+      if (
+        !this.redis ||
+        this.pending.size === 0 ||
+        this.inFlightFlush !== null
+      ) {
+        return
       }
-      return
     }
 
+    if (this.pending.size === 0) return
+
+    const client = this.redis
     const batch = this.pending
     this.pending = new Map()
     this.bufferedDigests = 0
@@ -294,29 +313,38 @@ export class ActiveUsersMetricsService
           typeof client.pipeline === "function"
             ? client.pipeline()
             : client.multi()
-        const expiredCandidates: Array<{
+        const expireChecks: Array<{
           window: ActiveUserWindow
           period: string
+          index: number
         }> = []
-        let queued = 0
+        let cmdIndex = 0
 
         for (const [hllKey, bucket] of batch) {
           if (bucket.digests.size === 0) continue
           pipe.pfadd(hllKey, ...bucket.digests)
-          queued += 1
+          cmdIndex += 1
           if (this.lastExpiredPeriod.get(bucket.window) !== bucket.period) {
             pipe.expire(hllKey, bucket.ttlSeconds)
-            expiredCandidates.push({
+            expireChecks.push({
               window: bucket.window,
               period: bucket.period,
+              index: cmdIndex,
             })
+            cmdIndex += 1
           }
         }
 
-        if (queued > 0) {
-          await pipe.exec()
-          for (const { window, period } of expiredCandidates) {
-            this.lastExpiredPeriod.set(window, period)
+        if (cmdIndex > 0) {
+          const results = await pipe.exec()
+          if (Array.isArray(results)) {
+            for (let i = 0; i < expireChecks.length; i++) {
+              const { window, period, index } = expireChecks[i]
+              const entry: unknown = results[index]
+              if (Array.isArray(entry) && entry[0] === null && entry[1] === 1) {
+                this.lastExpiredPeriod.set(window, period)
+              }
+            }
           }
         }
       } catch (error) {
@@ -324,8 +352,7 @@ export class ActiveUsersMetricsService
       }
     }
 
-    const previous = this.inFlightFlush
-    const current = previous ? previous.then(run) : run()
+    const current = run()
     this.inFlightFlush = current
     try {
       await current
@@ -333,6 +360,104 @@ export class ActiveUsersMetricsService
       if (this.inFlightFlush === current) {
         this.inFlightFlush = null
       }
+      if (
+        !this.destroyed &&
+        this.redis &&
+        this.bufferedDigests > 0 &&
+        !this.flushTimer &&
+        !this.inFlightFlush
+      ) {
+        this.scheduleFlushTimer()
+      }
+    }
+  }
+
+  private bufferDigest(
+    hllKey: string,
+    window: ActiveUserWindow,
+    period: string,
+    ttlSeconds: number,
+    digest: string,
+  ) {
+    let bucket = this.pending.get(hllKey)
+    if (!bucket) {
+      if (this.pending.size >= MAX_PENDING_BUCKETS) {
+        const oldestKey = this.pending.keys().next()
+        if (!oldestKey.done) {
+          const evicted = this.pending.get(oldestKey.value)
+          this.pending.delete(oldestKey.value)
+          if (evicted) {
+            this.bufferedDigests = Math.max(
+              0,
+              this.bufferedDigests - evicted.digests.size,
+            )
+          }
+        }
+      }
+      bucket = {
+        window,
+        period,
+        ttlSeconds,
+        digests: new Set(),
+      }
+      this.pending.set(hllKey, bucket)
+    }
+
+    if (bucket.digests.has(digest)) return
+
+    if (this.bufferedDigests >= ACTIVE_USERS_MAX_BUFFERED_DIGESTS) {
+      this.dropOldestBufferedDigest()
+    }
+
+    bucket.digests.add(digest)
+    this.bufferedDigests += 1
+  }
+
+  private dropOldestBufferedDigest() {
+    for (const [key, bucket] of this.pending) {
+      const oldest = bucket.digests.values().next()
+      if (!oldest.done) {
+        bucket.digests.delete(oldest.value)
+        this.bufferedDigests = Math.max(0, this.bufferedDigests - 1)
+        if (bucket.digests.size === 0) {
+          this.pending.delete(key)
+        }
+        return
+      }
+      this.pending.delete(key)
+    }
+  }
+
+  private scheduleFlushTimer() {
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null
+      void this.flush()
+    }, ACTIVE_USERS_FLUSH_INTERVAL_MS)
+    this.flushTimer.unref()
+  }
+
+  private async drainForShutdown(): Promise<void> {
+    if (!this.inFlightFlush && this.pending.size === 0) return
+
+    let timer: NodeJS.Timeout | undefined
+    const deadline = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, this.shutdownDrainTimeoutMs)
+      timer.unref()
+    })
+
+    const drain = async () => {
+      if (this.inFlightFlush) {
+        await this.inFlightFlush
+      }
+      if (this.pending.size > 0 && !this.inFlightFlush) {
+        await this.flush()
+      }
+    }
+
+    try {
+      await Promise.race([drain(), deadline])
+    } finally {
+      clearTimeout(timer)
     }
   }
 

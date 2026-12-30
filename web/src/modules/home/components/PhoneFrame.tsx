@@ -10,6 +10,7 @@ export type PhoneFrameProps = {
   darkSrc?: string
   alt: string
   width?: number | string
+  eager?: boolean
   onClick?: () => void
   interactiveLabel?: string
   sx?: SxProps<Theme>
@@ -25,6 +26,7 @@ export function PhoneFrame({
   darkSrc,
   alt,
   width = "100%",
+  eager = false,
   onClick,
   interactiveLabel,
   sx,
@@ -96,7 +98,7 @@ export function PhoneFrame({
           alt={alt}
           width={1206}
           height={2622}
-          loading="eager"
+          loading={eager ? "eager" : "lazy"}
           className={darkSrc ? "tc-shot-img tc-shot-light" : "tc-shot-img"}
         />
         {darkSrc && (

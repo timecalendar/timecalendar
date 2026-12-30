@@ -27,11 +27,21 @@ export type ClassEntry<T> = {
 /** The only class under a key, or null when there are several: no guess. */
 type Only<T> = Map<string, ClassEntry<T> | null>
 
+/** One class, or a deduplicated set when several share the key. */
+type Bucket<T> = ClassEntry<T> | Set<ClassEntry<T>>
+
+/** Secondary Rule 4 lookup for a uid shared by many classes. */
+export type SameIdIndex<T> = {
+  byTitle: Map<SubjectKey, Bucket<T>>
+  byStart: Map<number, ClassEntry<T> | null>
+}
+
 /** The classes of one calendar, or of all of them. */
 type Shelf<T> = {
   byContent: Only<T>
   byPlace: Only<T>
-  byId: Map<string, Set<ClassEntry<T>>>
+  byId: Map<string, Bucket<T>>
+  sameIdIndexOf: (uid: string) => SameIdIndex<T> | undefined
 }
 
 /** Today's timetable, read once by `indexTimetable`. Its fields are internal. */
@@ -68,22 +78,52 @@ function addOnly<T>(only: Only<T>, key: string, entry: ClassEntry<T> | null) {
   else if (present !== entry) only.set(key, null)
 }
 
-function makeShelf<T>(rows: readonly Row<T>[]): Shelf<T> {
-  const shelf: Shelf<T> = {
-    byContent: new Map(),
-    byPlace: new Map(),
-    byId: new Map(),
+function addBucket<K, T>(
+  buckets: Map<K, Bucket<T>>,
+  key: K,
+  entry: ClassEntry<T>,
+) {
+  const present = buckets.get(key)
+  if (present === undefined) buckets.set(key, entry)
+  else if (present instanceof Set) present.add(entry)
+  else if (present !== entry) buckets.set(key, new Set([present, entry]))
+}
+
+function buildSameIdIndex<T>(entries: Set<ClassEntry<T>>): SameIdIndex<T> {
+  const byTitle = new Map<SubjectKey, Bucket<T>>()
+  const byStart = new Map<number, ClassEntry<T> | null>()
+  for (const entry of entries) {
+    if (entry.titleKey) addBucket(byTitle, entry.titleKey, entry)
+    const present = byStart.get(entry.start)
+    if (present === undefined) byStart.set(entry.start, entry)
+    else if (present !== entry) byStart.set(entry.start, null)
   }
+  return { byTitle, byStart }
+}
+
+function makeShelf<T>(rows: readonly Row<T>[]): Shelf<T> {
+  const byContent: Only<T> = new Map()
+  const byPlace: Only<T> = new Map()
+  const byId = new Map<string, Bucket<T>>()
+  const sameIdIndexes = new Map<string, SameIdIndex<T>>()
   for (const { entry, content, place } of rows) {
     // An event without id cannot be followed, but it makes a guess unsafe.
-    addOnly(shelf.byContent, content, entry)
-    addOnly(shelf.byPlace, atPlace(content, place), entry)
+    addOnly(byContent, content, entry)
+    addOnly(byPlace, atPlace(content, place), entry)
     if (!entry) continue
-    const sameId = shelf.byId.get(entry.uid)
-    if (sameId) sameId.add(entry)
-    else shelf.byId.set(entry.uid, new Set([entry]))
+    addBucket(byId, entry.uid, entry)
   }
-  return shelf
+  const sameIdIndexOf = (uid: string): SameIdIndex<T> | undefined => {
+    let index = sameIdIndexes.get(uid)
+    if (!index) {
+      const entries = byId.get(uid)
+      if (!(entries instanceof Set)) return undefined
+      index = buildSameIdIndex(entries)
+      sameIdIndexes.set(uid, index)
+    }
+    return index
+  }
+  return { byContent, byPlace, byId, sameIdIndexOf }
 }
 
 /** Titles and places repeat all year long: each one is folded once. */

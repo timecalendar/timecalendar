@@ -40,32 +40,36 @@ export function createStatements(tx: Writer): Statements {
   /**
    * A null is written in the text: Drizzle passes the value of a placeholder to the
    * column, and one that holds a yes or a no turns null into no.
+   *
+   * Compute the cache key directly without allocating placeholder objects on hits.
    */
-  function shape(action: string, table: SQLiteTable, row: Row) {
-    const columns = Object.entries(row)
-      .filter(([, value]) => value !== undefined)
-      .map(([name, value]) => ({ name, isNull: value === null }))
-    return {
-      name: JSON.stringify([
-        action,
-        getTableName(table),
-        ...columns.map(({ name, isNull }) => [name, isNull]),
-      ]),
-      row: Object.fromEntries(
-        columns.map(({ name, isNull }) => [
-          name,
-          isNull ? null : sql.placeholder(name),
-        ]),
-      ),
+  function cacheKey(action: string, table: SQLiteTable, row: Row): string {
+    let key = `${action}\0${getTableName(table)}`
+    for (const name in row) {
+      const value = row[name]
+      if (value === undefined) continue
+      key += `\0${name}${value === null ? "=0" : "=1"}`
     }
+    return key
+  }
+
+  function placeholderRow(row: Row): Record<string, unknown> {
+    const out: Record<string, unknown> = {}
+    for (const name in row) {
+      const value = row[name]
+      if (value === undefined) continue
+      out[name] = value === null ? null : sql.placeholder(name)
+    }
+    return out
   }
 
   return {
     reuse,
     insert: (table, values, key) => {
       const action = key ? `insert or update by ${key.name}` : "insert"
-      const { name, row } = shape(action, table, values)
+      const name = cacheKey(action, table, values)
       reuse(name, () => {
+        const row = placeholderRow(values)
         const insert = tx.insert(table).values(row)
         if (!key) return insert.prepare()
         const { [key.name]: _, ...set } = row
@@ -73,11 +77,11 @@ export function createStatements(tx: Writer): Statements {
       }).run(values)
     },
     update: (table, set, id, value) => {
-      const { name, row } = shape(`update by ${id.name}`, table, set)
+      const name = cacheKey(`update by ${id.name}`, table, set)
       reuse(name, () =>
         tx
           .update(table)
-          .set(row)
+          .set(placeholderRow(set))
           .where(eq(id, sql.placeholder(WHERE)))
           .prepare(),
       ).run({ ...set, [WHERE]: value })

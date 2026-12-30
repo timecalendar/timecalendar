@@ -98,6 +98,12 @@ const watchDatabases = (onStep: OnStep) =>
             }),
           )
         },
+        ...(backend.readTransaction && {
+          readTransaction: async (tables, work) => {
+            await onStep("transaction", name)
+            return backend.readTransaction!(tables, work)
+          },
+        }),
       }
     }
     return {

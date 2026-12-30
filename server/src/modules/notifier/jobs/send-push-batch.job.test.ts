@@ -150,4 +150,60 @@ describe("SendPushBatchJob", () => {
 
     expect(sendMulticast).not.toHaveBeenCalled()
   })
+
+  it("cleans up dead tokens and still surfaces operational failures on silent multicast batches", async () => {
+    const calendar = await calendarFactory().create()
+    const dead = await notificationSubscriptionFactory()
+      .withCalendars([calendar])
+      .create({ refreshesInBackground: true })
+    const failed = await notificationSubscriptionFactory()
+      .withCalendars([calendar])
+      .create({ refreshesInBackground: true })
+
+    const operationalError = Object.assign(
+      new Error("FCM mismatched credential"),
+      { code: "messaging/mismatched-credential" },
+    )
+    sendMulticast.mockResolvedValue({
+      successTokens: [],
+      invalidTokens: [dead.fcmNotificationChannel.token],
+      failedTokens: [
+        { token: failed.fcmNotificationChannel.token, error: operationalError },
+      ],
+    })
+
+    await expect(
+      job.process({
+        stalledCounter: 0,
+        data: {
+          recipients: [
+            {
+              subscriptionId: dead.id,
+              token: dead.fcmNotificationChannel.token,
+              calendarIds: [calendar.id],
+            },
+            {
+              subscriptionId: failed.id,
+              token: failed.fcmNotificationChannel.token,
+              calendarIds: [calendar.id],
+            },
+          ],
+          push: buildDailyRefreshPush(),
+        },
+      } as unknown as Job<SendPushBatchJobData>),
+    ).rejects.toThrow("FCM mismatched credential")
+
+    // Invalid token was still hard-deleted before surfacing the operational failure
+    expect(
+      await dataSource
+        .getRepository(NotificationSubscription)
+        .findOneBy({ id: dead.id }),
+    ).toBeNull()
+    // Operational failure did not delete the healthy subscription
+    expect(
+      await dataSource
+        .getRepository(NotificationSubscription)
+        .findOneBy({ id: failed.id }),
+    ).not.toBeNull()
+  })
 })

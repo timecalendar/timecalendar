@@ -56,8 +56,10 @@ test("hides one class, takes it back, and finds it in the list after a reload", 
     page.getByText("Événement masqué", { exact: true }),
   ).toBeVisible()
   await expect(inTimetable(page, ALGO)).toHaveCount(0)
-  await expect(page.getByTestId("print-schedule")).not.toContainText(ALGO)
   await expect(page.getByRole("main")).toBeFocused()
+  await page.emulateMedia({ media: "print" })
+  await expect(page.getByTestId("print-schedule")).not.toContainText(ALGO)
+  await page.emulateMedia({ media: "screen" })
 
   await page.getByRole("button", { name: "Annuler" }).click()
   await expect(inTimetable(page, ALGO)).toBeVisible()
