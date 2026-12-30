@@ -1,6 +1,6 @@
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
-import { useMemo } from "react"
+import { memo, useMemo } from "react"
 import {
   eventsByDay,
   formatDateRange,
@@ -32,7 +32,7 @@ const capitalize = (value: string) =>
   value.charAt(0).toUpperCase() + value.slice(1)
 
 /** The printout of the active week (or day), hidden on screen. */
-export function PrintScheduleViewUI({
+export const PrintScheduleViewUI = memo(function PrintScheduleViewUI({
   title,
   events,
   view,
@@ -126,4 +126,4 @@ export function PrintScheduleViewUI({
       </div>
     </>
   )
-}
+})

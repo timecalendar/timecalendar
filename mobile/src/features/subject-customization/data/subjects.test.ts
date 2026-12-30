@@ -146,4 +146,13 @@ describe("filterSubjects", () => {
     expect(filterSubjects(list, "  ")).toHaveLength(2)
     expect(filterSubjects(list, "physique")).toEqual([])
   })
+
+  it("returns consistent results across repeated searches on the same and copied lists", () => {
+    const first = filterSubjects(list, "model")
+    const second = filterSubjects(list, "model")
+    const third = filterSubjects([...list], "nautibus")
+    expect(first.map((e) => e.key)).toEqual(["inf3042_gr2"])
+    expect(second.map((e) => e.key)).toEqual(["inf3042_gr2"])
+    expect(third.map((e) => e.key)).toEqual(["inf3042_gr2"])
+  })
 })

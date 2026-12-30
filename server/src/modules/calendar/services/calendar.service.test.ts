@@ -8,7 +8,12 @@ import { NestExpressApplication } from "@nestjs/platform-express"
 import { CalendarModule } from "modules/calendar/calendar.module"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
+import {
+  CalendarRepository,
+  CalendarSyncMetadataRow,
+} from "modules/calendar/repositories/calendar.repository"
 import { CalendarService } from "modules/calendar/services/calendar.service"
+import { DeflatePart } from "modules/shared/http/gzip-concat"
 import createTestApp from "test-utils/create-test-app"
 
 describe("CalendarService", () => {
@@ -132,6 +137,12 @@ describe("CalendarService", () => {
       // Brotli byte-for-byte parity
       expect(brotliDecompressSync(brotli.body)).toEqual(identity.body)
 
+      // Every cached response buffer must own an exact-sized ArrayBuffer (no slab retention).
+      for (const buf of [gzipped.body, brotli.body, identity.body]) {
+        expect(buf.byteOffset).toBe(0)
+        expect(buf.buffer.byteLength).toBe(buf.byteLength)
+      }
+
       const parsed = JSON.parse(identity.body.toString("utf8"))
       expect(parsed.calendars).toHaveLength(2)
       expect(parsed.statuses).toEqual([
@@ -169,6 +180,221 @@ describe("CalendarService", () => {
       const bare = JSON.parse(gunzipSync(legacyOpt.body).toString("utf8"))
       expect(Array.isArray(bare)).toBe(true)
       expect(bare).toHaveLength(1)
+    })
+  })
+
+  describe("findCalendarsForPublicSerialized cache memory bounds", () => {
+    type CalendarCacheInspect = {
+      size: number
+      bytes: number
+      clear: () => void
+      store: Map<
+        string,
+        { value: { fingerprint: string; part: DeflatePart }; bytes: number }
+      >
+    }
+
+    type BatchCacheInspect = {
+      size: number
+      bytes: number
+      clear: () => void
+      store: Map<string, { value: Buffer; bytes: number }>
+    }
+
+    const calendarCache = () =>
+      (service as unknown as { calendarJsonCache: CalendarCacheInspect })
+        .calendarJsonCache
+
+    const batchCache = () =>
+      (service as unknown as { batchResponseCache: BatchCacheInspect })
+        .batchResponseCache
+
+    beforeEach(() => {
+      calendarCache().clear()
+      batchCache().clear()
+    })
+
+    it("right-sizes cached compressed buffers so 2,048 small calendars stay strictly within the byte budget", async () => {
+      const repository = app.get(CalendarRepository)
+      const count = 2_048
+      const now = new Date("2026-09-01T08:00:00.000Z")
+      const metadata: CalendarSyncMetadataRow[] = Array.from(
+        { length: count },
+        (_, i) => ({
+          id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+          token: `tok-${i}`,
+          name: `Cal ${i}`,
+          url: `https://example.edu/cal-${i}.ics`,
+          schoolName: "Test School",
+          schoolId: null,
+          schoolCode: null,
+          schoolEntityName: null,
+          lastUpdatedAt: now,
+          lastAccessedAt: now,
+          syncPlannedAt: now,
+          createdAt: now,
+          updatedAt: now,
+          calCtid: `(0,${i + 1})`,
+          contentCtid: `(0,${i + 1})`,
+          contentXmin: "100",
+          subjectCtid: null,
+          subjectXmin: null,
+        }),
+      )
+
+      const rawSpy = jest
+        .spyOn(repository, "findRawContentAndSubjectsByIds")
+        .mockImplementation(async (ids) =>
+          ids.map((calendarId) => ({
+            calendarId,
+            events: [
+              {
+                uid: `ev-${calendarId}`,
+                title: "Math",
+                startsAt: "2026-09-01T08:00:00.000Z",
+                endsAt: "2026-09-01T10:00:00.000Z",
+              },
+            ],
+            subjects: [],
+          })),
+        )
+
+      try {
+        // Load all 2,048 calendars in chunks to populate the full calendarJsonCache.
+        const chunkSize = 128
+        for (let offset = 0; offset < count; offset += chunkSize) {
+          const slice = metadata.slice(offset, offset + chunkSize)
+          const tokens = slice.map((r) => r.token)
+          await service.findCalendarsForPublicSerialized(tokens, {
+            preloadedMetadata: slice,
+            encoding: "gzip",
+            withStatuses: false,
+          })
+        }
+
+        // Also cache a small br, gzip, and identity batch entry.
+        const single = [metadata[0]]
+        for (const encoding of ["gzip", "br", "identity"] as const) {
+          await service.findCalendarsForPublicSerialized([single[0].token], {
+            preloadedMetadata: single,
+            encoding,
+            withStatuses: false,
+          })
+        }
+      } finally {
+        rawSpy.mockRestore()
+      }
+
+      const calCache = calendarCache()
+      expect(calCache.size).toBe(count)
+
+      let totalBackingBytes = 0
+      let totalPayloadBytes = 0
+      for (const { value } of calCache.store.values()) {
+        const buf = value.part.rawDeflate
+        // Each compressed Buffer must own an exact-sized ArrayBuffer (not a 16 KiB zlib slab).
+        expect(buf.byteOffset).toBe(0)
+        expect(buf.buffer.byteLength).toBe(buf.byteLength)
+        totalBackingBytes += buf.buffer.byteLength
+        totalPayloadBytes += buf.byteLength
+      }
+
+      expect(totalBackingBytes).toBe(totalPayloadBytes)
+      // Charged LRU bytes include key, fingerprint, and entry metadata overhead on top of payload bytes.
+      expect(calCache.bytes).toBeGreaterThan(totalBackingBytes)
+      expect(calCache.bytes).toBeLessThanOrEqual(24 * 1024 * 1024)
+      // Without right-sizing, 2,048 x 16 KiB zlib slabs would retain 32 MiB.
+      expect(totalBackingBytes).toBeLessThan(2 * 1024 * 1024)
+
+      for (const { value: buf } of batchCache().store.values()) {
+        expect(buf.byteOffset).toBe(0)
+        expect(buf.buffer.byteLength).toBe(buf.byteLength)
+      }
+    })
+
+    it("hashes batch cache keys and bounds memory accounting for large compressible status responses", async () => {
+      const calendar = await calendarFactory()
+        .transient({ events: [calendarEventFactory.build()] })
+        .create()
+
+      const batches = 12
+      const padding = "x".repeat(120)
+      let totalBodyBytes = 0
+      const bodies: Buffer[] = []
+
+      for (let b = 0; b < batches; b++) {
+        // Hundreds of distinct long tokens produce >100 KB of highly
+        // compressible JSON statuses per batch.
+        const tokens = [
+          calendar.token,
+          ...Array.from(
+            { length: 700 },
+            (_, i) => `missing-batch-${b}-token-${i}-${padding}`,
+          ),
+        ]
+        const encoding = b % 2 === 0 ? "gzip" : "br"
+        const result = await service.findCalendarsForPublicSerialized(tokens, {
+          withStatuses: true,
+          encoding,
+        })
+        expect(result.encoding).toBe(encoding)
+        expect(result.body.byteOffset).toBe(0)
+        expect(result.body.buffer.byteLength).toBe(result.body.byteLength)
+        totalBodyBytes += result.body.byteLength
+        bodies.push(result.body)
+
+        if (b === 0) {
+          const decoded = JSON.parse(gunzipSync(result.body).toString("utf8"))
+          expect(decoded.calendars).toHaveLength(1)
+          expect(decoded.statuses).toHaveLength(701)
+          // Repeating the exact same batch hits the cache and returns the same Buffer.
+          const cached = await service.findCalendarsForPublicSerialized(
+            tokens,
+            {
+              withStatuses: true,
+              encoding: "gzip",
+            },
+          )
+          expect(cached.body).toBe(result.body)
+        } else if (b === 1) {
+          const decoded = JSON.parse(
+            brotliDecompressSync(result.body).toString("utf8"),
+          )
+          expect(decoded.calendars).toHaveLength(1)
+          expect(decoded.statuses).toHaveLength(701)
+        }
+      }
+
+      const cache = batchCache()
+      expect(cache.size).toBe(batches)
+      const keys = [...cache.store.keys()]
+      for (const key of keys) {
+        // Fixed 64-char SHA-256 hex digest, never the raw serialized statuses string.
+        expect(key).toMatch(/^[0-9a-f]{64}$/)
+      }
+      // Byte accounting includes retained key + entry overhead on top of body bytes.
+      expect(cache.bytes).toBeGreaterThan(totalBodyBytes)
+      expect(cache.bytes).toBeLessThanOrEqual(12 * 1024 * 1024)
+      expect(bodies.every((buf) => buf.byteLength > 0)).toBe(true)
+    })
+
+    it("skips caching entries whose body plus key/entry overhead exceed the 12 MB ceiling", async () => {
+      // Raw response with ~12.5 MB of unique NOT_FOUND status tokens exceeds the ceiling.
+      const hugePadding = "z".repeat(250)
+      const tokens = Array.from(
+        { length: 45_000 },
+        (_, i) => `oversized-${i}-${hugePadding}`,
+      )
+
+      const result = await service.findCalendarsForPublicSerialized(tokens, {
+        withStatuses: true,
+        encoding: "identity",
+      })
+
+      expect(result.encoding).toBe("identity")
+      expect(result.body.byteLength).toBeGreaterThan(12 * 1024 * 1024)
+      expect(batchCache().size).toBe(0)
+      expect(batchCache().bytes).toBe(0)
     })
   })
 })

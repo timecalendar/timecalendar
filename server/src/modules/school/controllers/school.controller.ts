@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import {
   Body,
   Controller,
@@ -22,6 +23,34 @@ import {
   pickEncoding,
 } from "modules/shared/http/accept-encoding"
 
+const ETAG_BY_BUFFER = new WeakMap<Buffer, string>()
+
+const weakEtagFor = (buffer: Buffer): string => {
+  let etag = ETAG_BY_BUFFER.get(buffer)
+  if (!etag) {
+    const hash = createHash("sha256")
+      .update(buffer)
+      .digest("base64url")
+      .slice(0, 16)
+    etag = `W/"${hash}"`
+    ETAG_BY_BUFFER.set(buffer, etag)
+  }
+  return etag
+}
+
+const matchesIfNoneMatch = (
+  header: string | string[] | undefined,
+  etag: string,
+): boolean => {
+  if (!header) return false
+  const raw = Array.isArray(header) ? header.join(",") : header
+  const normalized = etag.replace(/^W\//, "")
+  return raw.split(",").some((candidate) => {
+    const trimmed = candidate.trim()
+    return trimmed === "*" || trimmed.replace(/^W\//, "") === normalized
+  })
+}
+
 @Controller("schools")
 @ApiTags("Schools")
 export class SchoolController {
@@ -31,7 +60,7 @@ export class SchoolController {
   @Get()
   async findSchools(
     @Req() request?: Request,
-    @Res({ passthrough: true }) response?: Response,
+    @Res() response?: Response,
   ): Promise<FindSchoolsRepDto> {
     if (
       response &&
@@ -41,6 +70,18 @@ export class SchoolController {
     ) {
       const encoding = pickEncoding(request?.headers?.["accept-encoding"])
       const serialized = await this.service.findSchoolsSerialized(encoding)
+      const etag = weakEtagFor(serialized.jsonBuffer)
+      response.setHeader("ETag", etag)
+      response.setHeader("Cache-Control", "public, max-age=300")
+      if (typeof response.vary === "function") {
+        response.vary("Accept-Encoding")
+      } else {
+        response.setHeader("Vary", "Accept-Encoding")
+      }
+      if (matchesIfNoneMatch(request?.headers?.["if-none-match"], etag)) {
+        response.status(304).end()
+        return undefined as unknown as FindSchoolsRepDto
+      }
       let body = serialized.jsonBuffer
       let actualEncoding: ContentEncoding = "identity"
       if (encoding === "br" && serialized.brotliBuffer) {
@@ -51,11 +92,6 @@ export class SchoolController {
         actualEncoding = "gzip"
       }
       response.setHeader("Content-Type", "application/json; charset=utf-8")
-      if (typeof response.vary === "function") {
-        response.vary("Accept-Encoding")
-      } else {
-        response.setHeader("Vary", "Accept-Encoding")
-      }
       if (actualEncoding !== "identity") {
         response.setHeader("Content-Encoding", actualEncoding)
       }

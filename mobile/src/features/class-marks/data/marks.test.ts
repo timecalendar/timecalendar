@@ -634,4 +634,24 @@ describe("a mark by id alone that comes from an account", () => {
     putMark("C-1")
     expect(exams()).toEqual(["C-1"])
   })
+
+  it("reuses the timetable loaded by saveMarks during cold start without a second scan", () => {
+    putMark("UNMATCHED-ID")
+    const dbMod = jest.requireActual<typeof import("@/db")>("@/db")
+    let timetableScans = 0
+    jest.isolateModules(() => {
+      jest.doMock("@/db", () => dbMod)
+      const freshStore = jest.requireActual<typeof import("./store")>("./store")
+      database.onExecute = (source) => {
+        if (
+          source.includes('from "calendar_events"') &&
+          source.includes("order by")
+        )
+          timetableScans += 1
+      }
+      freshStore.startClassMarks()
+      database.onExecute = undefined
+    })
+    expect(timetableScans).toBe(1)
+  })
 })

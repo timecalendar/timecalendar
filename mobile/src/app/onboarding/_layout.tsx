@@ -5,6 +5,7 @@ import {
   ImportDraftProvider,
   useMarkFirstLaunchOnboardingHandledOnLeave,
 } from "@/features/onboarding"
+import { SchoolSelectionPersistenceProvider } from "@/features/school-selection"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { Colors } from "@/theme"
 
@@ -43,27 +44,29 @@ export default function OnboardingLayout() {
   }
 
   return (
-    <ImportDraftProvider>
-      <Stack screenOptions={screenOptions}>
-        <Stack.Screen
-          name="index"
-          options={{ title: "", headerBackVisible: false }}
-        />
-        <Stack.Screen name="school" options={largeTitlePicker} />
-        <Stack.Screen name="institution-name" />
-        <Stack.Screen name="programme" />
-        <Stack.Screen name="connect" />
-        <Stack.Screen
-          name="export-guide/providers"
-          options={largeTitlePicker}
-        />
-        <Stack.Screen name="export-guide/[pageIndex]" />
-        <Stack.Screen name="import" />
-        <Stack.Screen name="qr-scan" />
-        <Stack.Screen name="ical-url" />
-        <Stack.Screen name="repair-link" />
-        <Stack.Screen name="groups" />
-      </Stack>
-    </ImportDraftProvider>
+    <SchoolSelectionPersistenceProvider>
+      <ImportDraftProvider>
+        <Stack screenOptions={screenOptions}>
+          <Stack.Screen
+            name="index"
+            options={{ title: "", headerBackVisible: false }}
+          />
+          <Stack.Screen name="school" options={largeTitlePicker} />
+          <Stack.Screen name="institution-name" />
+          <Stack.Screen name="programme" />
+          <Stack.Screen name="connect" />
+          <Stack.Screen
+            name="export-guide/providers"
+            options={largeTitlePicker}
+          />
+          <Stack.Screen name="export-guide/[pageIndex]" />
+          <Stack.Screen name="import" />
+          <Stack.Screen name="qr-scan" />
+          <Stack.Screen name="ical-url" />
+          <Stack.Screen name="repair-link" />
+          <Stack.Screen name="groups" />
+        </Stack>
+      </ImportDraftProvider>
+    </SchoolSelectionPersistenceProvider>
   )
 }

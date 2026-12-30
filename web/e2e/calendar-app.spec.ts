@@ -108,8 +108,12 @@ test.describe("Interactive student web calendar (/app)", () => {
     ).toBeVisible()
     await page.keyboard.press("Escape")
 
-    // Print schedule container is present in DOM for Ctrl+P
-    await expect(page.getByTestId("print-schedule")).toBeAttached()
+    // Print schedule stays unmounted on screen and mounts for print / Ctrl+P
+    await expect(page.getByTestId("print-schedule")).toHaveCount(0)
+    await page.emulateMedia({ media: "print" })
+    await expect(page.getByTestId("print-schedule")).toBeVisible()
+    await page.emulateMedia({ media: "screen" })
+    await expect(page.getByTestId("print-schedule")).toHaveCount(0)
 
     expect(errors).toEqual([])
   })

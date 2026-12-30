@@ -98,6 +98,9 @@ jest.mock("@/features/watch/data/native-bridge", () => {
 
 /** A Monday morning. */
 const NOW = Date.parse("2026-10-26T05:00:00.000Z")
+
+const isCalendarEventWrite = (source: string) =>
+  /^(?:insert into|update) "calendar_events"/iu.test(source)
 const SECOND = 1000
 
 /** The answer of a server that never comes, or a request that does not hear its end. */
@@ -668,7 +671,7 @@ describe("with a timetable", () => {
 
   it("gives them to the widgets when writing them took the last seconds", async () => {
     database.onExecute = (source) => {
-      if (source.startsWith('insert into "calendar_events"')) clockAt(22)
+      if (isCalendarEventWrite(source)) clockAt(22)
     }
     await settle(receive("m-1"))
     expect(roomsInWidgets()).toEqual(["B12"])
@@ -677,7 +680,7 @@ describe("with a timetable", () => {
 
   it("does not read the summary after iOS ended the message", async () => {
     database.onExecute = (source) => {
-      if (source.startsWith('insert into "calendar_events"')) clockAt(24)
+      if (isCalendarEventWrite(source)) clockAt(24)
     }
     await settle(receive("m-1"))
     expect(roomsInDatabase()).toEqual(["B12"])
@@ -702,11 +705,7 @@ describe("with a timetable", () => {
     const messages = [receive("m-1", { late: 3 }), receive("m-2")]
     await pass(0)
     database.onExecute = (source) => {
-      if (
-        asked.length > 1 &&
-        source.startsWith('insert into "calendar_events"')
-      )
-        clockAt(21)
+      if (asked.length > 1 && isCalendarEventWrite(source)) clockAt(21)
     }
     await settle(Promise.all([ofScreen, ...messages]))
     expect(roomsInWidgets()).toEqual(["B12"])
@@ -819,7 +818,7 @@ describe("with a timetable", () => {
   ])("when %s begins", (_, begin) => {
     const beginAtTheFirstClass = () => {
       database.onExecute = (source) => {
-        if (source.startsWith('insert into "calendar_events"')) begin()
+        if (isCalendarEventWrite(source)) begin()
       }
     }
 
@@ -884,8 +883,7 @@ describe("with a timetable", () => {
 
   it("ends the message when the timetable cannot be written, and keeps the old one", async () => {
     database.onExecute = (source) => {
-      if (source.startsWith('insert into "calendar_events"'))
-        throw new Error("disk full")
+      if (isCalendarEventWrite(source)) throw new Error("disk full")
     }
     await receive("m-1")
     expect(steps().slice(-2)).toEqual(["failed: event-write", "m-1 finished"])

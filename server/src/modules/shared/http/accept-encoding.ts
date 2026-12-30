@@ -1,5 +1,6 @@
 import { promisify } from "node:util"
 import { brotliCompress, constants as zlibConstants, gzip } from "node:zlib"
+import { toExactBuffer } from "./gzip-concat"
 
 export type ContentEncoding = "br" | "gzip" | "identity"
 
@@ -73,18 +74,20 @@ export const acceptsGzip = (header: string | string[] | undefined): boolean =>
   parseAcceptedQualities(header).gzip > 0
 
 /** Non-blocking fast gzip compression on the libuv worker pool (level 1). */
-export const gzipFastAsync = (input: Buffer): Promise<Buffer> =>
-  gzipPromise(input, { level: 1 })
+export const gzipFastAsync = async (input: Buffer): Promise<Buffer> =>
+  toExactBuffer(await gzipPromise(input, { level: 1 }))
 
 /**
  * Non-blocking fast Brotli compression on the libuv worker pool (quality 4,
  * text mode, tuned for JSON responses).
  */
-export const brotliFastAsync = (input: Buffer): Promise<Buffer> =>
-  brotliCompressPromise(input, {
-    params: {
-      [zlibConstants.BROTLI_PARAM_QUALITY]: 4,
-      [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_TEXT,
-      [zlibConstants.BROTLI_PARAM_SIZE_HINT]: input.byteLength,
-    },
-  })
+export const brotliFastAsync = async (input: Buffer): Promise<Buffer> =>
+  toExactBuffer(
+    await brotliCompressPromise(input, {
+      params: {
+        [zlibConstants.BROTLI_PARAM_QUALITY]: 4,
+        [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_TEXT,
+        [zlibConstants.BROTLI_PARAM_SIZE_HINT]: input.byteLength,
+      },
+    }),
+  )

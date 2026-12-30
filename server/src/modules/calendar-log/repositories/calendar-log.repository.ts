@@ -211,20 +211,28 @@ export class CalendarLogRepository {
     }
 
     if (missedIds.length > 0) {
+      // Skip populating the shared v1 cache when a single unbounded legacy
+      // request fetches more entries than the cache can hold, preventing one
+      // huge scan from wiping hot v1 pages.
+      const shouldCache = missedIds.length <= MAX_IMMUTABLE_CHANGE_CACHE_ENTRIES
       const fetched: {
         id: string
         calendarChange: CalendarChange
-        bytes: number
+        bytes?: number
       }[] = await this.repository.query(
-        `SELECT "id", "calendarChange",
-                COALESCE(octet_length("calendarChange"::text), 64)::int AS "bytes"
-         FROM "calendar_log"
-         WHERE "id" = ANY($1::uuid[])`,
+        shouldCache
+          ? `SELECT "id", "calendarChange",
+                    COALESCE(octet_length("calendarChange"::text), 64)::int AS "bytes"
+             FROM "calendar_log"
+             WHERE "id" = ANY($1::uuid[])`
+          : `SELECT "id", "calendarChange"
+             FROM "calendar_log"
+             WHERE "id" = ANY($1::uuid[])`,
         [missedIds],
       )
       const byId = new Map<
         string,
-        { calendarChange: CalendarChange; bytes: number }
+        { calendarChange: CalendarChange; bytes?: number }
       >()
       for (let i = 0; i < fetched.length; i++) {
         byId.set(fetched[i].id, fetched[i])
@@ -237,9 +245,11 @@ export class CalendarLogRepository {
           changedItems: [],
         }
         result[missedIndices[i]] = change
-        // Estimate V8 heap footprint as 2x serialized JSON bytes.
-        const estimatedBytes = Math.max(64, Number(entry?.bytes ?? 64)) * 2
-        this.changeCache.set(missedKeys[i], change, estimatedBytes)
+        if (shouldCache) {
+          // Estimate V8 heap footprint as 2x serialized JSON bytes.
+          const estimatedBytes = Math.max(64, Number(entry?.bytes ?? 64)) * 2
+          this.changeCache.set(missedKeys[i], change, estimatedBytes)
+        }
       }
     }
 

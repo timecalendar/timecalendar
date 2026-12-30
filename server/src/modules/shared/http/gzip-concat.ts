@@ -21,6 +21,22 @@ const inflateRawPromise = promisify(inflateRaw)
 
 const EMPTY_BUFFER = Buffer.alloc(0)
 
+/**
+ * Ensures `buf` owns a dedicated, exact-sized `ArrayBuffer`
+ * (`buf.buffer.byteLength === buf.byteLength`) so small slices of Node's
+ * 16 KiB async zlib slabs or 8 KiB `Buffer` pool do not retain oversized
+ * backing stores in long-lived caches.
+ */
+export const toExactBuffer = (buf: Buffer): Buffer => {
+  if (buf.byteLength === 0) return EMPTY_BUFFER
+  if (buf.byteOffset === 0 && buf.buffer.byteLength === buf.byteLength) {
+    return buf
+  }
+  const exact = Buffer.allocUnsafeSlow(buf.byteLength)
+  buf.copy(exact)
+  return exact
+}
+
 // Standard 10-byte RFC 1952 gzip header (deflate, no flags, mtime=0, xfl=0, os=unknown).
 const GZIP_HEADER = Buffer.from([
   0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff,
@@ -108,7 +124,9 @@ export const deflateRawSyncFlushAsync = async (
   if (input.byteLength === 0) {
     return { rawDeflate: EMPTY_BUFFER, crc32: 0, uncompressedBytes: 0 }
   }
-  const rawDeflate = await deflateRawPromise(input, SYNC_FLUSH_OPTIONS)
+  const rawDeflate = toExactBuffer(
+    await deflateRawPromise(input, SYNC_FLUSH_OPTIONS),
+  )
   return {
     rawDeflate,
     crc32: crc32(input),
@@ -125,7 +143,7 @@ export const deflateRawSyncFlushSync = (input: Buffer): DeflatePart => {
     return { rawDeflate: EMPTY_BUFFER, crc32: 0, uncompressedBytes: 0 }
   }
   return {
-    rawDeflate: deflateRawSync(input, SYNC_FLUSH_OPTIONS),
+    rawDeflate: toExactBuffer(deflateRawSync(input, SYNC_FLUSH_OPTIONS)),
     crc32: crc32(input),
     uncompressedBytes: input.byteLength,
   }
@@ -154,7 +172,7 @@ export const assembleSingleMemberGzip = (
     }
   }
 
-  const out = Buffer.allocUnsafe(
+  const out = Buffer.allocUnsafeSlow(
     GZIP_HEADER.byteLength +
       deflateBytes +
       DEFLATE_FINAL_EMPTY_BLOCK.byteLength +
@@ -211,5 +229,5 @@ export const inflateDeflatePartsAsync = async (
   }
   DEFLATE_FINAL_EMPTY_BLOCK.copy(rawStream, offset)
 
-  return inflateRawPromise(rawStream)
+  return toExactBuffer(await inflateRawPromise(rawStream))
 }

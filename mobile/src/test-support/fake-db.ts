@@ -370,9 +370,18 @@ export function createFakeDb(config: {
       onConflictDoUpdate: ({ target, set }: { target: unknown; set: Row }) => {
         spies.onConflictDoUpdate({ target, set })
         // Upsert by pk: insert when absent, overwrite when present (Flutter put).
-        const first = staged[0] ?? {}
-        const key = String(first[pk] ?? set[pk])
-        store.set(key, { ...store.get(key), ...first, ...set })
+        // Handles both single-row explicit `set` and multi-row `excluded.*` batch upserts.
+        for (const row of staged) {
+          const key = String(row[pk] ?? set[pk])
+          const patch: Row = {}
+          for (const [col, val] of Object.entries(set)) {
+            patch[col] =
+              typeof val === "string" && val.startsWith("excluded.")
+                ? row[col]
+                : val
+          }
+          store.set(key, { ...store.get(key), ...row, ...patch })
+        }
         consumed = true
         return builder
       },
@@ -485,13 +494,15 @@ export function createFakeDb(config: {
     ...values: unknown[]
   ): Condition => {
     spies.sql(parts)
+    const text = parts.join("").trim()
     if (parts[0]?.trim() === "trim(" && typeof values[0] === "string") {
       // A column token, not a predicate: eq/inArray consume it as `col`.
       return `trim(${fieldOf(values[0])})` as unknown as Condition
     }
-    return parts.join("").trim() === "1 = 1"
-      ? { op: "alwaysTrue" }
-      : { op: "alwaysFalse" }
+    if (text.startsWith("excluded.")) {
+      return text as unknown as Condition
+    }
+    return text === "1 = 1" ? { op: "alwaysTrue" } : { op: "alwaysFalse" }
   }
   const useLiveQuery = (query: { all: () => Row[] }, deps: unknown[]) => {
     spies.useLiveQuery(query, deps)

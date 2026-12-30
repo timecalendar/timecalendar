@@ -80,5 +80,21 @@ describe("gzipFastAsync and brotliFastAsync", () => {
     expect(gunzipSync(gz)).toEqual(payload)
     expect(brotliDecompressSync(br)).toEqual(payload)
     expect(br.byteLength).toBeLessThan(gz.byteLength)
+    expect(gz.byteOffset).toBe(0)
+    expect(gz.buffer.byteLength).toBe(gz.byteLength)
+    expect(br.byteOffset).toBe(0)
+    expect(br.buffer.byteLength).toBe(br.byteLength)
+
+    const tiny = Buffer.from('{"ok":true}', "utf8")
+    const [tinyGz, tinyBr] = await Promise.all([
+      gzipFastAsync(tiny),
+      brotliFastAsync(tiny),
+    ])
+    expect(gunzipSync(tinyGz)).toEqual(tiny)
+    expect(brotliDecompressSync(tinyBr)).toEqual(tiny)
+    expect(tinyGz.byteOffset).toBe(0)
+    expect(tinyGz.buffer.byteLength).toBe(tinyGz.byteLength)
+    expect(tinyBr.byteOffset).toBe(0)
+    expect(tinyBr.buffer.byteLength).toBe(tinyBr.byteLength)
   })
 })

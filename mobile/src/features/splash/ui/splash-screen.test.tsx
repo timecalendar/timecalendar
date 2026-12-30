@@ -2,6 +2,10 @@ import { act, render } from "@testing-library/react-native"
 import { hideAsync, setOptions } from "expo-splash-screen"
 import { AccessibilityInfo } from "react-native"
 
+import {
+  resetReduceMotionPrefetchForTests,
+  startReduceMotionPrefetchForTests,
+} from "./reduce-motion"
 import { SPLASH_FADE_MS, SplashScreen } from "./splash-screen"
 
 // expo-splash-screen and the reduced-motion read are mocked suite-wide in
@@ -24,6 +28,7 @@ async function flushMicrotasks(turns = 4): Promise<void> {
 }
 
 beforeEach(() => {
+  resetReduceMotionPrefetchForTests()
   mockUseAppReady.mockReturnValue(true)
 })
 
@@ -78,6 +83,38 @@ describe("SplashScreen", () => {
     await act(async () => {
       await flushMicrotasks()
     })
+    expect(setOptions).toHaveBeenCalledWith({ duration: 0, fade: false })
+    expect(hideAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it("pre-starts the reduced-motion read at module load and reuses it on mount", async () => {
+    // Verify module evaluation itself kicks off the native bridge read before
+    // any component mounts, and consuming it does not issue a second read.
+    isReduceMotionEnabled.mockClear()
+    isReduceMotionEnabled.mockResolvedValueOnce(true)
+    let isolatedConsume!: () => Promise<boolean>
+    jest.isolateModules(() => {
+      isolatedConsume =
+        jest.requireActual<typeof import("./reduce-motion")>(
+          "./reduce-motion",
+        ).consumeReduceMotionPreference
+    })
+    expect(isReduceMotionEnabled).toHaveBeenCalledTimes(1)
+    await expect(isolatedConsume()).resolves.toBe(true)
+    expect(isReduceMotionEnabled).toHaveBeenCalledTimes(1)
+
+    // Verify <SplashScreen /> reuses a pre-started promise without re-reading.
+    isReduceMotionEnabled.mockClear()
+    isReduceMotionEnabled.mockResolvedValueOnce(true)
+    startReduceMotionPrefetchForTests()
+    expect(isReduceMotionEnabled).toHaveBeenCalledTimes(1)
+
+    await render(<SplashScreen />)
+    await act(async () => {
+      await flushMicrotasks()
+    })
+
+    expect(isReduceMotionEnabled).toHaveBeenCalledTimes(1)
     expect(setOptions).toHaveBeenCalledWith({ duration: 0, fade: false })
     expect(hideAsync).toHaveBeenCalledTimes(1)
   })

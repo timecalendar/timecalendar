@@ -5,6 +5,7 @@ import {
   deflateRawSyncFlushAsync,
   deflateRawSyncFlushSync,
   inflateDeflatePartsAsync,
+  toExactBuffer,
 } from "./gzip-concat"
 
 describe("gzip-concat", () => {
@@ -132,6 +133,34 @@ describe("gzip-concat", () => {
     it("inflates empty parts cleanly to an empty Buffer", async () => {
       const inflated = await inflateDeflatePartsAsync([])
       expect(inflated).toEqual(Buffer.alloc(0))
+      expect(inflated.buffer.byteLength).toBe(0)
+    })
+
+    it("right-sizes small deflate, gzip, and inflated buffers so no zlib or pool slabs are retained", async () => {
+      const small = Buffer.from(
+        JSON.stringify({ id: "cal-1", events: [] }),
+        "utf8",
+      )
+      const asyncPart = await deflateRawSyncFlushAsync(small)
+      const syncPart = deflateRawSyncFlushSync(small)
+      const gz = assembleSingleMemberGzip([asyncPart])
+      const inflated = await inflateDeflatePartsAsync([asyncPart])
+      const sliced = Buffer.allocUnsafe(16_384).subarray(16, 16 + 42)
+      const detached = toExactBuffer(sliced)
+
+      for (const buf of [
+        asyncPart.rawDeflate,
+        syncPart.rawDeflate,
+        gz,
+        inflated,
+        detached,
+      ]) {
+        expect(buf.byteLength).toBeGreaterThan(0)
+        expect(buf.byteOffset).toBe(0)
+        expect(buf.buffer.byteLength).toBe(buf.byteLength)
+      }
+      expect(toExactBuffer(detached)).toBe(detached)
+      expect(toExactBuffer(Buffer.alloc(0)).buffer.byteLength).toBe(0)
     })
   })
 })

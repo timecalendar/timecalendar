@@ -53,6 +53,7 @@ export class SyncWork {
 
   /** Null: loaded, and the account does not have it. */
   private readonly items = new Map<string, SyncItem | null>()
+  private readonly observers = new Map<string, ((item: SyncItem) => void)[]>()
   private readonly accepted = new Map<string, AcceptedChange>()
   /** The version of each field written in this request, by item and field. */
   private readonly writtenHere = new Map<string, number>()
@@ -106,7 +107,25 @@ export class SyncWork {
 
   /** Items read from the table before anything was changed. */
   remember(items: readonly SyncItem[]) {
-    for (const item of items) this.items.set(keyOf(item), item)
+    for (const item of items) {
+      this.items.set(keyOf(item), item)
+      this.notify(item)
+    }
+  }
+
+  /** Runs on items of this kind already loaded and on any loaded or written later. */
+  observe(kind: string, onItem: (item: SyncItem) => void) {
+    const list = this.observers.get(kind) ?? []
+    list.push(onItem)
+    this.observers.set(kind, list)
+    for (const item of this.items.values())
+      if (item?.kind === kind) onItem(item)
+  }
+
+  private notify(item: SyncItem) {
+    const list = this.observers.get(item.kind)
+    if (!list) return
+    for (let i = 0; i < list.length; i++) list[i](item)
   }
 
   find(kind: string, recordId: string): SyncItem | null {
@@ -135,6 +154,7 @@ export class SyncWork {
       storedSizeOf(stored) - (before ? storedSizeOf(before) : 0)
     this.items.set(keyOf(stored), stored)
     this.changedNow.set(keyOf(stored), stored)
+    this.notify(stored)
     return stored
   }
 

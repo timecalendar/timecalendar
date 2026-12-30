@@ -85,6 +85,27 @@ describe("SchoolController", () => {
       expect(brDisabled.headers["content-encoding"]).toBe("gzip")
       expect(brDisabled.body).toEqual(plain.body)
     })
+
+    it("returns a weak ETag and 304 Not Modified when If-None-Match matches", async () => {
+      await schoolFactory().create()
+      const first = await request(app).get("/schools").expect(200)
+      expect(first.headers.etag).toMatch(/^W\/"[A-Za-z0-9_-]+"$/)
+      expect(first.headers["cache-control"]).toBe("public, max-age=300")
+      expect(first.headers.vary).toContain("Accept-Encoding")
+
+      const notModified = await request(app)
+        .get("/schools")
+        .set("If-None-Match", first.headers.etag)
+        .expect(304)
+      expect(notModified.text).toBe("")
+      expect(notModified.headers.etag).toBe(first.headers.etag)
+      expect(notModified.headers["cache-control"]).toBe("public, max-age=300")
+
+      await request(app)
+        .get("/schools")
+        .set("If-None-Match", 'W/"different"')
+        .expect(200)
+    })
   })
 
   describe("GET /schools/:schoolId", () => {

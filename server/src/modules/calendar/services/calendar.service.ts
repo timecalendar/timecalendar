@@ -1,3 +1,4 @@
+import { createHash, type Hash } from "node:crypto"
 import { Injectable } from "@nestjs/common"
 import { DEFAULT_COLOR } from "modules/calendar/helpers/calendar-event.helper"
 import { CalendarHelper } from "modules/calendar/helpers/calendar.helper"
@@ -26,6 +27,7 @@ import {
   deflateRawSyncFlushAsync,
   deflateRawSyncFlushSync,
   inflateDeflatePartsAsync,
+  toExactBuffer,
 } from "modules/shared/http/gzip-concat"
 import { slugify } from "modules/shared/utils/slugify"
 import { EventSubject } from "modules/subject/models/event-subject.model"
@@ -34,12 +36,6 @@ import { CalendarSubjectRepository } from "modules/subject/repositories/calendar
 type CachedCalendarChunk = {
   fingerprint: string
   part: DeflatePart
-}
-
-type CachedBatchEntry = {
-  jsonBuffer?: Buffer
-  gzipBuffer?: Buffer
-  brotliBuffer?: Buffer
 }
 
 export type SerializedCalendarsPayload = {
@@ -71,11 +67,6 @@ const PART_WITH_STATUSES_SUFFIX = deflateRawSyncFlushSync(
   RAW_WITH_STATUSES_SUFFIX,
 )
 
-const batchEntryBytes = (entry: CachedBatchEntry): number =>
-  (entry.jsonBuffer?.byteLength ?? 0) +
-  (entry.gzipBuffer?.byteLength ?? 0) +
-  (entry.brotliBuffer?.byteLength ?? 0)
-
 const deflateStatuses = (
   statuses: string,
 ): Promise<DeflatePart> | DeflatePart => {
@@ -105,12 +96,46 @@ const buildBatchDeflateParts = (
   return parts
 }
 
+/**
+ * Conservative retained JS heap overhead per `ByteLruCache` entry (Map slot,
+ * Entry wrapper, Buffer/object header) in addition to key and value bytes.
+ */
+const CACHE_ENTRY_OVERHEAD_BYTES = 256
+
+const batchEntryByteSize = (key: string, body: Buffer): number =>
+  body.byteLength +
+  Buffer.byteLength(key, "utf8") * 2 +
+  CACHE_ENTRY_OVERHEAD_BYTES
+
+const calendarEntryByteSize = (
+  key: string,
+  fingerprint: string,
+  part: DeflatePart,
+): number =>
+  part.rawDeflate.byteLength +
+  Buffer.byteLength(key, "utf8") * 2 +
+  Buffer.byteLength(fingerprint, "utf8") * 2 +
+  CACHE_ENTRY_OVERHEAD_BYTES
+
+const updateHashField = (hash: Hash, value: string): void => {
+  hash.update(`${Buffer.byteLength(value, "utf8")}:`)
+  hash.update(value)
+  hash.update("\0")
+}
+
 const buildCalendarFingerprint = (row: CalendarSyncMetadataRow): string =>
-  `${row.token}|${row.name}|${row.schoolName ?? ""}|${row.schoolId ?? ""}|${
-    row.schoolEntityName ?? ""
-  }|${row.lastUpdatedAt.getTime()}|${row.contentCtid ?? ""}:${
-    row.contentXmin ?? ""
-  }|${row.subjectCtid ?? ""}:${row.subjectXmin ?? ""}`
+  JSON.stringify([
+    row.token,
+    row.name,
+    row.schoolName ?? null,
+    row.schoolId ?? null,
+    row.schoolEntityName ?? null,
+    row.lastUpdatedAt.getTime(),
+    row.contentCtid ?? null,
+    row.contentXmin ?? null,
+    row.subjectCtid ?? null,
+    row.subjectXmin ?? null,
+  ])
 
 const serializeCalendarWithRawEvents = (
   row: CalendarSyncMetadataRow,
@@ -188,10 +213,7 @@ export class CalendarService {
     maxEntries: MAX_CALENDAR_CACHE_ENTRIES,
     maxBytes: MAX_CALENDAR_CACHE_BYTES,
   })
-  private readonly batchResponseCache = new ByteLruCache<
-    string,
-    CachedBatchEntry
-  >({
+  private readonly batchResponseCache = new ByteLruCache<string, Buffer>({
     maxEntries: MAX_BATCH_CACHE_ENTRIES,
     maxBytes: MAX_BATCH_CACHE_BYTES,
   })
@@ -269,6 +291,12 @@ export class CalendarService {
             found,
             await this.calendarRefreshService.findProblems(
               found.map(({ id }) => id),
+              {
+                lastUpdatedAtById: new Map(
+                  found.map(({ id, lastUpdatedAt }) => [id, lastUpdatedAt]),
+                ),
+                urlById: new Map(found.map(({ id, url }) => [id, url])),
+              },
             ),
           ),
         )
@@ -281,14 +309,34 @@ export class CalendarService {
       ? found.filter((row) => row.contentCtid !== null)
       : found
 
+    const hasStatusInTitle = !options.withStatuses
+
     if (metadata.length === 0) {
-      return this.getOrBuildBatch("EMPTY", [], statuses, encoding)
+      return this.getOrBuildBatch([], [], statuses, encoding, hasStatusInTitle)
     }
 
-    const hasStatusInTitle = !options.withStatuses
+    const fingerprints = new Array<string>(metadata.length)
+    const rowFingerprints = new Array<string>(metadata.length)
+    for (let i = 0; i < metadata.length; i++) {
+      const row = metadata[i]
+      const fp = buildCalendarFingerprint(row)
+      rowFingerprints[i] = fp
+      fingerprints[i] = `${row.id}:${fp}`
+    }
+
+    const batchKey = this.buildBatchCacheKey(
+      fingerprints,
+      statuses,
+      encoding,
+      hasStatusInTitle,
+    )
+    const cachedBatch = this.batchResponseCache.get(batchKey)
+    if (cachedBatch) {
+      return { body: cachedBatch, encoding }
+    }
+
     const cacheKeyOf = (id: string) => (hasStatusInTitle ? `${id}:v3` : id)
 
-    const fingerprints = new Array<string>(metadata.length)
     // Capture cache-hit deflate parts eagerly BEFORE any await so concurrent
     // LRU evictions during DB I/O can never cause a missing entry.
     const chunks = new Array<DeflatePart>(metadata.length)
@@ -297,8 +345,7 @@ export class CalendarService {
 
     for (let i = 0; i < metadata.length; i++) {
       const row = metadata[i]
-      const fp = buildCalendarFingerprint(row)
-      fingerprints[i] = `${row.id}:${fp}`
+      const fp = rowFingerprints[i]
       const cached = this.calendarJsonCache.get(cacheKeyOf(row.id))
       if (cached && cached.fingerprint === fp) {
         chunks[i] = cached.part
@@ -357,10 +404,12 @@ export class CalendarService {
         const row = metadata[idx]
         const part = deflatedParts[m]
         chunks[idx] = part
+        const calendarKey = cacheKeyOf(row.id)
+        const fingerprint = rowFingerprints[idx]
         this.calendarJsonCache.set(
-          cacheKeyOf(row.id),
-          { fingerprint: buildCalendarFingerprint(row), part },
-          part.rawDeflate.byteLength,
+          calendarKey,
+          { fingerprint, part },
+          calendarEntryByteSize(calendarKey, fingerprint, part),
         )
       }
 
@@ -370,33 +419,58 @@ export class CalendarService {
     }
 
     return this.getOrBuildBatch(
-      fingerprints.join(","),
+      fingerprints,
       chunks,
       statuses,
       encoding,
+      hasStatusInTitle,
+      batchKey,
       rawChunks,
     )
   }
 
+  private buildBatchCacheKey(
+    fingerprints: readonly string[],
+    statuses: string | undefined,
+    encoding: ContentEncoding,
+    hasStatusInTitle: boolean,
+  ): string {
+    const hash = createHash("sha256")
+    hash.update(hasStatusInTitle ? "v3\0" : "v1\0")
+    hash.update(`${encoding}\0`)
+    hash.update(`${fingerprints.length}\0`)
+    for (let i = 0; i < fingerprints.length; i++) {
+      updateHashField(hash, fingerprints[i])
+    }
+    if (statuses !== undefined) {
+      hash.update("1\0")
+      updateHashField(hash, statuses)
+    } else {
+      hash.update("0\0")
+    }
+    return hash.digest("hex")
+  }
+
   private async getOrBuildBatch(
-    calendarsKey: string,
+    fingerprints: readonly string[],
     chunks: readonly DeflatePart[],
     statuses: string | undefined,
     encoding: ContentEncoding,
+    hasStatusInTitle: boolean,
+    precomputedKey?: string,
     rawChunks?: readonly Buffer[],
   ): Promise<SerializedCalendarsPayload> {
     const batchKey =
-      statuses === undefined ? calendarsKey : `${calendarsKey}|${statuses}`
+      precomputedKey ??
+      this.buildBatchCacheKey(
+        fingerprints,
+        statuses,
+        encoding,
+        hasStatusInTitle,
+      )
     const cached = this.batchResponseCache.get(batchKey)
-
-    if (encoding === "gzip" && cached?.gzipBuffer) {
-      return { body: cached.gzipBuffer, encoding: "gzip" }
-    }
-    if (encoding === "br" && cached?.brotliBuffer) {
-      return { body: cached.brotliBuffer, encoding: "br" }
-    }
-    if (encoding === "identity" && cached?.jsonBuffer) {
-      return { body: cached.jsonBuffer, encoding: "identity" }
+    if (cached) {
+      return { body: cached, encoding }
     }
 
     if (encoding === "gzip") {
@@ -404,32 +478,49 @@ export class CalendarService {
         statuses === undefined ? undefined : await deflateStatuses(statuses)
       const parts = buildBatchDeflateParts(chunks, statusesPart)
       const gzipBuffer = assembleSingleMemberGzip(parts)
-      this.cacheBatchVariant(batchKey, "gzipBuffer", gzipBuffer)
+      this.batchResponseCache.set(
+        batchKey,
+        gzipBuffer,
+        batchEntryByteSize(batchKey, gzipBuffer),
+      )
       return { body: gzipBuffer, encoding: "gzip" }
     }
 
+    const existingRaw =
+      encoding === "br"
+        ? this.batchResponseCache.get(
+            this.buildBatchCacheKey(
+              fingerprints,
+              statuses,
+              "identity",
+              hasStatusInTitle,
+            ),
+          )
+        : undefined
     const rawJson =
-      cached?.jsonBuffer ??
+      existingRaw ??
       (await this.materializeBatchJson(chunks, statuses, rawChunks))
 
     if (encoding === "identity") {
-      this.cacheBatchVariant(batchKey, "jsonBuffer", rawJson)
-      return { body: rawJson, encoding: "identity" }
+      const exactJson = toExactBuffer(rawJson)
+      this.batchResponseCache.set(
+        batchKey,
+        exactJson,
+        batchEntryByteSize(batchKey, exactJson),
+      )
+      return { body: exactJson, encoding: "identity" }
     }
 
+    // Store only the compact Brotli buffer when the caller accepts br so large
+    // batches fit cleanly under the byte ceiling without retaining the
+    // uncompressed payload alongside it.
     const brotliBuffer = await brotliFastAsync(rawJson)
-    this.cacheBatchVariant(batchKey, "brotliBuffer", brotliBuffer)
+    this.batchResponseCache.set(
+      batchKey,
+      brotliBuffer,
+      batchEntryByteSize(batchKey, brotliBuffer),
+    )
     return { body: brotliBuffer, encoding: "br" }
-  }
-
-  private cacheBatchVariant(
-    batchKey: string,
-    field: keyof CachedBatchEntry,
-    buffer: Buffer,
-  ): void {
-    const entry = this.batchResponseCache.get(batchKey) ?? {}
-    entry[field] = buffer
-    this.batchResponseCache.set(batchKey, entry, batchEntryBytes(entry))
   }
 
   private async materializeBatchJson(

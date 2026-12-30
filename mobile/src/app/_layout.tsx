@@ -2,7 +2,7 @@
 // (synchronous, from bundled catalogs) before any screen renders text.
 import "@/i18n"
 
-import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
+import { QueryClientProvider } from "@tanstack/react-query"
 import { Stack, ThemeProvider } from "expo-router"
 import { StatusBar } from "expo-status-bar"
 import type { ReactNode } from "react"
@@ -44,7 +44,6 @@ import {
   useNotificationSyncRuntime,
   useNotificationTapRouting,
 } from "@/features/notifications"
-import { persistOptions } from "@/features/school-selection"
 import { SplashScreen } from "@/features/splash/ui"
 import { SyncRuntime } from "@/features/sync"
 import { useWatchSync } from "@/features/watch"
@@ -218,14 +217,10 @@ export default function RootLayout() {
         <DataRemovalGate>
           <EnvironmentRuntimeGate>
             <BootstrapGate initialize={importStudentData}>
-              {/* The sync persister (ADR 013 / D8) restores the schools/groups query
-          cache synchronously — no async restore gate / isRestoring handling; the
-          existing splash already gates first paint and the cache is restored by
-          the time queries run. */}
-              <PersistQueryClientProvider
-                client={queryClient}
-                persistOptions={persistOptions}
-              >
+              {/* Onboarding attaches the schools/groups MMKV persister lazily via
+          SchoolSelectionPersistenceProvider so onboarded cold starts skip the
+          sync MMKV parse and avoid an isRestoring root re-render. */}
+              <QueryClientProvider client={queryClient}>
                 <OtaUpdateRuntime />
                 <MigrationReportRuntime />
                 <StartupSync />
@@ -457,7 +452,7 @@ export default function RootLayout() {
                     <SplashScreen />
                   </ThemeProvider>
                 </AppProviders>
-              </PersistQueryClientProvider>
+              </QueryClientProvider>
             </BootstrapGate>
           </EnvironmentRuntimeGate>
         </DataRemovalGate>
