@@ -4,6 +4,7 @@ import {
   calendarEvents,
   db,
   newId,
+  recomputePreferredClasses,
   resetBackendDatabase,
   writeDeviceData,
 } from "@/db"
@@ -75,6 +76,7 @@ export async function seedScreenshotShowcase({
       ],
       { tx },
     )
+    recomputePreferredClasses(tx)
     importTasks(
       tx,
       dataset.checklistItems.map((task) => ({

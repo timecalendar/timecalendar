@@ -1,11 +1,11 @@
 import { getClassMarkKey } from "@timecalendar/client-core/classes"
 
 import {
+  asc,
   calendarEvents,
   db,
   type DeviceWrite,
   inArray,
-  asc,
   placeLearned,
   replaceCalendarEvents,
   type Transaction,

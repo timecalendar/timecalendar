@@ -15,6 +15,7 @@ import {
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core"
 
+import { recomputePreferredClasses } from "./class-rows"
 import {
   type Fields,
   KIND_TABLES,
@@ -139,8 +140,11 @@ function putBack(tx: Transaction): void {
     const names = columnsOf(table)
     const columns = names.map((name) => sql.identifier(name))
     // A column added since the copy reads as null, like in any older row.
-    const values = names.map(
-      (name) => sql`json_extract(content, ${sql.raw(`'$.${name}'`)})`,
+    // `is_preferred` is NOT NULL and recomputed right after restoring all tables.
+    const values = names.map((name) =>
+      table === calendarEvents && name === "is_preferred"
+        ? sql`coalesce(json_extract(content, '$.is_preferred'), 1)`
+        : sql`json_extract(content, ${sql.raw(`'$.${name}'`)})`,
     )
     tx.run(sql`
       insert into ${table} (${sql.join(columns, sql`, `)})
@@ -148,6 +152,7 @@ function putBack(tx: Transaction): void {
       where table_name = ${getTableName(table)}
       order by cast(row_key as integer)`)
   }
+  recomputePreferredClasses(tx)
   erase(tx, ["queue", "memory", "download", "offers", "setAside"])
 }
 
@@ -210,9 +215,8 @@ function erase(tx: Writer, parts: readonly StoredPart[]): void {
     }
 }
 
-const eraseClassesWithoutCalendar = (tx: Writer) =>
-  tx
-    .delete(calendarEvents)
+const eraseClassesWithoutCalendar = (tx: Transaction) => {
+  tx.delete(calendarEvents)
     .where(
       notInArray(
         calendarEvents.userCalendarId,
@@ -220,6 +224,8 @@ const eraseClassesWithoutCalendar = (tx: Writer) =>
       ),
     )
     .run()
+  recomputePreferredClasses(tx)
+}
 
 // --- The operations -----------------------------------------------------------
 
@@ -464,6 +470,7 @@ export function createSyncOperationWriter({
       .set({ userCalendarId: to })
       .where(eq(calendarEvents.userCalendarId, from))
       .run()
+    recomputePreferredClasses(tx)
   }
 
   function writeOne(

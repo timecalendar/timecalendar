@@ -43,6 +43,7 @@ jest.mock("@/db", () => {
     dateMarks: { __token: "dateMarks" },
     inArray: (col: string) => ({ op: "inArray", col }),
     isNotNull: () => null,
+    preferredClass: { op: "preferredClass" },
     eq: jest.fn((col, val) => ({ op: "eq", col, val })),
     matchClassEventId: jest.fn((id) => ({ op: "matchClassEventId", id })),
     and: jest.fn((...terms) => ({ op: "and", terms })),

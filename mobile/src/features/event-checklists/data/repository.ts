@@ -1,4 +1,9 @@
 import {
+  copyClass,
+  indexTimetable,
+  type TimetableClass,
+} from "@timecalendar/client-core/classes"
+import {
   compareTasks,
   placeAfter,
   type PlacedTask,
@@ -6,13 +11,25 @@ import {
 } from "@timecalendar/client-core/tasks"
 
 import {
+  and,
+  calendarEvents,
   checklistItems,
+  classSourceColumns,
   db,
+  desc,
   eq,
+  gte,
+  inArray,
+  lt,
+  matchClassEventId,
   newId,
+  notInArray,
   personalEvents,
   placeLearned,
+  readTaskOwner,
   type RecordFields,
+  type SavedClass,
+  sql,
   type StudentEdit,
   type Transaction,
   writeStudentEdits,
@@ -32,7 +49,11 @@ import {
 
 import { isAsShown, type PickedClass } from "./picked-class"
 import { loadTasks, type Task } from "./tasks"
-import { copyPresentClass, loadTimetable } from "./timetable"
+import {
+  loadTimetable,
+  type StudentClass,
+  type StudentTimetable,
+} from "./timetable"
 import type { ChecklistItem } from "./types"
 
 // Every edit of a task by the student, through the one function that writes them. A
@@ -46,6 +67,13 @@ export type TaskUndo = readonly StudentEdit[]
  * student: these two as the screen shows them.
  */
 export type TaskTarget = string | PickedClass | DateToHold
+
+const ONE_DAY_MS = 86_400_000
+const MIN_TWIN_WINDOW_MS = Date.UTC(999, 0, 1)
+const MAX_TWIN_WINDOW_MS = Date.UTC(9999, 11, 31, 23, 59, 59)
+const LAST_POSITION = "~"
+
+type ChecklistRow = typeof checklistItems.$inferSelect
 
 /**
  * One transaction reads the lists, looks at the event and writes. What an account sent to
@@ -97,28 +125,262 @@ function placeList(tx: Transaction, tasks: readonly Task[]): PlacedTask[] {
   return list
 }
 
-/** The tasks of a class or an event. */
-const readList = (tx: Transaction, eventUid: string): PlacedTask[] =>
-  placeList(tx, loadTasks(tx).byEvent.get(eventUid) ?? [])
+/** Places a targeted set of checklist rows without building a full TaskBook. */
+function placeRows(
+  tx: Transaction,
+  rows: readonly ChecklistRow[],
+): PlacedTask[] {
+  const sorted = [...rows]
+    .map((row) => ({
+      id: row.uuid,
+      position: row.position ?? LAST_POSITION,
+      row,
+    }))
+    .sort(compareTasks)
+  const placed = sorted.filter(({ row }) => row.position !== null)
+  const missing = sorted.length - placed.length
+  const last = placed.at(-1)?.row.position ?? ""
+  const added = missing === 0 ? [] : placeAfter(last, missing)
+  const positions = added
+    ? [...placed.map(({ row }) => row.position!), ...added]
+    : placeAfter("", sorted.length)!
+  const list = sorted.map(({ id }, index) => ({
+    id,
+    position: positions[index]!,
+  }))
+  const changed = list.filter(
+    (task, i) => task.position !== sorted[i]!.row.position,
+  )
+  if (changed.length > 0) writeStudentEdits(changed.map(makeRoom), { tx })
+  return list
+}
+
+/**
+ * Targeted lookup for one class row by its display id or school uid,
+ * matching `loadTimetable(tx).classes.get(uid)` via `MULTI-INDEX OR` over PK
+ * (`uid`) and `calendar_events_display_uid_idx`.
+ */
+function findPresentClassRow(
+  tx: Transaction,
+  uid: string,
+): (StudentClass & PickedClass) | undefined {
+  return tx
+    .select(classSourceColumns)
+    .from(calendarEvents)
+    .where(matchClassEventId(uid))
+    .orderBy(desc(calendarEvents.isPreferred))
+    .limit(1)
+    .get()
+}
+
+/**
+ * Builds the `ClassCopy` for one class using only rows within +-24h of
+ * `present.start` (covering every valid ISO-8601 offset up to +-23:59), served
+ * by `calendar_events_range_idx`. Equivalent to `copyPresentClass(loadTimetable(tx), uid)`.
+ */
+function copyPresentClassRow(
+  tx: Transaction,
+  present: StudentClass & PickedClass,
+): SavedClass | null {
+  const parsed = Date.parse(present.start)
+  if (!Number.isFinite(parsed)) {
+    return copyClass(present, indexTimetable([present], []))
+  }
+  const startSec = Math.floor(parsed / 1000)
+  const loMs = Math.max(MIN_TWIN_WINDOW_MS, parsed - ONE_DAY_MS)
+  const hiMs = Math.min(MAX_TWIN_WINDOW_MS, parsed + ONE_DAY_MS + 1000)
+  const loIso = new Date(loMs).toISOString().slice(0, 19)
+  const hiIso =
+    hiMs >= MAX_TWIN_WINDOW_MS
+      ? "9999-12-31T23:59:59\uffff"
+      : new Date(hiMs).toISOString().slice(0, 19)
+  const nearby = tx
+    .select({
+      uid: calendarEvents.uid,
+      title: calendarEvents.title,
+      start: calendarEvents.startsAt,
+    })
+    .from(calendarEvents)
+    .where(
+      and(
+        inArray(calendarEvents.allDay, [false, true]),
+        gte(calendarEvents.startsAt, loIso),
+        lt(calendarEvents.startsAt, hiIso),
+      ),
+    )
+    .all()
+    .filter((row) => {
+      const ms = Date.parse(row.start)
+      return !Number.isFinite(ms) || Math.floor(ms / 1000) === startSec
+    })
+  const candidates: TimetableClass[] = [present, ...nearby]
+  return copyClass(present, indexTimetable(candidates, []))
+}
+
+const sameStartSecond = (
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean => {
+  if (!a || !b) return false
+  if (a === b) return true
+  const ta = Date.parse(a)
+  const tb = Date.parse(b)
+  return (
+    Number.isFinite(ta) &&
+    Number.isFinite(tb) &&
+    Math.floor(ta / 1000) === Math.floor(tb / 1000)
+  )
+}
+
+function memoizedTimetable(tx: Transaction): () => StudentTimetable {
+  let timetable: StudentTimetable | undefined
+  return () => (timetable ??= loadTimetable(tx))
+}
+
+const readFullList = (
+  tx: Transaction,
+  eventUid: string,
+  today: () => StudentTimetable = memoizedTimetable(tx),
+): PlacedTask[] =>
+  placeList(tx, loadTasks(tx, today).byEvent.get(eventUid) ?? [])
+
+/**
+ * The tasks of a class or an event. Uses targeted `checklist_items` +
+ * single-class lookups whenever unambiguous, falling back to full `loadTasks`
+ * only when a task might match the target class through fuzzy class-tracking
+ * rules (renamed/re-issued uid, moved class) or an id collision.
+ */
+function readList(
+  tx: Transaction,
+  eventUid: string,
+  knownClass?: {
+    row: StudentClass & PickedClass
+    copy: SavedClass
+  } | null,
+  today?: () => StudentTimetable,
+): PlacedTask[] {
+  const present =
+    knownClass !== undefined
+      ? knownClass?.row
+      : findPresentClassRow(tx, eventUid)
+  const eventExists = hasEvent(tx, eventUid)
+  if (!present && !eventExists) return []
+  // Ultra-rare id collision between a synced class and a personal event.
+  if (present && eventExists) return readFullList(tx, eventUid, today)
+
+  if (!present) {
+    const direct = tx
+      .select()
+      .from(checklistItems)
+      .where(eq(checklistItems.eventUid, eventUid))
+      .all()
+    const matched = direct.filter((row) => {
+      const known = readTaskOwner(row.owner)
+      return known === null || (known !== "damaged" && "personalEvent" in known)
+    })
+    return placeRows(tx, matched)
+  }
+
+  const copy =
+    knownClass !== undefined
+      ? (knownClass?.copy ?? null)
+      : copyPresentClassRow(tx, present)
+  if (!copy) return []
+
+  const schoolUid = present.uid
+  const displayId = present.displayUid ?? present.uid
+  const uids = schoolUid === displayId ? [schoolUid] : [schoolUid, displayId]
+  const direct = tx
+    .select()
+    .from(checklistItems)
+    .where(inArray(checklistItems.eventUid, uids))
+    .all()
+
+  const matched: ChecklistRow[] = []
+  for (const row of direct) {
+    const known = readTaskOwner(row.owner)
+    if (known === "damaged") continue
+    if (known === null) {
+      if (row.eventUid === displayId) matched.push(row)
+      continue
+    }
+    if ("class" in known) {
+      const saved = known.class
+      const isRule1 =
+        saved.uid?.trim() === copy.uid &&
+        saved.titleKey === copy.titleKey &&
+        sameStartSecond(saved.start, copy.start)
+      if (!isRule1) return readFullList(tx, eventUid, today)
+      matched.push(row)
+    }
+  }
+
+  // Could any other class-owned task match this class under rules 2, 3 or 4
+  // (e.g. the school re-issued the class under a new uid)?
+  const otherClassOwners = tx
+    .select({ owner: checklistItems.owner })
+    .from(checklistItems)
+    .where(
+      and(
+        notInArray(checklistItems.eventUid, uids),
+        sql`${checklistItems.owner} like '{"class":%'`,
+      ),
+    )
+    .all()
+  for (const { owner } of otherClassOwners) {
+    const known = readTaskOwner(owner)
+    if (!known || known === "damaged" || !("class" in known)) continue
+    const saved = known.class
+    if (
+      saved.uid?.trim() === copy.uid ||
+      sameStartSecond(saved.start, copy.start)
+    )
+      return readFullList(tx, eventUid, today)
+  }
+
+  return placeRows(tx, matched)
+}
 
 /**
  * Before a task leaves its list: an undo puts it back at its position, so it needs one.
  * Those that were not found have one list. Gives the date that shows it.
  */
-function leaveList(tx: Transaction, uuid: string): DateOfTasks | null {
-  const { tasks, byEvent } = loadTasks(tx)
-  const task = tasks.find(({ item }) => item.uuid === uuid)
-  if (!task) return null
-  const { place, position, item } = task
-  if (position === null)
+function leaveList(
+  tx: Transaction,
+  uuid: string,
+  today: () => StudentTimetable = memoizedTimetable(tx),
+): DateOfTasks | null {
+  const row = tx
+    .select()
+    .from(checklistItems)
+    .where(eq(checklistItems.uuid, uuid))
+    .get()
+  if (!row) return null
+  if (row.position === null) {
+    const { tasks, byEvent } = loadTasks(tx, today)
+    const task = tasks.find(({ item }) => item.uuid === uuid)
+    if (!task) return null
+    const { place, item } = task
     placeList(
       tx,
       place === "notFound"
         ? tasks.filter((other) => other.place === "notFound")
         : (byEvent.get(item.eventUid) ?? []),
     )
+    return place === "personalEvent" ? dateOfTasks(tx, item.eventUid) : null
+  }
+  const known = readTaskOwner(row.owner)
+  if (known === "damaged") return null
+  if (known && "personalEvent" in known)
+    return hasEvent(tx, known.personalEvent)
+      ? dateOfTasks(tx, known.personalEvent)
+      : null
+  if (known === null)
+    return !findClassOwner(tx, row.eventUid) && hasEvent(tx, row.eventUid)
+      ? dateOfTasks(tx, row.eventUid)
+      : null
   // Null for a task that was on a class, or on nothing: it can go back there.
-  return place === "personalEvent" ? dateOfTasks(tx, item.eventUid) : null
+  return null
 }
 
 /**
@@ -167,17 +429,19 @@ const idNow = (uuid: string): string => madeAgain.get(uuid) ?? uuid
 interface TaskOwner {
   uid: string
   owner: RecordFields["task"]["owner"]
+  knownClass?: {
+    row: StudentClass & PickedClass
+    copy: SavedClass
+  } | null
 }
 
 // A write reads the timetable of its transaction: the one that is kept waits for SQLite to
 // tell of a change, which can come later.
-function findClassOwner(
-  tx: Transaction,
-  uid: string,
-  timetable = loadTimetable(tx),
-): TaskOwner | null {
-  const copy = copyPresentClass(timetable, uid)
-  return copy && { uid, owner: { class: copy } }
+function findClassOwner(tx: Transaction, uid: string): TaskOwner | null {
+  const row = findPresentClassRow(tx, uid)
+  if (!row) return null
+  const copy = copyPresentClassRow(tx, row)
+  return copy && { uid, owner: { class: copy }, knownClass: { row, copy } }
 }
 
 /** An event that shows once. Its id says which date the task is on. */
@@ -192,12 +456,15 @@ function findEventOwner(tx: Transaction, uid: string): TaskOwner | null {
  * is looked for: here are also those that the student hid. The sheet finds it again.
  */
 function findPickedClassOwner(tx: Transaction, picked: PickedClass): TaskOwner {
-  const timetable = loadTimetable(tx)
-  const now = timetable.classes.get(picked.uid)
-  const owner =
-    now && isAsShown(picked, now) && findClassOwner(tx, picked.uid, timetable)
-  if (!owner) throw new EventChangedError()
-  return owner
+  const now = findPresentClassRow(tx, picked.uid)
+  const copy =
+    now && isAsShown(picked, now) ? copyPresentClassRow(tx, now) : null
+  if (!now || !copy) throw new EventChangedError()
+  return {
+    uid: picked.uid,
+    owner: { class: copy },
+    knownClass: { row: now, copy },
+  }
 }
 
 /** What has a task that the student puts on this class or date. */
@@ -221,6 +488,7 @@ function findOwner(
       // A refresh took the class away while its screen was open: the task is kept, and
       // shows with those that have no class.
       owner: { classId: eventUid },
+      knownClass: null,
     }
   )
 }
@@ -229,8 +497,11 @@ function findOwner(
 export function addTask(target: TaskTarget, text: string): string {
   const uuid = newId()
   editLists((tx, say) => {
-    const { uid, owner } = findOwner(tx, target, say)
-    const { position, neighbours } = placeLast(readList(tx, uid), uuid)
+    const { uid, owner, knownClass } = findOwner(tx, target, say)
+    const { position, neighbours } = placeLast(
+      readList(tx, uid, knownClass),
+      uuid,
+    )
     writeStudentEdits(
       [
         ...neighbours,
@@ -260,9 +531,12 @@ export function attachTask(
   const undo = editLists((tx, say) => {
     // Removed since: no date becomes an event for it, and its text stays in its field.
     if (!hasTask(tx, uuid)) throw new EventChangedError()
-    before = leaveList(tx, uuid)
-    const { uid, owner } = findOwner(tx, target, say)
-    const list = readList(tx, uid).filter(({ id }) => id !== uuid)
+    const today = memoizedTimetable(tx)
+    before = leaveList(tx, uuid, today)
+    const { uid, owner, knownClass } = findOwner(tx, target, say)
+    const list = readList(tx, uid, knownClass, today).filter(
+      ({ id }) => id !== uuid,
+    )
     const { position, neighbours } = placeLast(list, uuid)
     return writeStudentEdits(
       [
@@ -329,7 +603,7 @@ function makeTaskAgain({ item, target }: ShownTask, text: string): TaskUndo {
           ? findEventOwner(tx, item.eventUid)
           : null
     if (!found) throw new EventChangedError()
-    const list = readList(tx, found.uid)
+    const list = readList(tx, found.uid, found.knownClass)
     const at = Math.min(Math.max(item.order - 1, 0), list.length)
     const { position, neighbours } = placeAt(list, uuid, at)
     return writeStudentEdits(
