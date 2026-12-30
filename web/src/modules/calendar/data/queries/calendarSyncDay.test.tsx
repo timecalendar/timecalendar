@@ -10,7 +10,7 @@ import { openTestWorkspace } from "../../testing/workspace"
 const sync = vi.hoisted(() => vi.fn())
 // A whole day passes on false timers, so the request itself is replaced: a
 // real HTTP answer would need the real ones.
-vi.mock("../calendarServerFns", () => ({ refreshCalendarsFn: sync }))
+vi.mock("../calendarServerFns", () => ({ refreshCalendarsRawFn: sync }))
 
 const MINUTE = 60_000
 

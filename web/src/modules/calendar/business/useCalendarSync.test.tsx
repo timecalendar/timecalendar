@@ -14,7 +14,7 @@ import {
 import { useCalendarSync } from "./useCalendarSync"
 
 const sync = vi.hoisted(() => vi.fn())
-vi.mock("../data/calendarServerFns", () => ({ refreshCalendarsFn: sync }))
+vi.mock("../data/calendarServerFns", () => ({ refreshCalendarsRawFn: sync }))
 
 const MINUTE = 60_000
 const START = Date.parse("2026-12-14T07:00:00.000Z")

@@ -15,6 +15,8 @@ import {
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core"
 
+import { invalidateCalendarSyncEtag } from "@/storage"
+
 import { recomputePreferredClasses } from "./class-rows"
 import {
   type Fields,
@@ -154,6 +156,7 @@ function putBack(tx: Transaction): void {
   }
   recomputePreferredClasses(tx)
   erase(tx, ["queue", "memory", "download", "offers", "setAside"])
+  invalidateCalendarSyncEtag()
 }
 
 // The privacy policy says this period: `retention.test.ts` of the website reads
@@ -192,6 +195,7 @@ function erase(tx: Writer, parts: readonly StoredPart[]): void {
       case "records":
         for (const table of RECORD_TABLES)
           if (table !== calendarEvents) tx.delete(table).where(everyRow).run()
+        invalidateCalendarSyncEtag()
         break
       case "queue":
         tx.delete(syncQueue).where(everyRow).run()
@@ -471,6 +475,7 @@ export function createSyncOperationWriter({
       .where(eq(calendarEvents.userCalendarId, from))
       .run()
     recomputePreferredClasses(tx)
+    invalidateCalendarSyncEtag()
   }
 
   function writeOne(

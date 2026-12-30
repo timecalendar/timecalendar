@@ -1,7 +1,6 @@
 import "@/lib/zod-setup"
 import { IMPORT_FAILURE_REASONS } from "@timecalendar/client-core/import-recovery"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
-import "@/lib/zod-setup"
 import { z } from "zod"
 import { isValidCalendarToken } from "../business/calendarToken"
 import { cleanPastedLink } from "../business/icalUrl"
@@ -27,6 +26,10 @@ const PASTED_MAX_LENGTH = 20_000
 
 const calendarToken = z.string().refine(isValidCalendarToken)
 
+const ETAG_MAX_LENGTH = 256
+// Printable ASCII without CR/LF so forwarding to `If-None-Match` cannot inject headers.
+const ETAG_RE = /^[\x21-\x7E ]+$/
+
 export const syncCalendarsInput = z
   .object({
     // Undoing a removal can bring a workspace over its limit.
@@ -34,8 +37,12 @@ export const syncCalendarsInput = z
       .array(calendarToken)
       .min(1)
       .max(2 * MAX_CALENDARS),
+    etag: z.string().min(1).max(ETAG_MAX_LENGTH).regex(ETAG_RE).optional(),
   })
-  .transform(({ tokens }) => ({ tokens: [...new Set(tokens)] }))
+  .transform(({ tokens, etag }) => ({
+    tokens: [...new Set(tokens)],
+    ...(etag ? { etag } : {}),
+  }))
 
 export const renameCalendarInput = z.object({
   token: calendarToken,

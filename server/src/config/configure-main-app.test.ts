@@ -25,7 +25,7 @@ describe("a request from a page of another origin", () => {
       .set("Origin", "https://timecalendar.example.test")
     expect(headers["access-control-allow-origin"]).toBe("*")
     expect(headers["retry-after"]).toBe("12")
-    expect(headers["access-control-expose-headers"]).toBe("Retry-After")
+    expect(headers["access-control-expose-headers"]).toBe("Retry-After,ETag")
   })
 })
 

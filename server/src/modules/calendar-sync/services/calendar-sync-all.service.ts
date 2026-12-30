@@ -164,10 +164,12 @@ export class CalendarSyncAllService {
       encoding,
       wantsGzip = false,
       withStatuses = false,
+      ifNoneMatch,
     }: {
       encoding?: ContentEncoding
       wantsGzip?: boolean
       withStatuses?: boolean
+      ifNoneMatch?: string | string[]
     } = {},
   ): Promise<SerializedCalendarsPayload> {
     return withCalendarSyncSpan("calendar_sync.batch", async () => {
@@ -257,6 +259,7 @@ export class CalendarSyncAllService {
                 encoding,
                 wantsGzip,
                 withStatuses,
+                ifNoneMatch,
               }),
             ),
           ),

@@ -76,7 +76,7 @@ export class CalendarSyncController {
   async syncCalendars(
     @Body() payload: SyncCalendarsDto,
     @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
+    @Res() response: Response,
   ): Promise<CalendarWithContent[]> {
     return withSyncAbortSignal(request, response, async (signal) => {
       const useSerializedFastPath =
@@ -87,14 +87,25 @@ export class CalendarSyncController {
         this.calendarSyncAllService.supportsSerializedFastPath()
 
       if (!useSerializedFastPath) {
-        return this.calendarSyncAllService.syncAllForUser(payload, { signal })
+        const result = await this.calendarSyncAllService.syncAllForUser(
+          payload,
+          { signal },
+        )
+        if (typeof response?.json === "function") {
+          response.status(HttpStatus.CREATED).json(result)
+          return undefined as unknown as CalendarWithContent[]
+        }
+        return result
       }
 
       const serialized =
         await this.calendarSyncAllService.syncAllForUserSerialized(
           payload,
           { signal },
-          { encoding: pickEncoding(request.headers?.["accept-encoding"]) },
+          {
+            encoding: pickEncoding(request.headers?.["accept-encoding"]),
+            ifNoneMatch: request.headers?.["if-none-match"],
+          },
         )
       sendSerializedCalendars(response, HttpStatus.CREATED, serialized)
       return undefined as unknown as CalendarWithContent[]

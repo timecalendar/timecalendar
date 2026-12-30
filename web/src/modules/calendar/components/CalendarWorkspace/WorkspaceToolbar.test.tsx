@@ -12,7 +12,11 @@ import { applySyncResults } from "../../store/workspaceEdits"
 import { writeWorkspace } from "../../store/workspaceWriter"
 import { refreshAnswer } from "../../testing/refreshAnswer"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
-import { makeSynced, openTestWorkspace } from "../../testing/workspace"
+import {
+  makeEventData,
+  makeSynced,
+  openTestWorkspace,
+} from "../../testing/workspace"
 import { WorkspaceToolbar } from "./WorkspaceToolbar"
 
 vi.mock(
@@ -317,5 +321,205 @@ describe("WorkspaceToolbar: its menu", () => {
     const menu = within(await screen.findByRole("menu"))
     expect(menu.getAllByRole("menuitemradio")).toHaveLength(3)
     expect(menu.queryAllByRole("listitem")).toEqual([])
+  })
+})
+
+describe("WorkspaceToolbar: conditional ETag 304 sync", () => {
+  it("skips IndexedDB rewrite on 304 and fetches full payload when ETag changes or local cache is missing", async () => {
+    let currentEtag = '"etag-v1"'
+    let currentTitle = "Algo v1"
+    const seenHeaders: (string | null)[] = []
+
+    server.use(
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, async ({ request }) => {
+        const { tokens } = (await request.json()) as { tokens: string[] }
+        requests.push(tokens)
+        const inm = request.headers.get("if-none-match")
+        seenHeaders.push(inm)
+        if (inm === currentEtag) {
+          return new HttpResponse(null, {
+            status: 304,
+            headers: { ETag: currentEtag, "Cache-Control": "no-store" },
+          })
+        }
+        return HttpResponse.json(
+          {
+            calendars: tokens.map((token) => ({
+              calendar: {
+                id: `cal-${token}`,
+                token,
+                name: currentTitle,
+                schoolId: null,
+                schoolName: null,
+                lastUpdatedAt: "2026-12-14T07:00:00.000Z",
+              },
+              events: [
+                {
+                  uid: `ev-${currentEtag}`,
+                  title: currentTitle,
+                  startsAt: "2026-12-14T08:00:00.000Z",
+                  endsAt: "2026-12-14T09:30:00.000Z",
+                  allDay: false,
+                  type: "class",
+                  color: "#42A5F5",
+                  groupColor: "#9C27B0",
+                  location: null,
+                  description: null,
+                  teachers: [],
+                  tags: [],
+                  fields: {},
+                },
+              ],
+            })),
+            statuses: tokens.map((token) => ({ token, status: "found" })),
+          },
+          { headers: { ETag: currentEtag, "Cache-Control": "no-store" } },
+        )
+      }),
+    )
+
+    const applySpy = vi.spyOn(workspaceActions, "applySyncResults")
+    await openPage()
+    expect(applySpy).toHaveBeenCalledTimes(1)
+    expect(store().eventCache[TOKEN]?.events[0]?.title).toBe("Algo v1")
+
+    // 1. Unchanged reload -> sends If-None-Match, gets 304, skips applySyncResults (0 IDB writes)!
+    setMinute(15)
+    await userEvent.click(screen.getByRole("button", { name: /^Actualisé à / }))
+    await waitFor(() => expect(requests).toHaveLength(2))
+    await settled()
+    expect(seenHeaders).toEqual([null, '"etag-v1"'])
+    expect(applySpy).toHaveBeenCalledTimes(1)
+
+    // 2. Server event edited -> ETag changes -> full 200 arrives and writes to store!
+    currentEtag = '"etag-v2"'
+    currentTitle = "Algo v2 (Edited)"
+    setMinute(30)
+    await userEvent.click(screen.getByRole("button", { name: /^Actualisé à / }))
+    await waitFor(() => expect(requests).toHaveLength(3))
+    await settled()
+    expect(seenHeaders[2]).toBe('"etag-v1"')
+    expect(applySpy).toHaveBeenCalledTimes(2)
+    await waitFor(() =>
+      expect(store().eventCache[TOKEN]?.events[0]?.title).toBe(
+        "Algo v2 (Edited)",
+      ),
+    )
+
+    // 3. Stale/missing local eventCache -> omits If-None-Match so full 200 always runs!
+    useWorkspaceStore.setState({ eventCache: {} })
+    setMinute(45)
+    await userEvent.click(screen.getByRole("button", { name: /^Actualisé à / }))
+    await waitFor(() => expect(requests).toHaveLength(4))
+    await settled()
+    expect(seenHeaders[3]).toBeNull()
+    expect(applySpy).toHaveBeenCalledTimes(3)
+  })
+
+  it("does not store an unapplied ETag when a multi-tab stale-timestamp write is rejected", async () => {
+    let releaseFirstResponse!: () => void
+    const firstInFlight = new Promise<void>((resolve) => {
+      releaseFirstResponse = resolve
+    })
+    const seenHeaders: (string | null)[] = []
+
+    server.use(
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, async ({ request }) => {
+        const { tokens } = (await request.json()) as { tokens: string[] }
+        requests.push(tokens)
+        const inm = request.headers.get("if-none-match")
+        seenHeaders.push(inm)
+        if (requests.length === 1) {
+          await firstInFlight
+        }
+        if (inm === '"etag-v2"') {
+          return new HttpResponse(null, {
+            status: 304,
+            headers: { ETag: '"etag-v2"', "Cache-Control": "no-store" },
+          })
+        }
+        return HttpResponse.json(
+          {
+            calendars: tokens.map((token) => ({
+              calendar: {
+                id: `cal-${token}`,
+                token,
+                name: "Algo v2",
+                schoolId: null,
+                schoolName: null,
+                lastUpdatedAt: "2026-12-14T07:05:00.000Z",
+              },
+              events: [
+                {
+                  uid: "ev-v2",
+                  title: "Algo v2",
+                  startsAt: "2026-12-14T08:00:00.000Z",
+                  endsAt: "2026-12-14T09:30:00.000Z",
+                  allDay: false,
+                  type: "class",
+                  color: "#42A5F5",
+                  groupColor: "#9C27B0",
+                  location: null,
+                  description: null,
+                  teachers: [],
+                  tags: [],
+                  fields: {},
+                },
+              ],
+            })),
+            statuses: tokens.map((token) => ({ token, status: "found" })),
+          },
+          { headers: { ETag: '"etag-v2"', "Cache-Control": "no-store" } },
+        )
+      }),
+    )
+
+    // Tab A opens at minute 0 and starts fetching V2 ("etag-v2").
+    renderWithProviders(<Page />, { route: "/" })
+    await screen.findByRole("banner")
+    await waitFor(() => expect(requests).toHaveLength(1))
+
+    // Before Tab A's response resolves, Tab B writes older V1 with a newer timestamp (minute 5).
+    setMinute(5)
+    await act(async () => {
+      await writeWorkspace(
+        backend,
+        applySyncResults(
+          [
+            makeSynced(TOKEN, "Algo v1 (stale)", [
+              makeEventData({
+                uid: "ev-v1",
+                title: "Algo v1 (stale)",
+              }),
+            ]),
+          ],
+          new Date().toISOString(),
+        ),
+      )
+    })
+
+    // Tab A's response with V2 ("etag-v2") now lands with syncedAt = minute 0.
+    // Workspace rejects the write because minute 0 < minute 5, so V1 remains displayed.
+    releaseFirstResponse()
+    await settled()
+    expect(store().eventCache[TOKEN]?.events[0]?.title).toBe("Algo v1 (stale)")
+
+    // Next refresh at minute 20 MUST omit If-None-Match (unapplied "etag-v2" was not stored)
+    // and apply the fresh 200 V2 payload to the workspace.
+    setMinute(20)
+    await userEvent.click(screen.getByRole("button", { name: /^Actualisé à / }))
+    await waitFor(() => expect(requests).toHaveLength(2))
+    await settled()
+    expect(seenHeaders).toEqual([null, null])
+    await waitFor(() =>
+      expect(store().eventCache[TOKEN]?.events[0]?.title).toBe("Algo v2"),
+    )
+
+    // Subsequent refresh at minute 35 now reuses the applied "etag-v2" and gets 304.
+    setMinute(35)
+    await userEvent.click(screen.getByRole("button", { name: /^Actualisé à / }))
+    await waitFor(() => expect(requests).toHaveLength(3))
+    await settled()
+    expect(seenHeaders[2]).toBe('"etag-v2"')
   })
 })

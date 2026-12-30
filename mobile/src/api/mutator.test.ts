@@ -7,6 +7,7 @@ import {
   cancelInFlightApiRequests,
   customFetch,
   customFetchResponse,
+  readResponseEtag,
 } from "./mutator"
 
 // The mutator's first DIRECT unit test — the one place `@/api/mutator` is NOT
@@ -510,5 +511,34 @@ describe("customFetch", () => {
     expect(passedSignal.aborted).toBe(false)
     jest.advanceTimersByTime(15000)
     expect(passedSignal.aborted).toBe(true)
+  })
+
+  it("records ETag on 2xx object responses and surfaces ETag on 304 Not Modified", async () => {
+    const payload = { calendars: [], statuses: [] }
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, payload, { ETag: '"etag-v1"' }),
+    )
+
+    const result = await customFetch("/v1/calendars/sync", {
+      method: "POST",
+      body: JSON.stringify({ tokens: ["tok-1"] }),
+    })
+    expect(result).toEqual(payload)
+    expect(readResponseEtag(result)).toBe('"etag-v1"')
+
+    fetchMock.mockResolvedValueOnce(
+      textResponse(304, "", { ETag: '"etag-v1"' }),
+    )
+    await expect(
+      customFetch("/v1/calendars/sync", {
+        method: "POST",
+        headers: { "If-None-Match": '"etag-v1"' },
+        body: JSON.stringify({ tokens: ["tok-1"] }),
+      }),
+    ).rejects.toMatchObject({
+      status: 304,
+      etag: '"etag-v1"',
+      body: undefined,
+    })
   })
 })

@@ -17,6 +17,7 @@ import {
   showMarksOfNewTimetable,
 } from "@/features/class-marks/data"
 import { replaceTimetable } from "@/features/event-checklists/data"
+import { invalidateCalendarSyncEtag } from "@/storage"
 
 type CalendarEventInsert = typeof calendarEvents.$inferInsert
 
@@ -51,7 +52,22 @@ export async function replaceAll(rows: CalendarEventInsert[]): Promise<void> {
   db.transaction((tx) => {
     writeRows(tx, rows)
   })
+  invalidateCalendarSyncEtag()
   showMarksOfNewTimetable()
+}
+
+/**
+ * Returns the set of `userCalendarId`s that currently hold at least one synced
+ * event row in SQLite, or `null` when the db seam is mocked without `select`.
+ */
+export function readPopulatedCalendarIds(): ReadonlySet<string> | null {
+  if (typeof db.select !== "function") return null
+  const rows = db
+    .select({ userCalendarId: calendarEvents.userCalendarId })
+    .from(calendarEvents)
+    .groupBy(calendarEvents.userCalendarId)
+    .all()
+  return new Set(rows.map((row) => row.userCalendarId))
 }
 
 export interface SyncCommit {

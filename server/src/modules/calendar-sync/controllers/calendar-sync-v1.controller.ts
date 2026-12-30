@@ -51,6 +51,7 @@ export class CalendarSyncV1Controller {
           {
             encoding: pickEncoding(request.headers?.["accept-encoding"]),
             withStatuses: true,
+            ifNoneMatch: request.headers["if-none-match"],
           },
         )
       sendSerializedCalendars(response, HttpStatus.OK, serialized)

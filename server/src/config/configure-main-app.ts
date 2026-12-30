@@ -65,11 +65,11 @@ const configureMainApp = (
   // The only place that sets CORS. No allowedHeaders: the answer then allows
   // whichever headers the browser asks for, TimeCalendar-Client included.
   // Browsers keep it for two hours. Without `exposedHeaders`, a page does not see
-  // how long to wait after a 429.
+  // how long to wait after a 429 or the ETag of a conditional sync.
   app.enableCors({
     origin: "*",
     maxAge: 7200,
-    exposedHeaders: ["Retry-After"],
+    exposedHeaders: ["Retry-After", "ETag"],
   })
   app.use(countClientRequests())
   app.use("/calendars", timeImports())

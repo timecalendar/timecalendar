@@ -38,9 +38,43 @@ type CachedCalendarChunk = {
   part: DeflatePart
 }
 
-export type SerializedCalendarsPayload = {
+export type SerializedCalendarsBodyPayload = {
+  notModified?: false
+  etag: string
   body: Buffer
   encoding: ContentEncoding
+}
+
+export type SerializedCalendarsPayload =
+  | {
+      notModified: true
+      etag: string
+    }
+  | SerializedCalendarsBodyPayload
+
+const normalizeEtagToken = (raw: string): string => {
+  const trimmed = raw.trim()
+  return trimmed.startsWith("W/") || trimmed.startsWith("w/")
+    ? trimmed.slice(2).trim()
+    : trimmed
+}
+
+export const matchesIfNoneMatch = (
+  header: string | string[] | undefined,
+  etag: string,
+): boolean => {
+  if (!header) return false
+  const raw = Array.isArray(header) ? header.join(",") : header
+  if (!raw.trim()) return false
+  const target = normalizeEtagToken(etag)
+  const candidates = raw.split(",")
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i].trim()
+    if (candidate === "*" || normalizeEtagToken(candidate) === target) {
+      return true
+    }
+  }
+  return false
 }
 
 const MAX_CALENDAR_CACHE_ENTRIES = 2_048
@@ -308,11 +342,32 @@ export class CalendarService {
    */
   async findCalendarsForPublicSerialized(
     tokens: string[],
+    options?: {
+      preloadedMetadata?: CalendarSyncMetadataRow[]
+      encoding?: ContentEncoding
+      wantsGzip?: boolean
+      withStatuses?: boolean
+      ifNoneMatch?: undefined
+    },
+  ): Promise<SerializedCalendarsBodyPayload>
+  async findCalendarsForPublicSerialized(
+    tokens: string[],
     options: {
       preloadedMetadata?: CalendarSyncMetadataRow[]
       encoding?: ContentEncoding
       wantsGzip?: boolean
       withStatuses?: boolean
+      ifNoneMatch: string | string[] | undefined
+    },
+  ): Promise<SerializedCalendarsPayload>
+  async findCalendarsForPublicSerialized(
+    tokens: string[],
+    options: {
+      preloadedMetadata?: CalendarSyncMetadataRow[]
+      encoding?: ContentEncoding
+      wantsGzip?: boolean
+      withStatuses?: boolean
+      ifNoneMatch?: string | string[]
     } = {},
   ): Promise<SerializedCalendarsPayload> {
     const encoding: ContentEncoding =
@@ -348,10 +403,6 @@ export class CalendarService {
 
     const hasStatusInTitle = !options.withStatuses
 
-    if (metadata.length === 0) {
-      return this.getOrBuildBatch([], [], statuses, encoding, hasStatusInTitle)
-    }
-
     const fingerprints = new Array<string>(metadata.length)
     const rowFingerprints = new Array<string>(metadata.length)
     for (let i = 0; i < metadata.length; i++) {
@@ -361,15 +412,24 @@ export class CalendarService {
       fingerprints[i] = `${row.id}:${fp}`
     }
 
-    const batchKey = this.buildBatchCacheKey(
+    const contentDigest = this.buildContentDigest(
       fingerprints,
       statuses,
-      encoding,
       hasStatusInTitle,
     )
+    const etag = `"${contentDigest}"`
+    if (matchesIfNoneMatch(options.ifNoneMatch, etag)) {
+      return { notModified: true, etag }
+    }
+
+    if (metadata.length === 0) {
+      return this.getOrBuildBatch(contentDigest, etag, [], statuses, encoding)
+    }
+
+    const batchKey = this.buildBatchCacheKey(contentDigest, encoding)
     const cachedBatch = this.batchResponseCache.get(batchKey)
     if (cachedBatch) {
-      return { body: cachedBatch, encoding }
+      return { etag, body: cachedBatch, encoding }
     }
 
     const cacheKeyOf = (id: string) => (hasStatusInTitle ? `${id}:v3` : id)
@@ -416,6 +476,7 @@ export class CalendarService {
         return this.findCalendarsForPublicSerialized(tokens, {
           ...options,
           preloadedMetadata: found.filter(({ id }) => !missing.includes(id)),
+          ifNoneMatch: options.ifNoneMatch,
         })
       }
 
@@ -459,25 +520,23 @@ export class CalendarService {
     }
 
     return this.getOrBuildBatch(
-      fingerprints,
+      contentDigest,
+      etag,
       chunks,
       statuses,
       encoding,
-      hasStatusInTitle,
       batchKey,
       rawChunks,
     )
   }
 
-  private buildBatchCacheKey(
+  private buildContentDigest(
     fingerprints: readonly string[],
     statuses: string | undefined,
-    encoding: ContentEncoding,
     hasStatusInTitle: boolean,
   ): string {
     const hash = createHash("sha256")
     hash.update(hasStatusInTitle ? "v3\0" : "v1\0")
-    hash.update(`${encoding}\0`)
     hash.update(`${fingerprints.length}\0`)
     for (let i = 0; i < fingerprints.length; i++) {
       updateHashField(hash, fingerprints[i])
@@ -491,26 +550,30 @@ export class CalendarService {
     return hash.digest("hex")
   }
 
+  private buildBatchCacheKey(
+    contentDigest: string,
+    encoding: ContentEncoding,
+  ): string {
+    return createHash("sha256")
+      .update(`${encoding}\0`)
+      .update(contentDigest)
+      .digest("hex")
+  }
+
   private async getOrBuildBatch(
-    fingerprints: readonly string[],
+    contentDigest: string,
+    etag: string,
     chunks: readonly DeflatePart[],
     statuses: string | undefined,
     encoding: ContentEncoding,
-    hasStatusInTitle: boolean,
     precomputedKey?: string,
     rawChunks?: readonly Buffer[],
-  ): Promise<SerializedCalendarsPayload> {
+  ): Promise<SerializedCalendarsBodyPayload> {
     const batchKey =
-      precomputedKey ??
-      this.buildBatchCacheKey(
-        fingerprints,
-        statuses,
-        encoding,
-        hasStatusInTitle,
-      )
+      precomputedKey ?? this.buildBatchCacheKey(contentDigest, encoding)
     const cached = this.batchResponseCache.get(batchKey)
     if (cached) {
-      return { body: cached, encoding }
+      return { etag, body: cached, encoding }
     }
 
     if (encoding === "gzip") {
@@ -523,18 +586,13 @@ export class CalendarService {
         gzipBuffer,
         batchEntryByteSize(batchKey, gzipBuffer),
       )
-      return { body: gzipBuffer, encoding: "gzip" }
+      return { etag, body: gzipBuffer, encoding: "gzip" }
     }
 
     const existingRaw =
       encoding === "br"
         ? this.batchResponseCache.get(
-            this.buildBatchCacheKey(
-              fingerprints,
-              statuses,
-              "identity",
-              hasStatusInTitle,
-            ),
+            this.buildBatchCacheKey(contentDigest, "identity"),
           )
         : undefined
     const rawJson =
@@ -548,7 +606,7 @@ export class CalendarService {
         exactJson,
         batchEntryByteSize(batchKey, exactJson),
       )
-      return { body: exactJson, encoding: "identity" }
+      return { etag, body: exactJson, encoding: "identity" }
     }
 
     // Store only the compact Brotli buffer when the caller accepts br so large
@@ -560,7 +618,7 @@ export class CalendarService {
       brotliBuffer,
       batchEntryByteSize(batchKey, brotliBuffer),
     )
-    return { body: brotliBuffer, encoding: "br" }
+    return { etag, body: brotliBuffer, encoding: "br" }
   }
 
   private async materializeBatchJson(

@@ -74,16 +74,22 @@ export const nextPosition = (calendars: readonly CalendarRow[]) =>
  * becomes the default one, like on the phone.
  */
 export const applySyncResults =
-  (results: readonly SyncedCalendar[], syncedAt: string): WorkspaceWork<void> =>
+  (
+    results: readonly SyncedCalendar[],
+    syncedAt: string,
+  ): WorkspaceWork<string[]> =>
   async (tx) => {
     const calendars = await tx.all("calendars")
+    const appliedTokens: string[] = []
     for (const { calendar: synced, events } of results) {
       const calendar = calendars.find(({ token }) => token === synced.token)
       if (!calendar) continue
       if (calendar.lastSyncedAt && !isLater(syncedAt, calendar.lastSyncedAt))
         continue
-      if (syncedAt !== calendar.lastSyncedAt)
+      if (syncedAt !== calendar.lastSyncedAt) {
         await tx.keep("timetables", { token: synced.token, events, syncedAt })
+        appliedTokens.push(synced.token)
+      }
       await tx.set("calendars", calendar.id, {
         ...(tx.isAccount
           ? {}
@@ -94,6 +100,7 @@ export const applySyncResults =
         ...(synced.schoolName ? { schoolName: synced.schoolName } : {}),
       })
     }
+    return appliedTokens
   }
 
 /**

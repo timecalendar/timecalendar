@@ -9,6 +9,8 @@ import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 import type { SQLiteTable } from "drizzle-orm/sqlite-core"
 
+import { invalidateCalendarSyncEtag } from "@/storage"
+
 import { copiesBeforeRemoval } from "./class-removal"
 import { recomputePreferredClasses } from "./class-rows"
 import {
@@ -807,6 +809,7 @@ function replaceServerCalendar(tx: Writer, from: string, to: string): void {
   if (taken > 0) tx.delete(calendarEvents).where(classes).run()
   else
     tx.update(calendarEvents).set({ userCalendarId: to }).where(classes).run()
+  invalidateCalendarSyncEtag()
 }
 
 const touched = (kind: RecordKind, now: string): Row =>
@@ -1067,7 +1070,10 @@ function save(context: Context, edit: Save, noUnknown = false): Outcome {
     } else {
       statements.insert(table, { ...base, ...patch, ...beside })
     }
-    if (kind === "calendar") context.preferredDirty.current = true
+    if (kind === "calendar") {
+      context.preferredDirty.current = true
+      invalidateCalendarSyncEtag()
+    }
     // Before the copy of an undo: what a column refused stays in it.
     if (!noUnknown && hasUnknown(context))
       takeFromUnknown(context, { kind, record: id }, Object.keys(before))
@@ -1132,6 +1138,14 @@ function save(context: Context, edit: Save, noUnknown = false): Outcome {
     )
   if (kind === "calendar" && "visible" in patch)
     context.preferredDirty.current = true
+  if (
+    kind === "calendar" &&
+    (isAgain ||
+      (beside.token !== undefined && beside.token !== row.token) ||
+      (beside.id !== undefined && beside.id !== row.id))
+  ) {
+    invalidateCalendarSyncEtag()
+  }
   takeFromUnknown(context, { kind, record }, Object.keys(before))
   return {
     record,
@@ -1254,7 +1268,10 @@ function remove(
       .where(eq(calendarEvents.userCalendarId, row.id as string))
       .run()
   tx.delete(table).where(eq(idColumn, id)).run()
-  if (kind === "calendar") context.preferredDirty.current = true
+  if (kind === "calendar") {
+    context.preferredDirty.current = true
+    invalidateCalendarSyncEtag()
+  }
   // Another item under this id would be typed by nobody yet.
   typed.delete(`${kind} ${id}`)
   for (const { uuid } of tasks) typed.delete(`task ${uuid}`)
@@ -1287,6 +1304,12 @@ function describeCalendar(
     .set(update)
     .where(eq(userCalendars.id, calendarId))
     .run()
+  if (
+    changes > 0 &&
+    (calendar.token !== undefined || awaitingClasses === true)
+  ) {
+    invalidateCalendarSyncEtag()
+  }
   return { record: calendarId, outcome: changes > 0 ? "saved" : "missing" }
 }
 
@@ -1419,6 +1442,7 @@ function write(context: Context, change: DeviceWrite): Outcome {
     case "empty":
       emptyEveryTable(context.tx)
       context.preferredDirty.current = false
+      invalidateCalendarSyncEtag()
       return { record: "", outcome: "saved" }
   }
 }

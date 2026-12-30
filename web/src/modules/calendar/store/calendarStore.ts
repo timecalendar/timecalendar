@@ -919,9 +919,9 @@ async function applySyncResults(
   syncedAt: string,
   /** The tokens of the calendars that the server no longer has. */
   missing: readonly string[] = [],
-) {
+): Promise<boolean> {
   const { backend } = await openWorkspace()
-  if (backend.isEmpty) return
+  if (backend.isEmpty) return false
   const refresh: Refresh = {
     calendars: [...results],
     missing: [...missing],
@@ -941,13 +941,22 @@ async function applySyncResults(
       undefined,
       { skipSelfWatch: ["timetables"] },
     )
-    if (isShown(backend) && (!withTimetables || !backend.account))
-      hold(value, syncedAt)
+    const heldDirectly = !withTimetables || !backend.account
+    if (isShown(backend) && heldDirectly) hold(value.news, syncedAt)
+    if (!value.applied || !isShown(backend)) return false
+    if (heldDirectly) {
+      const { eventCache } = getState()
+      return results.every(
+        ({ calendar }) => eventCache[calendar.token]?.syncedAt === syncedAt,
+      )
+    }
+    return true
   } catch (error) {
     if (isShown(backend)) hold(newsOf(refresh, getState().calendars), syncedAt)
     const isExpected =
       error instanceof NotJoinedError || failureOf(error) === "outdated"
     if (!isExpected) reportStoreError("refresh", error)
+    return false
   }
 }
 

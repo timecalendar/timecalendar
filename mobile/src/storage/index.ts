@@ -68,12 +68,15 @@ export const STORAGE_KEYS = {
     "notifications.permissionRequestedInstallId",
   pendingCalendarDeletes: "userCalendars.pendingServerDeletes",
   calendarRefreshProblems: "userCalendars.refreshProblems",
+  calendarSyncEtag: "calendarSync.etag",
+  calendarSyncDbGeneration: "calendarSync.dbGeneration",
   replacedCalendars: "userCalendars.replaced",
   feedbackLastEmail: "feedback.lastEmail",
   persistedSchoolSelectionQuery: "rq.schoolSelection.cache",
   exportGuideLkgRegistry: "exportGuides.lkg.v1",
   recentSearches: "search.recentQueries",
   classReminderPrefs: "classReminders.prefs.v1",
+  widgetLastPublishedKey: "widgets.lastPublishedKey",
   watchLastSent: "watch.lastSent",
   watchLastRevision: "watch.lastRevision",
   devScreenshotNowIso: "dev.screenshotNowIso",
@@ -129,6 +132,8 @@ export const STORAGE_KEY_CLASSIFICATION = {
     "environment-independent",
   [STORAGE_KEYS.pendingCalendarDeletes]: "backend-bound",
   [STORAGE_KEYS.calendarRefreshProblems]: "backend-bound",
+  [STORAGE_KEYS.calendarSyncEtag]: "backend-bound",
+  [STORAGE_KEYS.calendarSyncDbGeneration]: "backend-bound",
   [STORAGE_KEYS.replacedCalendars]: "backend-bound",
   [STORAGE_KEYS.feedbackLastEmail]: "backend-bound",
   [STORAGE_KEYS.persistedSchoolSelectionQuery]: "backend-bound",
@@ -137,6 +142,7 @@ export const STORAGE_KEY_CLASSIFICATION = {
   // Device-local opt-in reminders: the student's choice survives a backend
   // switch (the reminders re-plan from whatever events the new backend syncs).
   [STORAGE_KEYS.classReminderPrefs]: "environment-independent",
+  [STORAGE_KEYS.widgetLastPublishedKey]: "backend-bound",
   // A whole timetable.
   [STORAGE_KEYS.watchLastSent]: "backend-bound",
   // A number. It outlives a removal, and grows during one: the watch refuses a document
@@ -197,6 +203,7 @@ export function clearBackendResetJournal(): void {
 }
 
 export function clearBackendBoundStorage(): void {
+  calendarSyncGenerationFloor += 1
   for (const key of storage.getAllKeys()) {
     const classification = (
       STORAGE_KEY_CLASSIFICATION as Record<
@@ -291,6 +298,38 @@ export function has(key: string): boolean {
 
 export function remove(key: string): void {
   storage.remove(key)
+}
+
+let calendarSyncGenerationFloor = 0
+
+/**
+ * Monotonic generation of local SQLite calendar state (bumped on `putBack()`,
+ * calendar add/remove/replace, reset/clear, or non-sync event writes). Used to
+ * bind cached conditional sync ETags to the exact local snapshot they came from.
+ */
+export function readCalendarSyncDbGeneration(): number {
+  const stored = getNumber(STORAGE_KEYS.calendarSyncDbGeneration) ?? 0
+  return Math.max(calendarSyncGenerationFloor, stored)
+}
+
+/**
+ * Advances the local calendar DB generation and drops any cached sync ETag so
+ * the next sync performs an unconditional 200 fetch. Never throws on a full disk.
+ */
+export function invalidateCalendarSyncEtag(): number {
+  const next = readCalendarSyncDbGeneration() + 1
+  calendarSyncGenerationFloor = next
+  try {
+    setNumber(STORAGE_KEYS.calendarSyncDbGeneration, next)
+  } catch {
+    // Full disk: in-memory floor still prevents stale ETag reuse in this session.
+  }
+  try {
+    remove(STORAGE_KEYS.calendarSyncEtag)
+  } catch {
+    // Best-effort cache clear; never breaks a database write.
+  }
+  return next
 }
 
 // A JSON-array-of-strings type guard, shared by the total array parsers below and
