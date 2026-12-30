@@ -8,8 +8,9 @@ import { DataSource, type EntityManager, LessThanOrEqual } from "typeorm"
 
 const DAY = 24 * 60 * 60 * 1000
 
-/** Rows in one query. A page or an event with its tasks may hold thousands. */
-const BATCH = 500
+/** Rows in one query. A page holds ~1,500–2,000 typical records. */
+const READ_BATCH = 2_000
+const WRITE_BATCH = 500
 
 const COLUMNS = `"kind", "recordId", "version", "fields", "fieldVersions",
   "deletedAt", "mergedInto", "discarded"`
@@ -45,14 +46,40 @@ export class SyncRepository {
     return this.dataSource.transaction("READ COMMITTED", run)
   }
 
+  /**
+   * Consistent snapshot without acquiring row locks, so parallel downloads on
+   * the same account never serialize behind `SELECT ... FOR UPDATE`.
+   */
+  async inReadOnlyTransaction<T>(
+    run: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    const runner = this.dataSource.createQueryRunner()
+    await runner.connect()
+    await runner.query(
+      "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+    )
+    try {
+      const result = await run(runner.manager)
+      await runner.query("COMMIT")
+      return result
+    } catch (error) {
+      await runner.query("ROLLBACK").catch(() => undefined)
+      throw error
+    } finally {
+      await runner.release()
+    }
+  }
+
   findAccount(manager: EntityManager, { issuer, subject }: Login) {
     return manager.findOneBy(Account, { issuer, subject })
   }
 
   /** Waits for the sync, the deletion or the job that holds the account. */
-  lockAccount(manager: EntityManager, id: string) {
+  lockAccount(manager: EntityManager, id: string, login?: Login) {
     return manager.findOne(Account, {
-      where: { id },
+      where: login
+        ? { id, issuer: login.issuer, subject: login.subject }
+        : { id },
       lock: { mode: "pessimistic_write" },
     })
   }
@@ -116,11 +143,11 @@ export class SyncRepository {
       const rows: Row[] = await manager.query(
         `SELECT ${COLUMNS} FROM "sync_record"
          WHERE "accountId" = $1 AND "version" > $2
-         ORDER BY "version" LIMIT ${BATCH}`,
+         ORDER BY "version" LIMIT ${READ_BATCH}`,
         [accountId, last],
       )
       for (const row of rows) yield toItem(row)
-      if (rows.length < BATCH) return
+      if (rows.length < READ_BATCH) return
       last = Number(rows[rows.length - 1].version)
     }
   }
@@ -144,7 +171,7 @@ export class SyncRepository {
     accountId: string,
     items: readonly SyncItem[],
   ) {
-    for (let start = 0; start < items.length; start += BATCH)
+    for (let start = 0; start < items.length; start += WRITE_BATCH)
       await manager.query(
         `INSERT INTO "sync_record" ("accountId", ${COLUMNS})
          SELECT $1, ${COLUMNS} FROM jsonb_to_recordset($2::jsonb) AS item(
@@ -158,7 +185,7 @@ export class SyncRepository {
            "deletedAt" = excluded."deletedAt",
            "mergedInto" = excluded."mergedInto",
            "discarded" = excluded."discarded"`,
-        [accountId, JSON.stringify(items.slice(start, start + BATCH))],
+        [accountId, JSON.stringify(items.slice(start, start + WRITE_BATCH))],
       )
   }
 

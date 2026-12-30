@@ -22,6 +22,7 @@ import {
 import { RequiresSync } from "modules/account/access/requires-sync"
 import { ApiAccountErrors } from "modules/account/errors/api-account-errors.decorator"
 import type { Account } from "modules/account/models/account.entity"
+import { preSerializedJsonOf } from "modules/sync/engine/sync-page"
 import { SyncService } from "modules/sync/engine/sync.service"
 import { SyncFieldsByKind } from "modules/sync/kinds/sync-kinds.model"
 import { SyncAnswer, SyncRequest } from "modules/sync/models/sync-message.model"
@@ -74,10 +75,15 @@ export class SyncController {
     // `unknown`: with a class, the global pipe would refuse the field of a newer
     // app. The service checks each change by itself.
     @Body() body: unknown,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<SyncAnswer> {
+    @Res() res: Response,
+  ): Promise<void> {
     const answer = await this.service.sync(account, body)
     describeSync(res, body as SyncRequest, answer)
-    return answer
+    const json = preSerializedJsonOf(answer)
+    if (json !== undefined) {
+      res.status(200).type("application/json; charset=utf-8").send(json)
+      return
+    }
+    res.status(200).json(answer)
   }
 }

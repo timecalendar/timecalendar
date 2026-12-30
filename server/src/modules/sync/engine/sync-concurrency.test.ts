@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { Account } from "modules/account/models/account.entity"
 import { ClosedAccount } from "modules/account/models/closed-account.entity"
+import { preSerializedJsonOf } from "modules/sync/engine/sync-page"
 import { SyncService } from "modules/sync/engine/sync.service"
 import { SyncAccepted } from "modules/sync/models/sync-accepted.entity"
 import { SyncRecord } from "modules/sync/models/sync-record.entity"
@@ -302,6 +303,81 @@ describe("a sync beside something else on the same account", () => {
       const answer = await service.sync(ALICE, requestOf(account), NOW)
       expect(answer).toMatchObject({ position: 0, count: 0 })
       expect(await lastUse()).toEqual(NOW)
+    })
+
+    it("downloads without blocking on the account write lock", async () => {
+      await service.sync(
+        ALICE,
+        requestOf(account, [
+          eventChange("one", "event-1"),
+          eventChange("two", "event-2"),
+        ]),
+        NOW,
+      )
+      await setLastUse(NOW)
+      await lockAccount()
+
+      const answer = await service.sync(ALICE, requestOf(account, [], 0), NOW)
+      expect(answer).toMatchObject({ position: 2, count: 2, more: false })
+      expect(answer.records.map(({ version }) => version)).toEqual([1, 2])
+      expect(preSerializedJsonOf(answer)).toBe(JSON.stringify(answer))
+    })
+
+    it("keeps a consistent snapshot during a read-only download while a write commits", async () => {
+      await service.sync(
+        ALICE,
+        requestOf(account, [
+          eventChange("one", "event-1"),
+          eventChange("two", "event-2"),
+        ]),
+        NOW,
+      )
+      await setLastUse(NOW)
+
+      const repository = serviceRepository()
+      const itemsAbove = repository.itemsAbove.bind(repository)
+      let releaseReader = () => {}
+      const gate = new Promise<void>((resolve) => (releaseReader = resolve))
+      const readerInSnapshot = new Promise<void>((resolve) => {
+        jest
+          .spyOn(repository, "itemsAbove")
+          .mockImplementationOnce(async function* (
+            ...args: Parameters<typeof itemsAbove>
+          ) {
+            resolve()
+            await gate
+            yield* itemsAbove(...args)
+          })
+      })
+
+      const download = service.sync(ALICE, requestOf(account, [], 0), NOW)
+      await readerInSnapshot
+
+      // Commit a concurrent write (updating event-1 and adding event-3) AFTER
+      // the reader's REPEATABLE READ snapshot has already read `account`.
+      const written = await service.sync(
+        ALICE,
+        requestOf(
+          account,
+          [
+            {
+              ...eventChange("edit-one", "event-1", { title: "Updated" }),
+              seen: 2,
+            },
+            eventChange("three", "event-3"),
+          ],
+          2,
+        ),
+        NOW,
+      )
+      expect(written).toMatchObject({ position: 4, count: 3 })
+
+      releaseReader()
+      const answer = await download
+      // Reader sees the exact pre-write snapshot: version 2, count 2, old title.
+      expect(answer).toMatchObject({ position: 2, count: 2, more: false })
+      expect(answer.records.map(({ version }) => version)).toEqual([1, 2])
+      expect(preSerializedJsonOf(answer)).toBe(JSON.stringify(answer))
     })
 
     it.each([

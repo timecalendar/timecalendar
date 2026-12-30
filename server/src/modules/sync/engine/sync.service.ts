@@ -6,6 +6,10 @@ import { AccountException } from "modules/account/errors/account.exception"
 import type { Login } from "modules/account/login-lock"
 import { Account } from "modules/account/models/account.entity"
 import {
+  type KnownCalendar,
+  loadLinkedCalendars,
+} from "modules/sync/calendars/calendar-links"
+import {
   type AppliedChange,
   ChangeApplier,
   type OpenKind,
@@ -63,7 +67,9 @@ export class SyncService {
     const request = readRequest(body)
     try {
       const { answer, fullDownload } =
-        (await this.answerWithoutLock(person, request, now)) ??
+        (request.changes.length === 0
+          ? await this.answerReadOnlyOrNoOp(person, request, now)
+          : null) ??
         (await this.store.inTransaction((manager) =>
           this.answerLocked(manager, person, request, now),
         ))
@@ -74,27 +80,115 @@ export class SyncService {
     }
   }
 
-  /** Null when something may have to be read or written under the lock. */
-  private async answerWithoutLock(
+  /**
+   * Answers read-only requests (`changes: []`) without acquiring a `FOR UPDATE`
+   * write lock. Returns null only when `position > account.version`, which must
+   * serialize under the account lock to start a single new epoch.
+   */
+  private async answerReadOnlyOrNoOp(
     person: Login,
     request: ReadRequest,
     now: Date,
   ): Promise<Done | null> {
-    const { manager } = this.store
-    const found = await this.store.findAccount(manager, person)
-    const account = await this.checkAccount(manager, person, request, found)
-    if (isOfAnotherEpoch(request, account))
-      return { answer: restart(account), fullDownload: "other_epoch" }
-    const { changes, position } = request
-    if (changes.length > 0 || position !== account.version) return null
+    // When `NamedAccountGuard` already loaded the account and its version is
+    // ahead of `request.position`, enter the REPEATABLE READ snapshot directly
+    // instead of reading `account` twice.
+    if (!isHintedDownload(person, request)) {
+      const { manager } = this.store
+      const found = await this.store.findAccount(manager, person)
+      const account = await this.checkAccount(manager, person, request, found)
+      if (isOfAnotherEpoch(request, account))
+        return { answer: restart(account), fullDownload: "other_epoch" }
+      if (request.position > account.version) return null
+      if (request.position === account.version) {
+        await this.store.markUsed(manager, account, now)
+        const page = new SyncPage(
+          account.epoch,
+          restoresFor(request, account),
+          none,
+        )
+        return {
+          answer: page.answer({
+            position: request.position,
+            count: account.liveRecords,
+          }),
+        }
+      }
+    }
 
-    await this.store.markUsed(manager, account, now)
-    const page = new SyncPage(
-      account.epoch,
-      restoresFor(request, account),
-      none,
+    let accountForMarkUsed: Account | null = null
+    const done = await this.store.inReadOnlyTransaction(
+      async (manager): Promise<Done | null> => {
+        const found = await this.store.findAccount(manager, person)
+        const account = await this.checkAccount(manager, person, request, found)
+        if (isOfAnotherEpoch(request, account))
+          return { answer: restart(account), fullDownload: "other_epoch" }
+        if (request.position > account.version) return null
+
+        accountForMarkUsed = account
+        if (request.position === account.version) {
+          const page = new SyncPage(
+            account.epoch,
+            restoresFor(request, account),
+            none,
+          )
+          return {
+            answer: page.answer({
+              position: request.position,
+              count: account.liveRecords,
+            }),
+          }
+        }
+
+        const isFromStart = request.position === 0 && account.version > 0
+        let linkedCalendars: Map<string, KnownCalendar> | null = null
+        const page = new SyncPage(
+          account.epoch,
+          restoresFor(request, account),
+          (item) =>
+            item.kind === "calendar"
+              ? {
+                  calendar: linkedCalendars?.get(item.recordId)?.shown ?? null,
+                }
+              : undefined,
+        )
+
+        let last = request.position
+        for await (const item of this.store.itemsAbove(
+          manager,
+          account.id,
+          request.position,
+        )) {
+          if (
+            item.kind === "calendar" &&
+            !item.deletedAt &&
+            linkedCalendars === null
+          ) {
+            linkedCalendars = await loadLinkedCalendars(manager, account.id)
+          }
+          if (!page.tryAdd(item)) {
+            return {
+              answer: page.answer({ position: last, count: null }),
+              ...(isFromStart && { fullDownload: "from_start" }),
+            }
+          }
+          last = item.version
+        }
+
+        return {
+          answer: page.answer({
+            position: account.version,
+            count: account.liveRecords,
+          }),
+          ...(isFromStart && { fullDownload: "from_start" }),
+        }
+      },
     )
-    return { answer: page.answer({ position, count: account.liveRecords }) }
+
+    if (accountForMarkUsed) {
+      await this.store.markUsed(this.store.manager, accountForMarkUsed, now)
+    }
+    return done
   }
 
   /** The account of the token, when this request may use it. */
@@ -104,7 +198,12 @@ export class SyncService {
     request: ReadRequest,
     account: Account | null,
   ): Promise<Account> {
-    if (account?.id !== request.account)
+    if (
+      !account ||
+      account.id !== request.account ||
+      account.issuer !== person.issuer ||
+      account.subject !== person.subject
+    )
       throw new AccountException(
         await whyRefused(manager, person, request.account),
       )
@@ -119,7 +218,11 @@ export class SyncService {
     request: ReadRequest,
     now: Date,
   ): Promise<Done> {
-    const locked = await this.store.lockAccount(manager, request.account)
+    const locked = await this.store.lockAccount(
+      manager,
+      request.account,
+      person,
+    )
     const account = await this.checkAccount(manager, person, request, locked)
     if (isOfAnotherEpoch(request, account))
       return { answer: restart(account), fullDownload: "other_epoch" }
@@ -227,7 +330,14 @@ export class SyncService {
   }
 }
 
-const none = () => ({})
+const none = () => undefined
+
+const isHintedDownload = (person: Login, request: ReadRequest): boolean =>
+  "version" in person &&
+  "epoch" in person &&
+  typeof (person as Account).version === "number" &&
+  (request.epoch === null || request.epoch === (person as Account).epoch) &&
+  request.position < (person as Account).version
 
 const isReadable = (
   change: SyncChange | UnreadableChange,
