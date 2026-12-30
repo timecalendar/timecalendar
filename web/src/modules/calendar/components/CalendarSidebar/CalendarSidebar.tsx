@@ -1,5 +1,6 @@
 import Box from "@mui/material/Box"
 import Drawer from "@mui/material/Drawer"
+import { memo } from "react"
 import { useTranslation } from "react-i18next"
 import {
   CalendarSidebarContent,
@@ -12,7 +13,7 @@ export type CalendarSidebarProps = CalendarSidebarContentProps & {
 }
 
 /** The sidebar: a collapsible column on desktop, a drawer on phones. */
-export function CalendarSidebar({
+export const CalendarSidebar = memo(function CalendarSidebar({
   open,
   ...contentProps
 }: CalendarSidebarProps) {
@@ -55,4 +56,4 @@ export function CalendarSidebar({
       {content}
     </Box>
   )
-}
+})

@@ -300,12 +300,8 @@ export const EXCUSE_BUGS: readonly Bug[] = [
   ),
   bug("dateNamedAsAnother", "a date has the name of the one of a week before", [
     DATES,
-    "    day: nameOf(repeat, number),\n",
-    `    day:
-      nameOf(repeat, number) === "2026-10-22"
-        ? "2026-10-15"
-        : nameOf(repeat, number),
-`,
+    "    day,\n",
+    '    day: day === "2026-10-22" ? "2026-10-15" : day,\n',
   ]),
   bug(
     "lateEditLost",

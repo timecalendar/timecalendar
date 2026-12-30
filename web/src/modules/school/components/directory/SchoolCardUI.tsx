@@ -2,27 +2,34 @@ import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { useTranslation } from "react-i18next"
 import { SurfaceCard } from "@timecalendar/design/components"
 import type { SchoolSummary } from "@/modules/school/types/school"
 import { SchoolCardLinkUI } from "./SchoolCardLinkUI"
 import { SchoolLogoUI } from "./SchoolLogoUI"
 
+export type SchoolCardUIProps = {
+  school: SchoolSummary
+  linkLabel: string
+  ctaLabel: string
+  logoAlt: string
+}
+
 /** A school of the directory, linking to its landing page. */
-export function SchoolCardUI({ school }: { school: SchoolSummary }) {
-  const { t } = useTranslation("school")
+export function SchoolCardUI({
+  school,
+  linkLabel,
+  ctaLabel,
+  logoAlt,
+}: SchoolCardUIProps) {
   return (
-    <SchoolCardLinkUI
-      seoUrl={school.seoUrl}
-      label={t("directory.card.linkLabel", { school: school.name })}
-    >
+    <SchoolCardLinkUI seoUrl={school.seoUrl} label={linkLabel}>
       <SurfaceCard interactive padding="md" component="article">
         <Stack
           direction="row"
           spacing={3}
           sx={{ alignItems: "center", height: "100%" }}
         >
-          <SchoolLogoUI school={school} size={56} />
+          <SchoolLogoUI school={school} alt={logoAlt} size={56} />
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Typography
               variant="title"
@@ -43,7 +50,7 @@ export function SchoolCardUI({ school }: { school: SchoolSummary }) {
               component="p"
               sx={{ color: "accent.fg", fontWeight: 650, mt: 0.5 }}
             >
-              {t("directory.card.cta")}
+              {ctaLabel}
             </Typography>
           </Box>
           <ChevronRightRounded

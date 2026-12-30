@@ -102,8 +102,11 @@ export class CalendarRefreshRepository {
                 CASE WHEN EXISTS
                   (SELECT 1 FROM "calendar_refresh" WHERE "calendarId" = $1)
                 THEN NULL ELSE
-                (SELECT CASE WHEN "events"->0->>'exportedAt' ~ '^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?Z$'
-                             THEN ("events"->0->>'exportedAt')::timestamptz END
+                (SELECT COALESCE(
+                          "exportedAt",
+                          CASE WHEN "events"->0->>'exportedAt' ~ '^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?Z$'
+                               THEN ("events"->0->>'exportedAt')::timestamptz END
+                        )
                  FROM "calendar_content" WHERE "calendarId" = $1)
                 END,
                 $4::timestamptz, 1, $5::date, $6
@@ -145,30 +148,51 @@ export class CalendarRefreshRepository {
       lastUpdatedAt: Date
     })[] = await this.inTime((manager) =>
       manager.query(
-        `SELECT r."calendarId", r."failingSince", r."failedDays", r."lastFailure",
-                r."workedAt", c."lastUpdatedAt",
-                CASE WHEN newest."isFull" AND newest."links" < $5 THEN
+        `WITH failing AS MATERIALIZED (
+           SELECT r."calendarId", r."host", r."linkHash", r."failingSince",
+                  r."failedDays", r."lastFailure", r."workedAt", c."lastUpdatedAt"
+           FROM "calendar_refresh" r
+           JOIN "calendar" c ON c."id" = r."calendarId"
+           WHERE r."calendarId" = ANY($1::uuid[])
+             AND r."failingSince" <= $2
+             AND r."failedDays" >= $4
+         ),
+         hosts AS MATERIALIZED (
+           SELECT DISTINCT "host" FROM failing
+         ),
+         host_sample AS MATERIALIZED (
+           SELECT h."host",
+                  (SELECT max("workedAt") FROM "calendar_refresh"
+                   WHERE "host" = h."host") AS "hostWorkedAt",
+                  s."isFull", s."hashes"
+           FROM hosts h
+           CROSS JOIN LATERAL (
+             SELECT count(*) = ${HOST_SAMPLE} AS "isFull",
+                    COALESCE(array_agg(DISTINCT t."linkHash"), ARRAY[]::text[]) AS "hashes"
+             FROM (SELECT "linkHash" FROM "calendar_refresh"
+                   WHERE "host" = h."host" AND "workedAt" > $3
+                   ORDER BY "host" ASC, "workedAt" DESC LIMIT ${HOST_SAMPLE}) t
+           ) s
+         ),
+         host_stats AS MATERIALIZED (
+           SELECT hs."host", hs."hostWorkedAt", hs."hashes" AS "hashes200",
+                  CASE WHEN hs."isFull" AND cardinality(hs."hashes") <= $5 THEN
+                    (SELECT COALESCE(array_agg(DISTINCT t."linkHash"), ARRAY[]::text[])
+                     FROM (SELECT "linkHash" FROM "calendar_refresh"
+                           WHERE "host" = hs."host" AND "workedAt" > $3
+                           ORDER BY "host" ASC, "workedAt" DESC LIMIT ${HOST_SAMPLE_OF_COPIES}) t)
+                  ELSE NULL END AS "hashes5000"
+           FROM host_sample hs
+         )
+         SELECT f."calendarId", f."failingSince", f."failedDays", f."lastFailure",
+                f."workedAt", f."lastUpdatedAt", hs."hostWorkedAt",
+                CASE WHEN hs."hashes5000" IS NOT NULL
+                          AND cardinality(array_remove(hs."hashes200", f."linkHash")) < $5 THEN
                   -- Never 0: a host with this many successes is not silent.
-                  (SELECT GREATEST(count(DISTINCT s."linkHash"), 1)::int
-                   FROM (SELECT "linkHash" FROM "calendar_refresh"
-                         WHERE "host" = r."host" AND "workedAt" > $3
-                         ORDER BY "workedAt" DESC LIMIT ${HOST_SAMPLE_OF_COPIES}) s
-                   WHERE s."linkHash" <> r."linkHash")
-                ELSE newest."links" END AS "workingLinks",
-                (SELECT max("workedAt") FROM "calendar_refresh"
-                 WHERE "host" = r."host") AS "hostWorkedAt"
-         FROM "calendar_refresh" r
-         JOIN "calendar" c ON c."id" = r."calendarId"
-         CROSS JOIN LATERAL
-           (SELECT count(*) = ${HOST_SAMPLE} AS "isFull",
-                   (count(DISTINCT s."linkHash")
-                      FILTER (WHERE s."linkHash" <> r."linkHash"))::int AS "links"
-            FROM (SELECT "linkHash" FROM "calendar_refresh"
-                  WHERE "host" = r."host" AND "workedAt" > $3
-                  ORDER BY "workedAt" DESC LIMIT ${HOST_SAMPLE}) s) newest
-         WHERE r."calendarId" = ANY($1::uuid[])
-           AND r."failingSince" <= $2
-           AND r."failedDays" >= $4`,
+                  GREATEST(cardinality(array_remove(hs."hashes5000", f."linkHash")), 1)::int
+                ELSE cardinality(array_remove(hs."hashes200", f."linkHash"))::int END AS "workingLinks"
+         FROM failing f
+         JOIN host_stats hs ON hs."host" = f."host"`,
         [
           calendarIds,
           subDays(now, REFRESH_PROBLEM_RULE.failingDays),

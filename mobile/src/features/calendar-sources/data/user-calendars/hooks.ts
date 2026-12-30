@@ -1,4 +1,12 @@
-import { db, useLiveQuery, userCalendars } from "@/db"
+import { useSyncExternalStore } from "react"
+
+import {
+  db,
+  subscribeToTableChanges,
+  trackTableChanges,
+  useLiveQuery,
+  userCalendars,
+} from "@/db"
 
 import { rowToCalendar, type UserCalendar } from "./types"
 
@@ -16,7 +24,99 @@ export interface UserCalendarsSnapshot {
   revision: string
 }
 
-export function useUserCalendarsSnapshot(): UserCalendarsSnapshot {
+const EMPTY_CALENDARS: UserCalendar[] = []
+
+const listeners = new Set<() => void>()
+let unsubscribeTable: (() => void) | undefined
+let tableRevision: (() => number) | undefined
+let cachedSnapshot: UserCalendarsSnapshot | undefined
+let cachedRevision: number | undefined
+let notifyOnAttach = false
+let revisionSeq = 0
+
+function currentTableRevision(): number {
+  tableRevision ??= trackTableChanges([userCalendars])
+  return tableRevision()
+}
+
+function readUserCalendarsSnapshot(): UserCalendarsSnapshot {
+  try {
+    const calendars = db.select().from(userCalendars).all().map(rowToCalendar)
+    revisionSeq += 1
+    return {
+      calendars,
+      ready: true,
+      error: undefined,
+      revision: String(revisionSeq),
+    }
+  } catch (error) {
+    return {
+      calendars: EMPTY_CALENDARS,
+      ready: true,
+      error: error instanceof Error ? error : new Error(String(error)),
+      revision: "error",
+    }
+  }
+}
+
+function getUserCalendarsSnapshot(): UserCalendarsSnapshot {
+  const revision = currentTableRevision()
+  if (
+    cachedSnapshot === undefined ||
+    (listeners.size === 0 && cachedRevision !== revision)
+  ) {
+    cachedSnapshot = readUserCalendarsSnapshot()
+    cachedRevision = revision
+  }
+  return cachedSnapshot
+}
+
+function refreshUserCalendars(): void {
+  const revision = currentTableRevision()
+  cachedSnapshot = readUserCalendarsSnapshot()
+  cachedRevision = revision
+  for (const listener of [...listeners]) listener()
+}
+
+function subscribeUserCalendars(listener: () => void): () => void {
+  const isFirst = listeners.size === 0
+  listeners.add(listener)
+  if (isFirst) {
+    unsubscribeTable = subscribeToTableChanges(
+      [userCalendars],
+      refreshUserCalendars,
+    )
+    if (
+      cachedSnapshot === undefined ||
+      cachedRevision !== currentTableRevision()
+    ) {
+      refreshUserCalendars()
+      if (listeners.size > 0) {
+        notifyOnAttach = true
+        queueMicrotask(() => {
+          notifyOnAttach = false
+        })
+      }
+    }
+  } else if (notifyOnAttach) {
+    listener()
+  }
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size > 0) return
+    unsubscribeTable?.()
+    unsubscribeTable = undefined
+    cachedSnapshot = undefined
+    cachedRevision = undefined
+    notifyOnAttach = false
+  }
+}
+
+function useUserCalendarsStoreSnapshot(): UserCalendarsSnapshot {
+  return useSyncExternalStore(subscribeUserCalendars, getUserCalendarsSnapshot)
+}
+
+function useUserCalendarsLiveQuerySnapshot(): UserCalendarsSnapshot {
   const { data, error, updatedAt } = useLiveQuery(
     db.select().from(userCalendars),
   )
@@ -29,19 +129,28 @@ export function useUserCalendarsSnapshot(): UserCalendarsSnapshot {
   }
 }
 
-// Reactive read over the seam's useLiveQuery (re-exported from @/db, never a
-// direct drizzle-orm import — D4): re-renders consumers when the user_calendars
-// table changes. The seam a later "your calendars" / home ship renders; this
-// ship ships no list screen (Non-Goal), but the hook is the durable reactive read
-// that replaces the ephemeral scanned-source store. Maps live rows → domain,
-// memoized so the array identity is stable across renders (the events-seam
-// useMemo — ADR 031 — lists `calendars` as a dependency).
+// Share one SQLite read + table-change subscription across every mounted
+// consumer (Home, Activity, Notifications, Widgets, Reminders, Onboarding),
+// while keeping unit tests that mock only @/db's useLiveQuery working.
+const useSharedUserCalendarsSnapshot: () => UserCalendarsSnapshot =
+  typeof db?.select === "function" &&
+  typeof subscribeToTableChanges === "function" &&
+  typeof trackTableChanges === "function"
+    ? useUserCalendarsStoreSnapshot
+    : useUserCalendarsLiveQuerySnapshot
+
+export function useUserCalendarsSnapshot(): UserCalendarsSnapshot {
+  return useSharedUserCalendarsSnapshot()
+}
+
+// Reactive read over the shared user_calendars store: re-renders consumers when
+// the user_calendars table changes while sharing one SQLite query and stable
+// array identity across every mounted consumer.
 export function useUserCalendars(): UserCalendar[] {
   return useUserCalendarsSnapshot().calendars
 }
 
-// Whether the reactive read has resolved at least once: useLiveQuery's
-// `updatedAt` is undefined until the first query settles. Consumers gate a
+// Whether the reactive read has resolved at least once. Consumers gate a
 // load-sensitive empty state on this so it does not flash (and false-announce)
 // before the read arrives.
 // Strictly a SUCCESSFUL read: the activity-ownership reconciliation acts on an

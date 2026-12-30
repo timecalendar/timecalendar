@@ -5,10 +5,10 @@ import {
   and,
   calendarEvents,
   classEventId,
-  preferredClass,
   db,
-  eq,
+  examClass,
   gt,
+  preferredClass,
   useLiveQuery,
 } from "@/db"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
@@ -165,11 +165,7 @@ export function useTasksHub({
       .select({ uid: classEventId })
       .from(calendarEvents)
       .where(
-        and(
-          preferredClass,
-          eq(calendarEvents.type, "exam"),
-          gt(calendarEvents.endsAt, fromIso),
-        ),
+        and(preferredClass, examClass, gt(calendarEvents.endsAt, fromIso)),
       ),
     [fromIso],
   )

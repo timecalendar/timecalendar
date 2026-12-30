@@ -46,6 +46,7 @@ export type CalendarSyncMetadataRow = {
 export type CalendarRawContentAndSubjectsRow = {
   calendarId: string
   events: Record<string, unknown>[] | null
+  contentExportedAt?: Date | string | null
   subjects: EventSubject[] | null
 }
 
@@ -316,6 +317,43 @@ export class CalendarRepository {
   }
 
   /**
+   * Lightweight version token for a calendar's persisted content and subjects
+   * rows (reads PostgreSQL tuple IDs without detoasting `events` JSON).
+   * Returns `null` when the calendar has no usable stored events.
+   */
+  async findPersistedContentVersion(
+    calendarId: string,
+  ): Promise<string | null> {
+    const rows: Array<{
+      contentCtid: string
+      contentXmin: string
+      subjectCtid: string | null
+      subjectXmin: string | null
+    }> = await this.repository.query(
+      `SELECT cc.ctid::text AS "contentCtid",
+              cc.xmin::text AS "contentXmin",
+              cs.ctid::text AS "subjectCtid",
+              cs.xmin::text AS "subjectXmin"
+       FROM "calendar_content" cc
+       LEFT JOIN "calendar_subject" cs
+         ON cs."calendarId" = cc."calendarId" AND cs."deletedAt" IS NULL
+       WHERE cc."calendarId" = $1
+         AND cc."events" IS NOT NULL
+         AND CASE
+               WHEN pg_column_size(cc."events") <= 64
+                 THEN json_typeof(cc."events") = 'array'
+                   AND json_array_length(cc."events") > 0
+               ELSE true
+             END
+       LIMIT 1`,
+      [calendarId],
+    )
+    if (rows.length === 0) return null
+    const row = rows[0]
+    return `${row.contentCtid}:${row.contentXmin}|${row.subjectCtid ?? ""}:${row.subjectXmin ?? ""}`
+  }
+
+  /**
    * Fetches raw un-hydrated JSON events + subjects for cache-missed calendar IDs
    * in a single query.
    */
@@ -324,7 +362,7 @@ export class CalendarRepository {
   ): Promise<CalendarRawContentAndSubjectsRow[]> {
     if (calendarIds.length === 0) return []
     return this.repository.query(
-      `SELECT cc."calendarId", cc."events", cs."subjects"
+      `SELECT cc."calendarId", cc."events", cc."exportedAt" AS "contentExportedAt", cs."subjects"
        FROM "calendar_content" cc
        LEFT JOIN "calendar_subject" cs
          ON cs."calendarId" = cc."calendarId" AND cs."deletedAt" IS NULL

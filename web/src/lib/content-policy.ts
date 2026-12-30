@@ -14,10 +14,12 @@ const SCHOOL_LOGO_ORIGINS = [
   "https://timecalendar-public.fra1.digitaloceanspaces.com",
 ]
 
+/** Cryptographic 128-bit base64 nonce for CSP and inline scripts. */
+export const generateNonce = () =>
+  btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
+
 /** A new nonce on the server; the browser reads its own from the page. */
-export const createNonce = createIsomorphicFn().server(() =>
-  btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))),
-)
+export const createNonce = createIsomorphicFn().server(generateNonce)
 
 /**
  * The origin of a configured URL, or nothing. URL keeps `;` and `,` in a host

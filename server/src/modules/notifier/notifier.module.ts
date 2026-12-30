@@ -5,16 +5,18 @@ import { DailyRefreshSchedulerService } from "modules/notifier/jobs/daily-refres
 import { DailyRefreshJob } from "modules/notifier/jobs/daily-refresh.job"
 import { SendPushJob } from "modules/notifier/jobs/send-push.job"
 import { NotifierService } from "modules/notifier/services/notifier.service"
+import { PushDeliveryCoordinator } from "modules/notifier/services/push-delivery-coordinator"
 
 @Module({
   imports: [FirebaseModule, NotificationSubscriptionModule],
   providers: [
     NotifierService,
+    PushDeliveryCoordinator,
     SendPushJob,
     DailyRefreshJob,
     DailyRefreshSchedulerService,
   ],
   controllers: [],
-  exports: [NotifierService],
+  exports: [NotifierService, PushDeliveryCoordinator],
 })
 export class NotifierModule {}

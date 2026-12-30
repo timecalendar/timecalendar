@@ -1,6 +1,9 @@
 import type { ClientRequest, IncomingMessage, RequestOptions } from "node:http"
 import { Attributes, Span } from "@opentelemetry/api"
-import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node"
+import {
+  getNodeAutoInstrumentations,
+  type InstrumentationConfigMap,
+} from "@opentelemetry/auto-instrumentations-node"
 import type { NodeSDKConfiguration } from "@opentelemetry/sdk-node"
 import { classifyUpstreamDomain } from "./upstream-domain"
 
@@ -85,15 +88,60 @@ export const nameRoute = (
   span.updateName(`${request.method} ${path}`)
 }
 
+// Explicit allowlist of OTel auto-instrumentations. Everything else (Express 5
+// `router`, `nestjs-core`, `ioredis`, `grpc`, `dns`, `net`, `fs`, and unused
+// drivers/frameworks) stays disabled so request hot paths do not flood
+// BatchSpanProcessor with redundant spans or hook unused modules.
+const DISABLED_AUTO_INSTRUMENTATIONS: InstrumentationConfigMap = {
+  "@opentelemetry/instrumentation-amqplib": { enabled: false },
+  "@opentelemetry/instrumentation-aws-lambda": { enabled: false },
+  "@opentelemetry/instrumentation-aws-sdk": { enabled: false },
+  "@opentelemetry/instrumentation-bunyan": { enabled: false },
+  "@opentelemetry/instrumentation-cassandra-driver": { enabled: false },
+  "@opentelemetry/instrumentation-connect": { enabled: false },
+  "@opentelemetry/instrumentation-cucumber": { enabled: false },
+  "@opentelemetry/instrumentation-dataloader": { enabled: false },
+  "@opentelemetry/instrumentation-dns": { enabled: false },
+  "@opentelemetry/instrumentation-express": { enabled: false },
+  "@opentelemetry/instrumentation-fs": { enabled: false },
+  "@opentelemetry/instrumentation-generic-pool": { enabled: false },
+  "@opentelemetry/instrumentation-graphql": { enabled: false },
+  "@opentelemetry/instrumentation-grpc": { enabled: false },
+  "@opentelemetry/instrumentation-hapi": { enabled: false },
+  "@opentelemetry/instrumentation-host-metrics": { enabled: false },
+  "@opentelemetry/instrumentation-ioredis": { enabled: false },
+  "@opentelemetry/instrumentation-kafkajs": { enabled: false },
+  "@opentelemetry/instrumentation-knex": { enabled: false },
+  "@opentelemetry/instrumentation-koa": { enabled: false },
+  "@opentelemetry/instrumentation-lru-memoizer": { enabled: false },
+  "@opentelemetry/instrumentation-memcached": { enabled: false },
+  "@opentelemetry/instrumentation-mongodb": { enabled: false },
+  "@opentelemetry/instrumentation-mongoose": { enabled: false },
+  "@opentelemetry/instrumentation-mysql": { enabled: false },
+  "@opentelemetry/instrumentation-mysql2": { enabled: false },
+  "@opentelemetry/instrumentation-nestjs-core": { enabled: false },
+  // HTTP spans retain the bounded upstream. Lower-level connect spans expose
+  // the original destination hostname and add no causal layer of their own.
+  "@opentelemetry/instrumentation-net": { enabled: false },
+  "@opentelemetry/instrumentation-openai": { enabled: false },
+  "@opentelemetry/instrumentation-oracledb": { enabled: false },
+  "@opentelemetry/instrumentation-pino": { enabled: false },
+  "@opentelemetry/instrumentation-redis": { enabled: false },
+  "@opentelemetry/instrumentation-restify": { enabled: false },
+  "@opentelemetry/instrumentation-router": { enabled: false },
+  "@opentelemetry/instrumentation-socket.io": { enabled: false },
+  "@opentelemetry/instrumentation-tedious": { enabled: false },
+  "@opentelemetry/instrumentation-winston": { enabled: false },
+}
+
 export const createNodeInstrumentations =
   (): NodeSDKConfiguration["instrumentations"] => [
     getNodeAutoInstrumentations({
-      "@opentelemetry/instrumentation-fs": { enabled: false },
-      "@opentelemetry/instrumentation-express": { enabled: false },
-      // HTTP spans retain the bounded upstream. Lower-level connect spans expose
-      // the original destination hostname and add no causal layer of their own.
-      "@opentelemetry/instrumentation-net": { enabled: false },
+      ...DISABLED_AUTO_INSTRUMENTATIONS,
+      "@opentelemetry/instrumentation-pg": { enabled: true },
+      "@opentelemetry/instrumentation-runtime-node": { enabled: true },
       "@opentelemetry/instrumentation-undici": {
+        enabled: true,
         startSpanHook: sanitizedOutgoingFetchAttributes,
         // The peer address is recorded once request headers are sent, after
         // the start hook; the response hook is the first point to replace it.
@@ -102,6 +150,7 @@ export const createNodeInstrumentations =
         },
       },
       "@opentelemetry/instrumentation-http": {
+        enabled: true,
         startOutgoingSpanHook: sanitizedOutgoingHttpAttributes,
         requestHook: (span, request) => {
           if (isOutgoingHttpRequest(request)) {

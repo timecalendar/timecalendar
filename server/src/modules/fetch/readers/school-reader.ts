@@ -1,6 +1,7 @@
 import { Logger } from "@nestjs/common"
 import eventTags from "modules/fetch/data/tags"
 import {
+  EventSource,
   EventTag,
   EventType,
   FetcherCalendarEvent,
@@ -49,7 +50,15 @@ export interface Reading {
  * too. When a line is doubtful, leave it in the notes: a missing teacher is
  * better than a room shown as a teacher.
  */
-export type SchoolReader = (event: FetcherCalendarEvent) => Reading
+export type SchoolReader = ((event: FetcherCalendarEvent) => Reading) & {
+  /**
+   * Extra per-event discriminator for per-batch template memoization when a
+   * reader inspects fields beyond title, location, description, allDay,
+   * duration, uid kind, type, and teachers (for example `event.start`).
+   * Return `null` to skip memoization for that event.
+   */
+  memoKey?: (event: FetcherCalendarEvent) => string | null
+}
 
 const LABEL_ICONS: Partial<Record<ReadingLabel, string>> = {
   "À distance": "link",
@@ -238,14 +247,47 @@ const isEmptyReading = (reading: Reading): boolean => {
   return true
 }
 
-const applyReading = (
+export interface ReadTemplate {
+  title: string
+  location: string
+  type: EventType
+  /** `undefined` keeps `event.teachers` untouched. */
+  teachers: string[] | undefined
+  addedTags: EventTag[]
+  description: string
+  canceled: boolean
+  source: EventSource | undefined
+  /** True when the reader returned `{}` and no type tag needs to be added. */
+  untouched?: boolean
+}
+
+export interface ComputedReadTemplate {
+  template: ReadTemplate
+  cacheable: boolean
+}
+
+export const computeReadTemplate = (
+  reader: SchoolReader,
   event: FetcherCalendarEvent,
-  safeReading: Reading | undefined,
-): FetcherCalendarEvent => {
+): ComputedReadTemplate => {
+  const safeReading = readSafely(reader, event)
   // Not an event of the school: a personal calendar stays as it is.
   if (safeReading !== undefined && isEmptyReading(safeReading)) {
     const typeTag = TYPE_TAGS[event.type]
-    return typeTag ? { ...event, tags: [...event.tags, typeTag] } : event
+    return {
+      cacheable: true,
+      template: {
+        title: event.title,
+        location: event.location,
+        type: event.type,
+        teachers: undefined,
+        addedTags: typeTag ? [typeTag] : [],
+        description: event.description,
+        canceled: false,
+        source: undefined,
+        untouched: !typeTag,
+      },
+    }
   }
   const reading = safeReading ?? {}
 
@@ -277,9 +319,10 @@ const applyReading = (
       ? unique(reading.labels).map(labelTag)
       : []
 
-  const teachers = reading.teachers
+  const teachersFromReading = reading.teachers
     ? unique(reading.teachers.map(squeeze)).filter(canBeTeacher)
-    : event.teachers
+    : undefined
+  const effectiveTeachers = teachersFromReading ?? event.teachers
 
   const groups: string[] = []
   if (reading.groups && reading.groups.length > 0) {
@@ -301,35 +344,62 @@ const applyReading = (
     type === EventType.EXAM && notes
       ? lostExamDetails(
           event.title,
-          [title, ...teachers, ...notes, ...groups].join(" "),
+          [title, ...effectiveTeachers, ...notes, ...groups].join(" "),
           reading.labels ?? [],
         )
       : []
 
+  const description = notes
+    ? describe(
+        groups,
+        examDetails.length > 0 ? [...examDetails, ...notes] : notes,
+        { title, location, teachers: effectiveTeachers },
+        type,
+      )
+    : withoutPrivateLines(event.description)
+
+  const addedTags = [...(typeTag ? [typeTag] : []), ...labels]
+
+  return {
+    cacheable: safeReading !== undefined,
+    template: {
+      title,
+      location,
+      type,
+      teachers: teachersFromReading,
+      addedTags,
+      description,
+      canceled: Boolean(reading.canceled),
+      source: isRenamed
+        ? { title: event.title, location: event.location }
+        : undefined,
+    },
+  }
+}
+
+export const applyReadTemplate = (
+  event: FetcherCalendarEvent,
+  template: ReadTemplate,
+): FetcherCalendarEvent => {
+  if (template.untouched) return event
   return {
     ...event,
-    title,
-    location,
-    type,
-    teachers,
+    title: template.title,
+    location: template.location,
+    type: template.type,
+    teachers:
+      template.teachers !== undefined
+        ? template.teachers.slice()
+        : event.teachers,
     tags:
-      typeTag || labels.length > 0
-        ? [...event.tags, ...(typeTag ? [typeTag] : []), ...labels]
-        : [...event.tags],
-    description: notes
-      ? describe(
-          groups,
-          examDetails.length > 0 ? [...examDetails, ...notes] : notes,
-          { title, location, teachers },
-          type,
-        )
-      : withoutPrivateLines(event.description),
-    fields: reading.canceled
+      event.tags.length === 0
+        ? template.addedTags.slice()
+        : [...event.tags, ...template.addedTags],
+    description: template.description,
+    fields: template.canceled
       ? { ...event.fields, canceled: true }
       : event.fields,
-    ...(isRenamed
-      ? { source: { title: event.title, location: event.location } }
-      : {}),
+    ...(template.source ? { source: { ...template.source } } : {}),
   }
 }
 
@@ -337,4 +407,4 @@ const applyReading = (
 export const readWith =
   (reader: SchoolReader): EventTransformPipe =>
   (event) =>
-    applyReading(event, readSafely(reader, event))
+    applyReadTemplate(event, computeReadTemplate(reader, event).template)

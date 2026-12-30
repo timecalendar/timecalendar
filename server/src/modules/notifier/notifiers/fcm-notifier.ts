@@ -1,5 +1,8 @@
 import { QueueBulkJob, QueueService } from "@lyrolab/nest-shared/queue"
+import { JobsOptions } from "bullmq"
 import {
+  buildPushDeduplicationId,
+  SEND_PUSH_DEDUPLICATION_TTL_MS,
   SEND_PUSH_JOB,
   SendPushJobData,
   sendPushJobOptions,
@@ -15,7 +18,10 @@ export const buildFcmCalendarChangedJob = (
   recipient: FcmNotifierRecipient,
   payload: OnCalendarChangedPayload,
 ): QueueBulkJob | null => {
-  const push = buildCalendarChangedPush(payload)
+  const push =
+    payload.precomputedPush !== undefined
+      ? payload.precomputedPush
+      : buildCalendarChangedPush(payload)
   if (!push) return null
 
   const data: SendPushJobData = {
@@ -24,12 +30,27 @@ export const buildFcmCalendarChangedJob = (
     ...(payload.calendarIds && payload.calendarIds.length > 0
       ? { calendarIds: payload.calendarIds }
       : {}),
+    ...(payload.orderingKey ? { orderingKey: payload.orderingKey } : {}),
     push,
   }
+  const opts: JobsOptions =
+    payload.outboxRowIds && payload.outboxRowIds.length > 0
+      ? {
+          ...sendPushJobOptions,
+          deduplication: {
+            id: buildPushDeduplicationId(
+              payload.subscriptionId,
+              payload.outboxRowIds,
+            ),
+            ttl: SEND_PUSH_DEDUPLICATION_TTL_MS,
+          },
+        }
+      : sendPushJobOptions
+
   return {
     name: SEND_PUSH_JOB,
     data,
-    opts: sendPushJobOptions,
+    opts,
   }
 }
 

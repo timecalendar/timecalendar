@@ -1,3 +1,4 @@
+import { createHash, type Hash } from "node:crypto"
 import { Injectable } from "@nestjs/common"
 import { DEFAULT_COLOR } from "modules/calendar/helpers/calendar-event.helper"
 import { CalendarHelper } from "modules/calendar/helpers/calendar.helper"
@@ -26,11 +27,6 @@ type CachedCalendarChunk = {
   json: string
 }
 
-type CachedBatchEntry = {
-  jsonBuffer: Buffer
-  gzipBuffer?: Buffer
-}
-
 export type SerializedCalendarsPayload = {
   body: Buffer
   gzipped: boolean
@@ -38,26 +34,68 @@ export type SerializedCalendarsPayload = {
 
 const MAX_CALENDAR_CACHE_ENTRIES = 256
 const MAX_CALENDAR_CACHE_BYTES = 24 * 1024 * 1024 // 24 MB hard ceiling
-const MAX_BATCH_CACHE_ENTRIES = 32
+const MAX_BATCH_CACHE_ENTRIES = 256
 const MAX_BATCH_CACHE_BYTES = 12 * 1024 * 1024 // 12 MB hard ceiling
 
+/**
+ * Conservative retained JS heap overhead per `ByteLruCache` entry (Map slot,
+ * Entry wrapper, Buffer/object header) in addition to key and value bytes.
+ */
+const CACHE_ENTRY_OVERHEAD_BYTES = 256
+
+const batchEntryByteSize = (key: string, body: Buffer): number =>
+  body.byteLength +
+  Buffer.byteLength(key, "utf8") * 2 +
+  CACHE_ENTRY_OVERHEAD_BYTES
+
+const calendarEntryByteSize = (
+  key: string,
+  fingerprint: string,
+  json: string,
+): number =>
+  Buffer.byteLength(json, "utf8") +
+  Buffer.byteLength(key, "utf8") * 2 +
+  Buffer.byteLength(fingerprint, "utf8") * 2 +
+  CACHE_ENTRY_OVERHEAD_BYTES
+
+const updateHashField = (hash: Hash, value: string): void => {
+  hash.update(`${Buffer.byteLength(value, "utf8")}:`)
+  hash.update(value)
+  hash.update("\0")
+}
+
 const buildCalendarFingerprint = (row: CalendarSyncMetadataRow): string =>
-  `${row.token}|${row.name}|${row.schoolName ?? ""}|${row.schoolId ?? ""}|${
-    row.schoolEntityName ?? ""
-  }|${row.lastUpdatedAt.getTime()}|${row.contentCtid ?? ""}:${
-    row.contentXmin ?? ""
-  }|${row.subjectCtid ?? ""}:${row.subjectXmin ?? ""}`
+  JSON.stringify([
+    row.token,
+    row.name,
+    row.schoolName ?? null,
+    row.schoolId ?? null,
+    row.schoolEntityName ?? null,
+    row.lastUpdatedAt.getTime(),
+    row.contentCtid ?? null,
+    row.contentXmin ?? null,
+    row.subjectCtid ?? null,
+    row.subjectXmin ?? null,
+  ])
 
 const serializeCalendarWithRawEvents = (
   row: CalendarSyncMetadataRow,
   rawEvents: Record<string, unknown>[],
   subjects: EventSubject[],
   hasStatusInTitle: boolean,
+  contentExportedAt?: Date | string | null,
 ): string => {
   const colorBySubjects = new Map<string, string>()
   for (let i = 0; i < subjects.length; i++) {
     colorBySubjects.set(subjects[i].name, subjects[i].color)
   }
+
+  const exportedAtIso =
+    contentExportedAt == null
+      ? undefined
+      : contentExportedAt instanceof Date
+        ? contentExportedAt.toISOString()
+        : new Date(contentExportedAt).toISOString()
 
   const colorByTitle = new Map<string, string>()
   const len = rawEvents.length
@@ -74,6 +112,9 @@ const serializeCalendarWithRawEvents = (
     }
     event.color = color
     event.groupColor = DEFAULT_COLOR
+    if (exportedAtIso !== undefined) {
+      event.exportedAt = exportedAtIso
+    }
     if (hasStatusInTitle) {
       event.title = titleWithStatus({
         title,
@@ -124,10 +165,7 @@ export class CalendarService {
     maxEntries: MAX_CALENDAR_CACHE_ENTRIES,
     maxBytes: MAX_CALENDAR_CACHE_BYTES,
   })
-  private readonly batchResponseCache = new ByteLruCache<
-    string,
-    CachedBatchEntry
-  >({
+  private readonly batchResponseCache = new ByteLruCache<string, Buffer>({
     maxEntries: MAX_BATCH_CACHE_ENTRIES,
     maxBytes: MAX_BATCH_CACHE_BYTES,
   })
@@ -203,6 +241,12 @@ export class CalendarService {
             found,
             await this.calendarRefreshService.findProblems(
               found.map(({ id }) => id),
+              {
+                lastUpdatedAtById: new Map(
+                  found.map(({ id, lastUpdatedAt }) => [id, lastUpdatedAt]),
+                ),
+                urlById: new Map(found.map(({ id, url }) => [id, url])),
+              },
             ),
           ),
         )
@@ -215,14 +259,34 @@ export class CalendarService {
       ? found.filter((row) => row.contentCtid !== null)
       : found
 
+    const hasStatusInTitle = !options.withStatuses
+
     if (metadata.length === 0) {
-      return this.getOrBuildBatch("EMPTY", [], statuses, wantsGzip)
+      return this.getOrBuildBatch([], [], statuses, wantsGzip, hasStatusInTitle)
     }
 
-    const hasStatusInTitle = !options.withStatuses
+    const fingerprints = new Array<string>(metadata.length)
+    const rowFingerprints = new Array<string>(metadata.length)
+    for (let i = 0; i < metadata.length; i++) {
+      const row = metadata[i]
+      const fp = buildCalendarFingerprint(row)
+      rowFingerprints[i] = fp
+      fingerprints[i] = `${row.id}:${fp}`
+    }
+
+    const batchKey = this.buildBatchCacheKey(
+      fingerprints,
+      statuses,
+      wantsGzip,
+      hasStatusInTitle,
+    )
+    const cachedBatch = this.batchResponseCache.get(batchKey)
+    if (cachedBatch) {
+      return { body: cachedBatch, gzipped: wantsGzip }
+    }
+
     const cacheKeyOf = (id: string) => (hasStatusInTitle ? `${id}:v3` : id)
 
-    const fingerprints = new Array<string>(metadata.length)
     // Capture cache-hit strings eagerly BEFORE any await so concurrent LRU
     // evictions during DB I/O can never cause a missing entry.
     const chunks = new Array<string>(metadata.length)
@@ -231,8 +295,7 @@ export class CalendarService {
 
     for (let i = 0; i < metadata.length; i++) {
       const row = metadata[i]
-      const fp = buildCalendarFingerprint(row)
-      fingerprints[i] = `${row.id}:${fp}`
+      const fp = rowFingerprints[i]
       const cached = this.calendarJsonCache.get(cacheKeyOf(row.id))
       if (cached && cached.fingerprint === fp) {
         chunks[i] = cached.json
@@ -277,68 +340,109 @@ export class CalendarService {
           raw?.events ?? [],
           raw?.subjects ?? [],
           hasStatusInTitle,
+          raw?.contentExportedAt,
         )
         chunks[idx] = json
+        const calendarKey = cacheKeyOf(row.id)
+        const fingerprint = rowFingerprints[idx]
         this.calendarJsonCache.set(
-          cacheKeyOf(row.id),
-          { fingerprint: buildCalendarFingerprint(row), json },
-          Buffer.byteLength(json, "utf8"),
+          calendarKey,
+          { fingerprint, json },
+          calendarEntryByteSize(calendarKey, fingerprint, json),
         )
       }
     }
 
     return this.getOrBuildBatch(
-      fingerprints.join(","),
+      fingerprints,
       chunks,
       statuses,
       wantsGzip,
+      hasStatusInTitle,
+      batchKey,
     )
   }
 
+  private buildBatchCacheKey(
+    fingerprints: readonly string[],
+    statuses: string | undefined,
+    wantsGzip: boolean,
+    hasStatusInTitle: boolean,
+  ): string {
+    const hash = createHash("sha256")
+    hash.update(hasStatusInTitle ? "v3\0" : "v1\0")
+    hash.update(wantsGzip ? "gz\0" : "raw\0")
+    hash.update(`${fingerprints.length}\0`)
+    for (let i = 0; i < fingerprints.length; i++) {
+      updateHashField(hash, fingerprints[i])
+    }
+    if (statuses !== undefined) {
+      hash.update("1\0")
+      updateHashField(hash, statuses)
+    } else {
+      hash.update("0\0")
+    }
+    return hash.digest("hex")
+  }
+
   private async getOrBuildBatch(
-    calendarsKey: string,
+    fingerprints: readonly string[],
     chunks: string[],
     statuses: string | undefined,
     wantsGzip: boolean,
+    hasStatusInTitle: boolean,
+    precomputedKey?: string,
   ): Promise<SerializedCalendarsPayload> {
-    const batchKey =
-      statuses === undefined ? calendarsKey : `${calendarsKey}|${statuses}`
-    let entry = this.batchResponseCache.get(batchKey)
-    if (!entry) {
-      const calendars = `[${chunks.join(",")}]`
-      const jsonBuffer = Buffer.from(
+    const encodingKey =
+      precomputedKey ??
+      this.buildBatchCacheKey(
+        fingerprints,
+        statuses,
+        wantsGzip,
+        hasStatusInTitle,
+      )
+    const cached = this.batchResponseCache.get(encodingKey)
+    if (cached) {
+      return { body: cached, gzipped: wantsGzip }
+    }
+
+    const existingRaw = wantsGzip
+      ? this.batchResponseCache.get(
+          this.buildBatchCacheKey(
+            fingerprints,
+            statuses,
+            false,
+            hasStatusInTitle,
+          ),
+        )
+      : undefined
+    const jsonBuffer =
+      existingRaw ??
+      Buffer.from(
         statuses === undefined
-          ? calendars
-          : `{"calendars":${calendars},"statuses":${statuses}}`,
+          ? `[${chunks.join(",")}]`
+          : `{"calendars":[${chunks.join(",")}],"statuses":${statuses}}`,
         "utf8",
       )
-      entry = { jsonBuffer }
-      this.batchResponseCache.set(batchKey, entry, jsonBuffer.byteLength)
-    }
-    return this.resolveBatchEncoding(batchKey, entry, wantsGzip)
-  }
 
-  private async resolveBatchEncoding(
-    batchKey: string,
-    entry: CachedBatchEntry,
-    wantsGzip: boolean,
-  ): Promise<SerializedCalendarsPayload> {
     if (!wantsGzip) {
-      return { body: entry.jsonBuffer, gzipped: false }
+      this.batchResponseCache.set(
+        encodingKey,
+        jsonBuffer,
+        batchEntryByteSize(encodingKey, jsonBuffer),
+      )
+      return { body: jsonBuffer, gzipped: false }
     }
-    if (!entry.gzipBuffer) {
-      const gzipBuffer = await gzipFastAsync(entry.jsonBuffer)
-      if (this.batchResponseCache.get(batchKey) === entry) {
-        entry.gzipBuffer = gzipBuffer
-        this.batchResponseCache.set(
-          batchKey,
-          entry,
-          entry.jsonBuffer.byteLength + entry.gzipBuffer.byteLength,
-        )
-      } else {
-        return { body: gzipBuffer, gzipped: true }
-      }
-    }
-    return { body: entry.gzipBuffer, gzipped: true }
+
+    // Store only the compact gzip buffer when the caller accepts gzip so large
+    // batches (e.g. >12 MB raw JSON / ~685 KB gzip) fit cleanly under the
+    // byte ceiling without retaining the uncompressed payload alongside it.
+    const gzipBuffer = await gzipFastAsync(jsonBuffer)
+    this.batchResponseCache.set(
+      encodingKey,
+      gzipBuffer,
+      batchEntryByteSize(encodingKey, gzipBuffer),
+    )
+    return { body: gzipBuffer, gzipped: true }
   }
 }

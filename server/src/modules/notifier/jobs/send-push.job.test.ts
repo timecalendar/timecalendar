@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { Job } from "bullmq"
 import * as constants from "config/constants"
+import Redis from "ioredis"
 import { NotifyOptions } from "modules/firebase/models/notify-options.model"
 import {
   buildCalendarChangedPush,
@@ -14,11 +16,13 @@ import { NotificationSubscription } from "modules/notification-subscription/mode
 import { NotificationFrequency } from "modules/notification-subscription/models/notification-frequency.enum"
 import { NotificationSubscriptionService } from "modules/notification-subscription/services/notification-subscription.service"
 import {
+  buildPushOrderingKey,
   SendPushJobData,
   sendPushJobOptions,
 } from "modules/notifier/jobs/send-push.constants"
 import { SendPushJob } from "modules/notifier/jobs/send-push.job"
 import { NotifierModule } from "modules/notifier/notifier.module"
+import { PushDeliveryCoordinator } from "modules/notifier/services/push-delivery-coordinator"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
 
@@ -299,6 +303,213 @@ describe("SendPushJob", () => {
     expect(sendPushJobOptions).toMatchObject({
       attempts: 3,
       backoff: { type: "exponential", delay: 60_000 },
+    })
+  })
+
+  describe("per-subscription delivery ordering under concurrent workers", () => {
+    let coordinator: PushDeliveryCoordinator
+
+    beforeEach(() => {
+      coordinator = app.get(PushDeliveryCoordinator)
+      coordinator.clearLocalStateForTesting()
+    })
+
+    const buildChangeJob = (
+      subscriptionId: string,
+      token: string,
+      calendarId: string,
+      type: "new" | "cancel",
+      orderingKey: string,
+      uid = "event-1",
+    ): Job<SendPushJobData> =>
+      ({
+        data: {
+          subscriptionId,
+          token,
+          calendarIds: [calendarId],
+          orderingKey,
+          push: buildCalendarChangedPush({
+            subscriptionId,
+            changes: [{ type, event: { ...event, uid } }],
+            locale: "fr",
+            timezone: "Europe/Paris",
+          })!,
+        },
+      }) as unknown as Job<SendPushJobData>
+
+    it("serializes overlapping batches so cancel always lands after a slow in-flight new", async () => {
+      const { calendar, subscription } = await createSubscription()
+      const token = subscription.fcmNotificationChannel.token
+      const deliveredTypes: string[] = []
+      let releaseFirst!: () => void
+      let firstStarted!: () => void
+      const firstInFlight = new Promise<void>((resolve) => {
+        firstStarted = resolve
+      })
+
+      notify.mockImplementation(async (_t: string, push: NotifyOptions) => {
+        const changeType = JSON.parse(push.data!.payload).type as string
+        if (changeType === "new") {
+          firstStarted()
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve
+          })
+        }
+        deliveredTypes.push(changeType)
+        return "message-id"
+      })
+
+      const olderNew = buildChangeJob(
+        subscription.id,
+        token,
+        calendar.id,
+        "new",
+        buildPushOrderingKey("1767085200000000", "1767085100000000"),
+      )
+      const newerCancel = buildChangeJob(
+        subscription.id,
+        token,
+        calendar.id,
+        "cancel",
+        buildPushOrderingKey("1767085205000000", "1767085105000000"),
+      )
+
+      const firstPromise = job.process(olderNew)
+      await firstInFlight
+      const secondPromise = job.process(newerCancel)
+
+      // Even while `new` is delayed in flight, `cancel` waits rather than
+      // racing ahead and later getting overwritten by `new`.
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(deliveredTypes).toEqual([])
+
+      releaseFirst()
+      await Promise.all([firstPromise, secondPromise])
+
+      expect(deliveredTypes).toEqual(["new", "cancel"])
+    })
+
+    it("drops a delayed or retried older new after a newer cancel was already delivered", async () => {
+      const { calendar, subscription } = await createSubscription()
+      const token = subscription.fcmNotificationChannel.token
+      const deliveredTypes: string[] = []
+
+      notify.mockImplementation(async (_t: string, push: NotifyOptions) => {
+        const changeType = JSON.parse(push.data!.payload).type as string
+        deliveredTypes.push(changeType)
+        return "message-id"
+      })
+
+      const olderNew = buildChangeJob(
+        subscription.id,
+        token,
+        calendar.id,
+        "new",
+        buildPushOrderingKey("1767085200000000", "1767085100000000"),
+      )
+      const newerCancel = buildChangeJob(
+        subscription.id,
+        token,
+        calendar.id,
+        "cancel",
+        buildPushOrderingKey("1767085205000000", "1767085105000000"),
+      )
+
+      // Simulate newer batch completing while the older batch was delayed or retrying.
+      await job.process(newerCancel)
+      await job.process(olderNew)
+
+      expect(deliveredTypes).toEqual(["cancel"])
+    })
+
+    it("still delivers an older change for a different event uid after a newer unrelated event", async () => {
+      const { calendar, subscription } = await createSubscription()
+      const token = subscription.fcmNotificationChannel.token
+      const deliveredUids: string[] = []
+
+      notify.mockImplementation(async (_t: string, push: NotifyOptions) => {
+        deliveredUids.push(push.collapseId!)
+        return "message-id"
+      })
+
+      const olderEvent1 = buildChangeJob(
+        subscription.id,
+        token,
+        calendar.id,
+        "new",
+        buildPushOrderingKey("1767085200000000", "1767085100000000"),
+        "event-1",
+      )
+      const newerEvent2 = buildChangeJob(
+        subscription.id,
+        token,
+        calendar.id,
+        "new",
+        buildPushOrderingKey("1767085205000000", "1767085105000000"),
+        "event-2",
+      )
+
+      await job.process(newerEvent2)
+      await job.process(olderEvent1)
+
+      expect(deliveredUids).toEqual(["event-2", "event-1"])
+    })
+
+    it("enforces ordering and rejects stale deliveries across separate replicas via Redis", async () => {
+      const redis = new Redis(constants.REDIS_URL)
+      const keyPrefix = `test-push-order-${randomUUID()}:`
+      const replica1Coordinator = new PushDeliveryCoordinator()
+      const replica2Coordinator = new PushDeliveryCoordinator()
+      replica1Coordinator.setRedisClientForTesting(redis, keyPrefix)
+      replica2Coordinator.setRedisClientForTesting(redis, keyPrefix)
+
+      const subscriptionService = app.get(NotificationSubscriptionService)
+      const replica1Job = new SendPushJob(
+        { notify } as unknown as FirebaseService,
+        subscriptionService,
+        replica1Coordinator,
+      )
+      const replica2Job = new SendPushJob(
+        { notify } as unknown as FirebaseService,
+        subscriptionService,
+        replica2Coordinator,
+      )
+
+      try {
+        const { calendar, subscription } = await createSubscription()
+        const token = subscription.fcmNotificationChannel.token
+        const deliveredTypes: string[] = []
+        notify.mockImplementation(async (_t: string, push: NotifyOptions) => {
+          deliveredTypes.push(JSON.parse(push.data!.payload).type as string)
+          return "message-id"
+        })
+
+        const olderNew = buildChangeJob(
+          subscription.id,
+          token,
+          calendar.id,
+          "new",
+          buildPushOrderingKey("1767085200000000", "1767085100000000"),
+        )
+        const newerCancel = buildChangeJob(
+          subscription.id,
+          token,
+          calendar.id,
+          "cancel",
+          buildPushOrderingKey("1767085205000000", "1767085105000000"),
+        )
+
+        // Replica 1 delivers `cancel`, then Replica 2 (empty local cache) sees
+        // the delayed older `new` and drops it via the shared Redis watermark.
+        await replica1Job.process(newerCancel)
+        await replica2Job.process(olderNew)
+
+        expect(deliveredTypes).toEqual(["cancel"])
+      } finally {
+        const keys = await redis.keys(`${keyPrefix}*`)
+        if (keys.length > 0) await redis.del(...keys)
+        await redis.quit()
+      }
     })
   })
 })

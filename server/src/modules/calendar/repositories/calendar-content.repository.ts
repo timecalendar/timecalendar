@@ -102,6 +102,21 @@ export const areCalendarEventsContentEqual = (
   return true
 }
 
+const extractExportedAt = (events: CalendarEvent[]): Date | null => {
+  const raw = events[0]?.exportedAt
+  if (raw == null) return null
+  const date = raw instanceof Date ? raw : new Date(raw)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+const toNullableDate = (
+  value: Date | string | null | undefined,
+): Date | null => {
+  if (value == null) return null
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 @Injectable()
 export class CalendarContentRepository {
   constructor(
@@ -115,9 +130,22 @@ export class CalendarContentRepository {
     events: CalendarEvent[],
   ): Promise<void> {
     await this.repository.query(
-      `INSERT INTO "calendar_content" ("calendarId", "events")
-       VALUES ($1, $2::json)`,
-      [calendarId, JSON.stringify(events)],
+      `INSERT INTO "calendar_content" ("calendarId", "events", "exportedAt")
+       VALUES ($1, $2::json, $3)`,
+      [calendarId, JSON.stringify(events), extractExportedAt(events)],
+    )
+  }
+
+  /**
+   * Lightweight timestamp-only update for HTTP 304 Not Modified syncs so
+   * `exportedAt` advances without touching or rewriting the `events` JSON column.
+   */
+  async touchExportedAt(calendarId: string, exportedAt: Date): Promise<void> {
+    await this.repository.query(
+      `UPDATE "calendar_content"
+       SET "exportedAt" = $1
+       WHERE "calendarId" = $2`,
+      [exportedAt, calendarId],
     )
   }
 
@@ -154,8 +182,12 @@ export class CalendarContentRepository {
         return saved
       }
 
-      const rows: { id: string; events: unknown }[] = await manager.query(
-        `SELECT "id", "events"
+      const rows: {
+        id: string
+        events: unknown
+        exportedAt: Date | string | null
+      }[] = await manager.query(
+        `SELECT "id", "events", "exportedAt"
          FROM "calendar_content"
          WHERE "calendarId" = $1
          FOR UPDATE`,
@@ -163,39 +195,70 @@ export class CalendarContentRepository {
       )
 
       const existingRow = rows[0] ?? null
+      const existingExportedAt = toNullableDate(existingRow?.exportedAt)
+      const incomingExportedAt = extractExportedAt(incomingEvents)
       const previousContent = existingRow
         ? Object.assign(new CalendarContent(), {
             id: existingRow.id,
             calendarId,
+            exportedAt: existingExportedAt,
             events: reviveCalendarEvents(existingRow.events),
           })
         : null
+      if (previousContent && existingExportedAt) {
+        for (let i = 0; i < previousContent.events.length; i++) {
+          previousContent.events[i].exportedAt = existingExportedAt
+        }
+      }
 
       let savedId: string
+      let savedExportedAt: Date | null = incomingExportedAt
       let savedEvents = incomingEvents
       if (existingRow) {
         savedId = existingRow.id
         // Skip the multi-MB JSON rewrite when every event field (excluding
-        // `exportedAt`) is identical: avoids WAL/TOAST bloat and preserves
-        // `(ctid, xmin)` so downstream read caches stay warm.
+        // `exportedAt`) is identical: avoids TOAST/WAL write amplification.
+        // Update only the lightweight `exportedAt` column via a HOT update so
+        // public serialization and refresh-problem fallbacks stay fresh.
         if (areCalendarEventsContentEqual(existingRow.events, incomingEvents)) {
-          savedEvents = previousContent!.events
+          if (
+            incomingExportedAt &&
+            (!existingExportedAt ||
+              existingExportedAt.getTime() !== incomingExportedAt.getTime())
+          ) {
+            await manager.query(
+              `UPDATE "calendar_content"
+               SET "exportedAt" = $1
+               WHERE "id" = $2`,
+              [incomingExportedAt, existingRow.id],
+            )
+            savedExportedAt = incomingExportedAt
+          } else {
+            savedExportedAt = existingExportedAt
+          }
+          savedEvents = previousContent!.events.map((event) =>
+            savedExportedAt
+              ? Object.assign(new CalendarEvent(), event, {
+                  exportedAt: savedExportedAt,
+                })
+              : event,
+          )
         } else {
           const eventsJson = JSON.stringify(incomingEvents)
           await manager.query(
             `UPDATE "calendar_content"
-             SET "events" = $1::json
-             WHERE "id" = $2`,
-            [eventsJson, existingRow.id],
+             SET "events" = $1::json, "exportedAt" = $2
+             WHERE "id" = $3`,
+            [eventsJson, incomingExportedAt, existingRow.id],
           )
         }
       } else {
         const eventsJson = JSON.stringify(incomingEvents)
         const inserted: { id: string }[] = await manager.query(
-          `INSERT INTO "calendar_content" ("calendarId", "events")
-           VALUES ($1, $2::json)
+          `INSERT INTO "calendar_content" ("calendarId", "events", "exportedAt")
+           VALUES ($1, $2::json, $3)
            RETURNING "id"`,
-          [calendarId, eventsJson],
+          [calendarId, eventsJson, incomingExportedAt],
         )
         savedId = inserted[0].id
       }
@@ -205,6 +268,7 @@ export class CalendarContentRepository {
       return Object.assign(new CalendarContent(), {
         id: savedId,
         calendarId,
+        exportedAt: savedExportedAt,
         events: savedEvents,
       })
     })

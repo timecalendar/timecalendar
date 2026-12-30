@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { schoolSeoUrlSchema } from "./schools"
+import { schoolSeoUrlSchema } from "./schoolSchemas"
 
 describe("schoolSeoUrlSchema", () => {
   it.each(["/ecoles/insa-lyon", "/universites/lyon-1"])("accepts %s", (url) => {
