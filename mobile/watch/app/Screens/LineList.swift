@@ -1,8 +1,6 @@
 import SwiftUI
 import WatchCore
 
-private let agendaSpacing: CGFloat = 4
-
 /// The next class, the rest of the day, then the days after, in one scroll.
 struct LineList: View {
   let agenda: Agenda
@@ -35,7 +33,7 @@ struct LineList: View {
   private var list: some View {
     ScrollView {
       // The name of a day stays at the top while its classes go by.
-      LazyVStack(alignment: .leading, spacing: agendaSpacing, pinnedViews: .sectionHeaders) {
+      LazyVStack(alignment: .leading, spacing: 4, pinnedViews: .sectionHeaders) {
         if let notice, !textSize.isAccessibilitySize {
           NavigationLink(value: Route.notice) { NoticeLine(text: notice.short) }
             .buttonStyle(.plain)
@@ -68,29 +66,33 @@ private struct DayName: View {
   let name: String
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.cardsAreBlack) private var isDimmed
+  private let haloInset: CGFloat = 6
 
   var body: some View {
-    Text(verbatim: name)
-      .font(.headline)
-      .padding(.leading, 2)
-      .padding(.vertical, 2)
-      .frame(maxWidth: .infinity, alignment: .leading)
+    let label = Text(verbatim: name).font(.headline)
+    label
       .background {
         if reduceTransparency || isDimmed {
           Color.black
         } else {
-          // Soften the card under the label, leaving the clock's own blur above it.
+          // The shadows widen the mask around each letter, leaving the label itself sharp.
           Rectangle()
             .fill(.ultraThinMaterial)
-            .overlay(Color.black.opacity(0.55))
+            .overlay(Color.black.opacity(0.8))
             .mask {
-              LinearGradient(
-                colors: [.clear, .black, .black, .clear], startPoint: .top, endPoint: .bottom)
+              label
+                .padding(haloInset)
+                .shadow(color: .black, radius: 1)
+                .shadow(color: .black, radius: 2)
+                .shadow(color: .black, radius: 3)
             }
-            .padding(.vertical, -agendaSpacing)
+            .padding(-haloInset)
             .allowsHitTesting(false)
         }
       }
+      .padding(.leading, 2)
+      .padding(.vertical, 2)
+      .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityAddTraits(.isHeader)
   }
 }
