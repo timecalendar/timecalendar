@@ -105,7 +105,7 @@ describe("the pictures of the watch app", () => {
     fs.mkdirSync(bin)
     for (const [name, blocks] of Object.entries(SCREENS))
       fs.writeFileSync(path.join(bin, `${name}.png`), drawPng(blocks))
-    for (let index = 1; index <= 55; index++)
+    for (let index = 1; index <= 56; index++)
       fs.writeFileSync(
         path.join(bin, `scene${index}.png`),
         drawPng(scene(index)),
@@ -136,11 +136,12 @@ describe("the pictures of the watch app", () => {
 
   it("are there, and show the app", () => {
     const { status, stdout } = take("scenes", "fr-usual")
-    expect(stdout).toBe("55 pictures checked\n")
+    expect(stdout).toBe("56 pictures checked\n")
     expect(status).toBe(0)
     const names = fs.readdirSync(path.join(root, "screens"))
     expect(names).toContain("fr-usual-00-start.png")
     expect(names).toContain("fr-usual-09-weekend.png")
+    expect(names).toContain("fr-usual-33-pinned-tomorrow.png")
   })
 
   it("draw all the watch faces of a language in one start", () => {
@@ -232,7 +233,7 @@ describe("the pictures of the watch app", () => {
       { encoding: "utf8" },
     ).stdout
     const names = [...list.matchAll(/^\S+/gm)].map(([name]) => name)
-    expect(names).toHaveLength(137)
+    expect(names).toHaveLength(141)
     const { status, stdout } = check(
       Object.fromEntries(names.map((name) => [name, scene(1)])),
     )

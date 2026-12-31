@@ -64,14 +64,35 @@ struct LineList: View {
 
 private struct DayName: View {
   let name: String
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.cardsAreBlack) private var isDimmed
+  private let haloInset: CGFloat = 6
 
   var body: some View {
-    Text(verbatim: name)
-      .font(.headline)
+    let label = Text(verbatim: name).font(.headline)
+    label
+      .background {
+        if reduceTransparency || isDimmed {
+          Color.black
+        } else {
+          // The shadows widen the mask around each letter, leaving the label itself sharp.
+          Rectangle()
+            .fill(.ultraThinMaterial)
+            .overlay(Color.black.opacity(0.8))
+            .mask {
+              label
+                .padding(haloInset)
+                .shadow(color: .black, radius: 1)
+                .shadow(color: .black, radius: 2)
+                .shadow(color: .black, radius: 3)
+            }
+            .padding(-haloInset)
+            .allowsHitTesting(false)
+        }
+      }
       .padding(.leading, 2)
       .padding(.vertical, 2)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(.black)
       .accessibilityAddTraits(.isHeader)
   }
 }
