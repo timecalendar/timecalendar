@@ -633,6 +633,10 @@ export interface FeatureFlagEvaluationResponseDto {
   [key: string]: unknown
 }
 
+export type CreateMigrationReportDtoDatasets = { [key: string]: unknown }
+
+export type CreateMigrationReportDtoErrorsItem = { [key: string]: unknown }
+
 export type CreateMigrationReportDtoPlatform =
   (typeof CreateMigrationReportDtoPlatform)[keyof typeof CreateMigrationReportDtoPlatform]
 
@@ -650,11 +654,10 @@ export const CreateMigrationReportDtoOutcome = {
   failed: "failed",
 } as const
 
-export type CreateMigrationReportDtoDatasets = { [key: string]: unknown }
-
-export type CreateMigrationReportDtoErrorsItem = { [key: string]: unknown }
-
 export interface CreateMigrationReportDto {
+  datasets: CreateMigrationReportDtoDatasets
+  /** @maxItems 100 */
+  errors: CreateMigrationReportDtoErrorsItem[]
   reportId: string
   schemaVersion: number
   platform: CreateMigrationReportDtoPlatform
@@ -675,9 +678,6 @@ export interface CreateMigrationReportDto {
   outcome: CreateMigrationReportDtoOutcome
   /** @maxLength 50 */
   reason: string
-  datasets: CreateMigrationReportDtoDatasets
-  /** @maxItems 100 */
-  errors: CreateMigrationReportDtoErrorsItem[]
   examplesTruncated: boolean
   /** @maxItems 100 */
   calendarIds: string[]

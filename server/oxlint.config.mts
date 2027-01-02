@@ -12,6 +12,7 @@ const base = lyrolabNest({
     // Absolute imports from `src/` (tsconfig `baseUrl`) instead of `../`.
     "no-restricted-imports": ["error", { patterns: ["../*"] }],
     "prefer-template": "error",
+    "lyrolab/require-ai-attribution": "error",
 
     // Rules from the preset's correctness category the codebase opts out of:
     // - `new Array<T>(n)` preallocation is deliberate on the calendar-sync and

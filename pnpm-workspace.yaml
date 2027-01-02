@@ -60,6 +60,8 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - "@lyrolab/frontend-shared"
   - "@lyrolab/mobile-shared"
+  - "@lyrolab/nest-shared"
+  - "@lyrolab/worker-env"
 
 # The global virtual store links each package in isolation, so a package can only
 # resolve what it declares. Each entry declares a dependency a package imports

@@ -250,17 +250,18 @@ class Student {
     )
     // The student sees that a calendar is gone, and imports a link again.
     if (missing.length > 0 && this.often(0.8))
-      changes.push({
-        ...this.newChange(version, sentAt),
-        kind: "calendar",
-        record: this.one(...missing),
-        delete: undefined,
-        // Often one that the account has already.
-        link: this.often(0.5)
-          ? this.one(...held, "unknown")
-          : this.one(...this.links, "unknown"),
-        set: { visible: true, ...this.some(this.fieldsOf("calendar"), 0.3) },
-      })
+      changes.push(
+        Object.assign(this.newChange(version, sentAt), {
+          kind: "calendar",
+          record: this.one(...missing),
+          delete: undefined,
+          // Often one that the account has already.
+          link: this.often(0.5)
+            ? this.one(...held, "unknown")
+            : this.one(...this.links, "unknown"),
+          set: { visible: true, ...this.some(this.fieldsOf("calendar"), 0.3) },
+        }),
+      )
     this.sent.push(...changes)
     return {
       account: id,

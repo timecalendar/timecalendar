@@ -1,8 +1,10 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import { Controller, Get, Param } from "@nestjs/common"
 import { ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger"
 import { CalendarService } from "modules/calendar/services/calendar.service"
 
 @Controller("calendars")
+@Public()
 @ApiTags("Calendars")
 export class CalendarController {
   constructor(private readonly calendarService: CalendarService) {}

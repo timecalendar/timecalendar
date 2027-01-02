@@ -20,6 +20,6 @@ export class AuthGuard implements CanActivate {
       return false
     }
 
-    return auth[1] === API_TOKEN
+    return API_TOKEN !== "" && auth[1] === API_TOKEN
   }
 }

@@ -175,7 +175,7 @@ describe("one sync", () => {
   ])("is refused whole with %s", async (_name, base, changed) => {
     const body = Array.isArray(base(account))
       ? []
-      : { ...base(account), ...changed }
+      : Object.assign({}, base(account), changed)
     await expect(service.sync(ALICE, body)).rejects.toMatchObject({
       code: "INVALID_REQUEST",
     })

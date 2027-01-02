@@ -28,21 +28,23 @@ TIMECALENDAR_TLS_PORT=24443 TIMECALENDAR_POSTGRES_PORT=47291 \
   TIMECALENDAR_REDIS_PORT=47292 bin/server-compose.sh up -d
 ```
 
-Generation and server tests do not need nginx. Start only their dependencies:
+Server tests do not need nginx. Start only their dependencies:
 
 ```bash
 bin/server-compose.sh up -d postgres redis
 ```
 
-With alternate ports, pass the same ports to the test-profile server command:
+With alternate ports, pass the same ports to the test command:
 
 ```bash
 TIMECALENDAR_POSTGRES_PORT=47291 TIMECALENDAR_REDIS_PORT=47292 \
   bin/server-compose.sh up -d postgres redis
 cd server
 DATABASE_URL=postgres://postgres@localhost:47291/timecalendar_test \
-  REDIS_URL=redis://127.0.0.1:47292 pnpm run generate:openapi
+  REDIS_URL=redis://127.0.0.1:47292 pnpm run test
 ```
+
+`pnpm run generate:openapi`, in `server/`, needs none of them.
 
 ### Node.js
 

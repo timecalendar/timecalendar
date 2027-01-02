@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import { Body, Controller, Post } from "@nestjs/common"
 import {
   ApiBadRequestResponse,
@@ -13,6 +14,7 @@ import {
 
 @ApiTags("Contact")
 @Controller("/contact")
+@Public()
 export class ContactController {
   constructor(private readonly contactService: ContactService) {}
 

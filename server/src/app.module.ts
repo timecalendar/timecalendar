@@ -73,6 +73,7 @@ export const e2eFixtureControllers = (
     // init, so it must not be mounted in jest test modules (no Redis, no cron
     // scheduler writes) — tests get a no-op QueueService stub instead.
     SharedQueueModule.forRoot({
+      controller: false,
       concurrency: QUEUE_CONCURRENCY,
       queues: QUEUE_DEFINITIONS,
       telemetry: new BullMQOtel({ tracerName: "timecalendar-server" }),

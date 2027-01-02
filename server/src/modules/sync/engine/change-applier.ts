@@ -103,7 +103,11 @@ export class ChangeApplier {
     const result: SyncResult = { id, ...outcome }
     // A refused change is not remembered: sent again, it is decided again.
     if (outcome.status !== "refused") {
-      this.work.accept({ changeId: id, result: { ...result }, ...this.written })
+      this.work.accept({
+        changeId: id,
+        result: Object.assign<Record<string, unknown>, SyncResult>({}, result),
+        ...this.written,
+      })
       this.rememberReplaced(change, outcome)
     }
     return this.show(change, result, false)

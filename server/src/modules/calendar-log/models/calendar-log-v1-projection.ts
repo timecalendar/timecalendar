@@ -120,11 +120,7 @@ const fragmentItem = (
   source: CalendarLogV1,
   id: string,
   calendarChange: CalendarChangeGet,
-): CalendarLogV1 => ({
-  ...source,
-  id,
-  calendarChange,
-})
+): CalendarLogV1 => Object.assign({}, source, { id, calendarChange })
 
 export const serializedJsonBytes = (value: unknown): number =>
   Buffer.byteLength(JSON.stringify(value), "utf8")

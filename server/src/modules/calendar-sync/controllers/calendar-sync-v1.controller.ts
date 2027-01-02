@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import {
   Body,
   Controller,
@@ -26,6 +27,7 @@ import { pickEncoding } from "modules/shared/http/accept-encoding"
  * keeps its answer, and this one adds a status for each token.
  */
 @Controller("v1/calendars")
+@Public()
 @ApiTags("Calendars")
 export class CalendarSyncV1Controller {
   constructor(

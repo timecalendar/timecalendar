@@ -1,4 +1,4 @@
-import { IsOptional, IsString } from "class-validator"
+import { IsArray, IsOptional, IsString } from "class-validator"
 
 export enum MessageSubject {
   APP_ISSUE = "app_issue",
@@ -14,6 +14,7 @@ export class SendMessageDto {
   @IsString()
   message: string
 
+  @IsArray()
   @IsString({ each: true })
   @IsOptional()
   calendarIds?: string[]

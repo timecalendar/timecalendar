@@ -55,7 +55,7 @@ describe("DetectCalendarChangeService", () => {
         dataSource.manager,
         calendar.id,
         [before],
-        [{ ...before, fields: { canceled: true } }],
+        [Object.assign({}, before, { fields: { canceled: true } })],
       )
 
       const [log] = await repository.findByCalendarId(calendar.id)

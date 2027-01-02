@@ -14,7 +14,7 @@ const KNOWN_FLAGS: ReadonlySet<string> = new Set([
   "flag-a",
   "flag-b",
   "missing",
-  ..."abcde",
+  ...Array.from("abcde"),
 ])
 
 const sdkLogger = {

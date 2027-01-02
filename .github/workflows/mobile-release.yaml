@@ -198,7 +198,7 @@ jobs:
       # numbers, so serialize iOS releases independently from Android.
       group: mobile-release-ios
       cancel-in-progress: false
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@26ff2262a4c88d6f1030ff5c19ec28dd2c0f7623 # v1.4.0
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@4d5bb7bc6a6a9cfc75a86ff292b962b3482149bd # v1.5.0
     with:
       working-directory: mobile
       profile: ${{ inputs.profile }}
@@ -226,7 +226,7 @@ jobs:
       # codes, so serialize Android releases independently from iOS.
       group: mobile-release-android
       cancel-in-progress: false
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@26ff2262a4c88d6f1030ff5c19ec28dd2c0f7623 # v1.4.0
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@4d5bb7bc6a6a9cfc75a86ff292b962b3482149bd # v1.5.0
     with:
       working-directory: mobile
       profile: ${{ inputs.profile }}

@@ -1,6 +1,7 @@
 import { ApiHideProperty, ApiProperty } from "@nestjs/swagger"
 import { Type } from "class-transformer"
 import {
+  IsArray,
   IsBoolean,
   IsDate,
   IsEnum,
@@ -41,6 +42,7 @@ export class CalendarEvent {
   @IsOptional()
   description: string | null
 
+  @IsArray()
   @IsString({ each: true })
   teachers: string[]
 

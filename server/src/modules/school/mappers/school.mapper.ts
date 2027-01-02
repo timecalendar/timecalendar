@@ -54,10 +54,9 @@ export class SchoolMapper {
   ): SchoolForSeo {
     const schoolForList = this.toSchoolForList(school, catalogueVersion, guides)
 
-    return {
-      ...schoolForList,
+    return Object.assign({}, schoolForList, {
       profile: profile ? this.toSchoolProfileData(profile) : undefined,
-    }
+    })
   }
 
   private toSchoolProfileData(profile: SchoolProfile): SchoolProfileGet {

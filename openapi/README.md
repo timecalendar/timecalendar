@@ -13,8 +13,9 @@ clients are generated from it.
 
 After a change of the API, run the first three in this order and commit the
 result: `pnpm generate:api-clients`, from the root, does that. The first one
-needs Postgres, Redis and a Firebase key (`ci/generate-dummy-firebase-key.sh`
-makes one). `generate-web-client.sh` needs Docker and nothing else.
+needs no service and no secret: it works on a fresh checkout. It fails when a
+route has neither a guard nor `@Public()`, or when the document leaves out the
+shape of an answer. `generate-web-client.sh` needs Docker and nothing else.
 
 `./openapi/check-released.sh` says whether `openapi.json` still works for the
 apps that are installed. It needs Docker too, and takes a few seconds.

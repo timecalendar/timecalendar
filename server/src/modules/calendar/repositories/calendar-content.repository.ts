@@ -173,11 +173,11 @@ export class CalendarContentRepository {
           .setLock("pessimistic_write")
           .where("content.calendarId = :calendarId", { calendarId })
           .getOne()
-        const saved = await repository.save({
-          id: previousContent?.id,
-          ...calendarContent,
-          calendar: idToEntity<CalendarContent>(calendarId),
-        })
+        const saved = await repository.save(
+          Object.assign({ id: previousContent?.id }, calendarContent, {
+            calendar: idToEntity<CalendarContent>(calendarId),
+          }),
+        )
         await inSameTransaction(manager, previousContent)
         return saved
       }

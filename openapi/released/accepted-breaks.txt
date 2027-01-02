@@ -1,3 +1,6 @@
 # Breaks that are wanted. One line each: the method, the path and the sentence
 # that check-released.sh prints for it. Say why in a comment above the line.
 # Empty this list when openapi.json here is replaced: see README.md.
+
+# Only an operator sets the groups of a school. No app, installed or not, calls it.
+PUT /schools/{schoolId}/school-group the endpoint no longer allows anonymous access and now only accepts `bearer`

@@ -91,7 +91,9 @@ describe("the daily cleanup", () => {
     const erased = { fields: {}, fieldVersions: {}, discarded: null }
     expect(after.slice(0, 2)).toEqual(before.slice(0, 2))
     expect(after.slice(2)).toEqual(
-      before.slice(2).map((item) => ({ ...item, ...erased, blankedAt: NOW })),
+      before
+        .slice(2)
+        .map((item) => Object.assign({}, item, erased, { blankedAt: NOW })),
     )
     for (const accountId of [ALICE, BOB]) {
       const items = await itemsOf(accountId)

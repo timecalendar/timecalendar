@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import {
   Body,
   Controller,
@@ -13,6 +14,7 @@ import { NotificationSubscriptionService } from "modules/notification-subscripti
 
 @ApiTags("notification-subscription")
 @Controller("notification-subscription")
+@Public()
 export class NotificationSubscriptionController {
   constructor(
     private readonly notificationSubscriptionService: NotificationSubscriptionService,

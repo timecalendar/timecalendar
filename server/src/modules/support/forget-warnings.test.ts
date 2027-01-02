@@ -59,7 +59,9 @@ describe("forgetting the dates of unused accounts", () => {
     ])
     expect(done).toEqual({ code: 0, output: "Dates forgotten: 2" })
     expect(await test.accounts()).toEqual(
-      before.map((account) => ({ ...account, unusedWarningSentAt: null })),
+      before.map((account) =>
+        Object.assign({}, account, { unusedWarningSentAt: null }),
+      ),
     )
 
     const again = await test.run(["forget-warnings"])

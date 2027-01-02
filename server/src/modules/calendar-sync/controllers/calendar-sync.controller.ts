@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import { Body, Controller, HttpStatus, Post, Req, Res } from "@nestjs/common"
 import {
   ApiBadRequestResponse,
@@ -35,6 +36,7 @@ import {
 import { pickEncoding } from "modules/shared/http/accept-encoding"
 
 @Controller("calendars")
+@Public()
 @ApiTags("Calendars")
 export class CalendarSyncController {
   constructor(

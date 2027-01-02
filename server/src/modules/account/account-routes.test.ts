@@ -1,5 +1,6 @@
 import { NestExpressApplication } from "@nestjs/platform-express"
-import { createOpenApiDocument } from "config/swagger"
+import { createOpenApiDocument } from "@lyrolab/nest-shared/openapi"
+import { openApiOptions } from "config/swagger"
 import { AccountModule } from "modules/account/account.module"
 import { ACCOUNT_ERRORS } from "modules/account/errors/account-error.model"
 import { getPerson } from "modules/account/person"
@@ -56,7 +57,7 @@ describe("the routes of accounts and sync", () => {
       { overrides: [tokens.override, noRateLimit] },
     )
     dataSource = app.get(DataSource)
-    const document = createOpenApiDocument(app)
+    const document = createOpenApiDocument(app, openApiOptions)
     schemas = document.components?.schemas ?? {}
     operations = Object.fromEntries(
       Object.entries(document.paths).flatMap(([path, methods]) =>

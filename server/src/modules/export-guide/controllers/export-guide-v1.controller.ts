@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import { Controller, Get, Headers, Query, Res } from "@nestjs/common"
 import {
   ApiBadRequestResponse,
@@ -19,6 +20,7 @@ import { ExportGuideService } from "modules/export-guide/services/export-guide.s
 import { acceptsGzip } from "modules/shared/http/accept-encoding"
 
 @Controller("v1/export-guides")
+@Public()
 @ApiTags("Export Guides")
 export class ExportGuideV1Controller {
   constructor(private readonly service: ExportGuideService) {}

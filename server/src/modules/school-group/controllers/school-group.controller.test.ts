@@ -5,10 +5,16 @@ import { SchoolGroup } from "modules/school-group/models/school-group.entity"
 import { SchoolGroupModule } from "modules/school-group/school-group.module"
 import { schoolFactory } from "modules/school/factories/school.factory"
 import createTestApp from "test-utils/create-test-app"
+import { API_TOKEN } from "config/constants"
 import { assertChanges } from "test-utils/typeorm/assert-changes"
 import { DataSource } from "typeorm"
 
-describe("CalendarSyncController", () => {
+jest.mock("config/constants", () => ({
+  ...jest.requireActual<object>("config/constants"),
+  API_TOKEN: "operator-token",
+}))
+
+describe("SchoolGroupController", () => {
   let app: NestExpressApplication
   let dataSource: DataSource
 
@@ -65,12 +71,30 @@ describe("CalendarSyncController", () => {
       await assertChanges(dataSource, [[SchoolGroup, 1]], () =>
         request(app)
           .put(`/schools/${school.id}/school-group`)
+          .set("Authorization", `Bearer ${API_TOKEN}`)
           .send({
             groups: [{ text: "Group 1", value: "1", children: [] }],
             icalUrl: "https://url.com",
           })
           .expect(200),
       )
+    })
+
+    it.each([
+      ["no token", undefined],
+      ["another token", "Bearer wrong"],
+    ])("refuses a request with %s", async (_name, authorization) => {
+      const school = await schoolFactory().create()
+      await assertChanges(dataSource, [[SchoolGroup, 0]], () => {
+        const put = request(app).put(`/schools/${school.id}/school-group`)
+        if (authorization) void put.set("Authorization", authorization)
+        return put
+          .send({
+            groups: [{ text: "Group 1", value: "1", children: [] }],
+            icalUrl: "https://url.com",
+          })
+          .expect(403)
+      })
     })
   })
 
@@ -86,6 +110,15 @@ describe("CalendarSyncController", () => {
       expect(body.url).toBe(
         "http://timecalendar.app/ical?project=1&resources=1,2,3&calType=ical&firstDate=2000-01-01&lastDate=2038-01-01",
       )
+    })
+
+    it("refuses groups that are not a list", async () => {
+      const schoolGroup = await schoolGroupFactory().create()
+
+      await request(app)
+        .post(`/schools/${schoolGroup.school.id}/school-group/ical`)
+        .send({ groups: "1" })
+        .expect(400)
     })
   })
 })

@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import {
   BadRequestException,
   Controller,
@@ -42,6 +43,7 @@ class FeedNamePipe implements PipeTransform<string, string> {
 /** A school file whose version a tester chooses. See README.md. */
 @ApiExcludeController()
 @Controller(TEST_FEED_PATH)
+@Public()
 export class TestFeedController {
   constructor(private readonly service: TestFeedService) {}
 

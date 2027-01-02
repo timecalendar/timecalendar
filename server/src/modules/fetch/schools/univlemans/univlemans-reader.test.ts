@@ -232,7 +232,8 @@ describe("univlemansReader", () => {
   })
 
   it("leaves a list of guests in the notes", () => {
-    const guests = [..."ABCDEFGHIJKLMN"].map(
+    const guests = Array.from(
+      "ABCDEFGHIJKLMN",
       (letter) => `DUPONT${letter} MARIE`,
     )
 

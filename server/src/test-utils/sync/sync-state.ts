@@ -50,7 +50,7 @@ export const writeCalendars = async (
   )
   await manager.save(
     School,
-    [...schools].map(([id, school]) => ({ ...school, id })),
+    [...schools].map(([id, school]) => Object.assign({}, school, { id })),
   )
   await manager.save(
     Calendar,
