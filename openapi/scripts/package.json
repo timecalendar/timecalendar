@@ -10,7 +10,7 @@
   "license": "ISC",
   "dependencies": {
     "@types/node": "^24.19.4",
-    "glob": "^15.0.3",
+    "glob": "^15.0.14",
     "ts-node": "^10.9.2"
   }
 }
