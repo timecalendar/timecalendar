@@ -618,6 +618,11 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Set school groups",
         "tags": [
           "Schools"
@@ -3406,6 +3411,18 @@
       "CreateMigrationReportDto": {
         "type": "object",
         "properties": {
+          "datasets": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "errors": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "reportId": {
             "type": "string",
             "format": "uuid"
@@ -3464,16 +3481,6 @@
             "type": "string",
             "maxLength": 50
           },
-          "datasets": {
-            "type": "object"
-          },
-          "errors": {
-            "maxItems": 100,
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          },
           "examplesTruncated": {
             "type": "boolean"
           },
@@ -3490,6 +3497,8 @@
           }
         },
         "required": [
+          "datasets",
+          "errors",
           "reportId",
           "schemaVersion",
           "platform",
@@ -3502,8 +3511,6 @@
           "attemptCount",
           "outcome",
           "reason",
-          "datasets",
-          "errors",
           "examplesTruncated",
           "calendarIds",
           "calendarIdsTruncated"

@@ -90,11 +90,10 @@ describe("buildE2eCalendarEvents", () => {
       // `E2E Today Seminar` at 16:00-18:00 on the seed day — and it must NOT
       // survive the crossing.
       const seminar = eventByTitle(events, "E2E Hide Seminar")
-      const onSeedDay: CalendarEvent = {
-        ...seminar,
+      const onSeedDay: CalendarEvent = Object.assign({}, seminar, {
         startsAt: new Date("2026-08-28T16:00:00.000Z"),
         endsAt: new Date("2026-08-28T18:00:00.000Z"),
-      }
+      })
 
       expect(intersects(onSeedDay, agendaWindow(SEED_NOW))).toBe(true)
       expect(intersects(onSeedDay, agendaWindow(AFTER_MIDNIGHT))).toBe(false)

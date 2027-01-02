@@ -1,0 +1,16 @@
+{
+  "slug": "timecalendar",
+  "appId": "fr.samuelprak.timecalendar.dev",
+  "env": {
+    "APP_VARIANT": "development",
+    "BACKEND_ENVIRONMENT_CAPABILITY": "development"
+  },
+  "backend": {
+    "runtimeFile": ".worker/runtime.json",
+    "portPath": "services.backend.port",
+    "env": {
+      "EXPO_PUBLIC_API_URL": "http://localhost:{apiPort}"
+    },
+    "sharedPorts": [37293]
+  }
+}

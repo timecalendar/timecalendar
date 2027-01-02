@@ -1,3 +1,4 @@
+import { ApiProperty } from "@nestjs/swagger"
 import {
   ArrayMaxSize,
   IsArray,
@@ -82,12 +83,18 @@ export class MigrationReport {
 
   @Column("jsonb")
   @IsObject()
+  @ApiProperty({ type: "object", additionalProperties: true })
   datasets: object
 
   @Column("jsonb")
   @IsArray()
   @ArrayMaxSize(100)
   @IsObject({ each: true })
+  @ApiProperty({
+    type: "array",
+    maxItems: 100,
+    items: { type: "object", additionalProperties: true },
+  })
   errors: object[]
 
   @Column("boolean")

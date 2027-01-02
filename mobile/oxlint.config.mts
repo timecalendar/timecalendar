@@ -5,6 +5,8 @@
 // matches a file supplies its options. That is why every block that re-sets
 // `no-restricted-imports` re-calls `restrictedImports()` with the full set of
 // flags instead of listing only what it changes.
+
+import { lyrolabMobileOxlint } from "@lyrolab/mobile-shared/lint"
 import { readdirSync } from "node:fs"
 import { defineConfig, type OxlintOverride } from "oxlint"
 
@@ -553,6 +555,7 @@ const importsBlock = (
 })
 
 export default defineConfig({
+  extends: [lyrolabMobileOxlint],
   plugins: ["typescript", "react", "import", "oxc", "unicorn", "jest"],
   jsPlugins: [
     { name: "local", specifier: "./tools/eslint-rules/index.js" },

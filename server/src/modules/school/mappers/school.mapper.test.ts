@@ -91,7 +91,7 @@ describe("SchoolMapper export-guide compatibility", () => {
     "opens the right steps when the address of a %s school tells them (%s)",
     (assistant, intranetUrl, guide) => {
       const mapped = mapper.toSchoolForList(
-        { ...school(assistant), intranetUrl },
+        Object.assign(school(assistant), { intranetUrl }),
         "v1",
       )
       expect(mapped.exportGuide.providerSlug).toBe(guide)
@@ -100,10 +100,9 @@ describe("SchoolMapper export-guide compatibility", () => {
   )
 
   it("keeps the common guide while the active catalogue lacks the exact one", () => {
-    const input = {
-      ...school("ade"),
+    const input = Object.assign(school("ade"), {
       intranetUrl: "https://edt.ecole.example/portal/",
-    }
+    })
     const slugWith = (...guides: string[]) =>
       mapper.toSchoolForList(input, "v1", new Set(guides)).exportGuide
         .providerSlug

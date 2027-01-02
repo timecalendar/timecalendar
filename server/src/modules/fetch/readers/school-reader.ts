@@ -397,7 +397,7 @@ export const applyReadTemplate = (
         : [...event.tags, ...template.addedTags],
     description: template.description,
     fields: template.canceled
-      ? { ...event.fields, canceled: true }
+      ? Object.assign({}, event.fields, { canceled: true })
       : event.fields,
     ...(template.source ? { source: { ...template.source } } : {}),
   }

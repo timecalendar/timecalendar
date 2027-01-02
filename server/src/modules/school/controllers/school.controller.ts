@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import { createHash } from "node:crypto"
 import {
   Body,
@@ -52,6 +53,7 @@ const matchesIfNoneMatch = (
 }
 
 @Controller("schools")
+@Public()
 @ApiTags("Schools")
 export class SchoolController {
   constructor(private readonly service: SchoolService) {}

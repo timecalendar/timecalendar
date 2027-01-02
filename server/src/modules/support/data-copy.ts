@@ -196,19 +196,19 @@ export const collectData = (
     return {
       about: ABOUT,
       madeAt: new Date(),
-      account: {
-        ...row,
+      account: Object.assign({}, row, {
         supportCode: supportCodeOf(accountId),
         version: Number(row.version),
         storedBytes: Number(row.storedBytes),
-      },
+      }),
       login: login ?? "erased",
       items,
-      calendars: links.map((link) => ({
-        ...link,
-        name: nameOf(link.subscriptionId),
-        school: schools.get(link.calendarId) ?? null,
-      })),
+      calendars: links.map((link) =>
+        Object.assign({}, link, {
+          name: nameOf(link.subscriptionId),
+          school: schools.get(link.calendarId) ?? null,
+        }),
+      ),
       receivedChanges: accepted,
     }
   })

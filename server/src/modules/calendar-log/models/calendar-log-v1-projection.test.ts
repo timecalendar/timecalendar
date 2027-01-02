@@ -24,7 +24,9 @@ const source = (count: number): CalendarLogV1 => ({
       const previousItem = event("changed", index)
       return {
         previousItem,
-        newItem: { ...event("changed-after", index), uid: previousItem.uid },
+        newItem: Object.assign(event("changed-after", index), {
+          uid: previousItem.uid,
+        }),
       }
     }),
     oldItems: Array.from({ length: count }, (_, index) => event("old", index)),
@@ -110,7 +112,9 @@ describe("CalendarLogV1 projection", () => {
   it("returns one oversized atomic entry alone so pagination can progress", () => {
     const item = source(0)
     item.calendarChange.newItems = [
-      { ...event("huge", 0), title: "x".repeat(MAX_FRAGMENT_BYTES + 1) },
+      Object.assign(event("huge", 0), {
+        title: "x".repeat(MAX_FRAGMENT_BYTES + 1),
+      }),
       event("following", 1),
     ]
 

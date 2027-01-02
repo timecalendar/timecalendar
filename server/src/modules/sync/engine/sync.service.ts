@@ -277,7 +277,7 @@ export class SyncService {
       restores: [...restores, { epoch, position: version }],
     }
     await manager.update(Account, { id }, changed)
-    return restart({ ...account, ...changed })
+    return restart(Object.assign({}, account, changed))
   }
 
   private async applyChanges(

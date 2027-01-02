@@ -58,6 +58,12 @@ export default defineConfig({
     "react/no-unescaped-entities": "error",
     "react/require-render-return": "error",
 
+    // Tests answer requests with MSW: the client itself stays real.
+    "lyrolab/no-mocked-client": [
+      "error",
+      { modules: ["@timecalendar/api-client", "axios"] },
+    ],
+
     "import/no-anonymous-default-export": "warn",
 
     "jsx-a11y/alt-text": ["warn", { elements: ["img"], img: ["Image"] }],

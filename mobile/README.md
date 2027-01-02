@@ -34,6 +34,17 @@ The generated Android project builds all four ABIs by default. For a physical de
 ORG_GRADLE_PROJECT_reactNativeArchitectures=arm64-v8a pnpm run android
 ```
 
+## Run on a leased device
+
+```bash
+pnpm run dev-device                     # iOS simulator
+pnpm run dev-device --platform android  # Android emulator
+```
+
+It leases one device from the service at `SIMLOCK_URL`, installs the dev client, starts Metro and opens the app, then frees the device when it ends. When `pnpm worker up` runs in this checkout, the app uses its backend and its login server.
+
+The dev client must already exist for this native code, under its Expo fingerprint, in the `dev-clients` folder of the lease service. Otherwise, pass one with `--artifact <path or URL>`. The settings are in `dev-device.config.json`, and every option is in the README of `@lyrolab/mobile-shared`.
+
 ## Run on a physical iOS device
 
 Same dev build, over USB. Plug in the iPhone, unlock it, tap **Trust This Computer**, then:

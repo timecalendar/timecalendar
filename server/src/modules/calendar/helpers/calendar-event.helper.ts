@@ -13,11 +13,10 @@ type ForPublicParams = {
 @Injectable()
 export class CalendarEventHelper {
   forPublic({ calendarEvent, color }: ForPublicParams): CalendarEventForPublic {
-    return {
-      ...calendarEvent,
+    return Object.assign({}, calendarEvent, {
       color: color ?? DEFAULT_COLOR,
       groupColor: DEFAULT_COLOR,
-    }
+    })
   }
 
   fromFetcherCalendarEvent(

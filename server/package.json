@@ -28,7 +28,7 @@
     "simulate:bugs": "node test/simulation/find-bugs.js",
     "record:installed-version": "jest --runInBand --testRegex installed-versions/record.ts --forceExit",
     "app:tsnode": "ts-node -r tsconfig-paths/register -r dotenv/config",
-    "generate:openapi": "npm run build && NODE_ENV=test node dist/generate-openapi.js",
+    "generate:openapi": "npm run build && ../ci/generate-dummy-firebase-key.sh dist/dummy-firebase-key.json && NODE_ENV=test SERVICE_ACCOUNT_KEY_PATH=dist/dummy-firebase-key.json node dist/generate-openapi.js",
     "typeorm": "npm run app:tsnode ./node_modules/typeorm/cli -- -d src/data-source.ts",
     "calendar:delete": "node -r dotenv/config dist/scripts/delete-calendar.js",
     "accounts:replay-deletions": "node -r dotenv/config dist/scripts/replay-deletions.js",
@@ -59,7 +59,7 @@
     "@bull-board/api": "^9.14.0",
     "@bull-board/express": "^9.14.0",
     "@golevelup/ts-jest": "^3.0.0",
-    "@lyrolab/nest-shared": "^2.13.1",
+    "@lyrolab/nest-shared": "^3.0.1",
     "@nestjs/bullmq": "^11.0.5",
     "@nestjs/cli": "^11.0.24",
     "@nestjs/common": "^11.2.12",
@@ -77,6 +77,7 @@
     "@openfeature/nestjs-sdk": "^0.2.7",
     "@openfeature/ofrep-provider": "^0.2.5",
     "@openfeature/server-sdk": "^1.23.0",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
     "@opentelemetry/api": "1.9.0",
     "@opentelemetry/api-logs": "0.219.0",
     "@opentelemetry/auto-instrumentations-node": "0.77.0",
@@ -173,7 +174,7 @@
       ]
     },
     "transformIgnorePatterns": [
-      "/node_modules/(?!(msw|@mswjs|@bundled-es-modules|@open-draft|headers-polyfill|rettime|until-async|ai|@ai-sdk|@workflow|jose)/)(?!.*/node_modules/)"
+      "/node_modules/(?!(msw|@mswjs|@bundled-es-modules|@open-draft|headers-polyfill|rettime|until-async|ai|@ai-sdk|@openrouter|@workflow|jose)/)(?!.*/node_modules/)"
     ],
     "moduleNameMapper": {
       "^zod/v4/locales/(.*)\\.js$": "zod/v4/locales/$1.cjs"

@@ -2,10 +2,17 @@
   "name": "root",
   "private": true,
   "packageManager": "pnpm@12.28.0",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.22.1",
+      "onFail": "error"
+    }
+  },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
-    "@lyrolab/worker-env": "^2.0.0",
+    "@lyrolab/worker-env": "^2.2.2",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0"
   },

@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import { Controller, Get, Header, Headers } from "@nestjs/common"
 import {
   ApiHeader,
@@ -14,6 +15,7 @@ import { AccountSwitches } from "modules/client-configuration/services/account-s
 import { RepeatSwitches } from "modules/client-configuration/services/repeat-switches.service"
 
 @Controller("v1/client-configuration")
+@Public()
 @ApiTags("Client configuration")
 export class ClientConfigurationController {
   constructor(

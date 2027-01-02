@@ -41,9 +41,9 @@ describe("the examples of client-core/examples/sync.json", () => {
         expect(answer.epoch).not.toBe(example.before.account.epoch)
         expect(answer.epoch).toMatch(/^[\da-f-]{36}$/)
       }
-      expect({ ...answer, ...(nextEpoch && { epoch: nextEpoch }) }).toEqual(
-        example.answer,
-      )
+      expect(
+        Object.assign({}, answer, nextEpoch && { epoch: nextEpoch }),
+      ).toEqual(example.answer)
     },
   )
 })

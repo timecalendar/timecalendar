@@ -1,4 +1,5 @@
 import { createOpenAI } from "@ai-sdk/openai"
+import { aiAttribution } from "@lyrolab/nest-shared/ai"
 import { Injectable, Logger } from "@nestjs/common"
 import { generateText } from "ai"
 import { OPENAI_API_KEY } from "config/constants"
@@ -87,6 +88,10 @@ export class SchoolProfileGenerationService {
     try {
       // Generate profile data using AI
       const { text } = await generateText({
+        ...aiAttribution({
+          functionId: "school-profile.generate",
+          actor: "script:generate-school-profiles",
+        }),
         model: openai("gpt-4.1"),
         prompt: this.buildPrompt(school.name, school.siteUrl),
         temperature: 0.3,

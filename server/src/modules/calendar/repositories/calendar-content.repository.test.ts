@@ -188,7 +188,7 @@ describe("CalendarContentRepository (PostgreSQL)", () => {
       )
 
       const before = await readTuple(calendar.id)
-      const mutated = { ...baseEvent(), ...patch }
+      const mutated = Object.assign(baseEvent(), patch)
 
       await repository.saveWithTransaction(
         calendar.id,

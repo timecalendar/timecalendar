@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import { Controller, Get, Query } from "@nestjs/common"
 import { ApiTags, ApiOperation } from "@nestjs/swagger"
 import { FeatureFlagEvaluationQueryDto } from "modules/feature-flag/models/dto/feature-flag-evaluation-query.dto"
@@ -6,6 +7,7 @@ import { FeatureFlagService } from "modules/feature-flag/services/feature-flag.s
 
 @ApiTags("feature-flags")
 @Controller("feature-flags")
+@Public()
 export class FeatureFlagController {
   constructor(private readonly featureFlagService: FeatureFlagService) {}
 

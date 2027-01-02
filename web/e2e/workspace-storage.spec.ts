@@ -590,7 +590,17 @@ test.describe("two tabs", () => {
     await expect(toggle).toBeChecked({ checked })
 
     await banner.getByRole("button", { name: "Recharger" }).click()
-    await expect(toggles(page)).toHaveCount(12)
+    // The page cannot read whether an account has the calendars: it shows none.
+    await expect(
+      page.getByRole("progressbar", {
+        name: "Ouverture de votre emploi du temps",
+      }),
+    ).toBeVisible()
+    await expect(banner).toBeVisible()
+    await expect(
+      banner.getByRole("button", { name: "Recharger" }),
+    ).toBeVisible()
+    await expect(toggles(page)).toHaveCount(0)
   })
 })
 

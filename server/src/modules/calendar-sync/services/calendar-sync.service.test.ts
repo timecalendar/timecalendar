@@ -443,7 +443,7 @@ describe("CalendarSyncService", () => {
         ],
         async () => {
           await expect(
-            service.sync({ ...calendar, url }),
+            service.sync(Object.assign({}, calendar, { url })),
           ).rejects.toMatchObject({
             name: "CalendarSyncFailure",
             message: "Unsupported calendar URL",

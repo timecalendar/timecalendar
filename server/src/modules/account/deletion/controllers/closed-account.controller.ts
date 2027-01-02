@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import { RateLimit } from "@lyrolab/nest-shared/rate-limit"
 import { Controller, Get, Param, ParseUUIDPipe } from "@nestjs/common"
 import { ApiOkResponse, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger"
@@ -12,6 +13,7 @@ import { ApiAccountErrors } from "modules/account/errors/api-account-errors.deco
 export const CLOSED_ACCOUNTS_LIMIT = 60
 
 @Controller("v1/closed-accounts")
+@Public()
 @ApiTags("Accounts")
 export class ClosedAccountController {
   constructor(private readonly closedAccounts: ClosedAccountsService) {}

@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import {
   Body,
   Controller,
@@ -37,6 +38,7 @@ import { CalendarService } from "modules/calendar/services/calendar.service"
  * both routes move together, or neither does.
  */
 @Controller("v1/calendars")
+@Public()
 @ApiTags("Calendars")
 export class CalendarV1Controller {
   constructor(private readonly calendarService: CalendarService) {}

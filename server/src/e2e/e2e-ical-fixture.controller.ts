@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import { Controller, Get, Header } from "@nestjs/common"
 import { ApiExcludeController } from "@nestjs/swagger"
 
@@ -46,6 +47,7 @@ export function buildE2eIcalFixture(now = new Date()): string {
 /** Internal native-harness fixture; deliberately absent from Swagger/OpenAPI. */
 @ApiExcludeController()
 @Controller(E2E_ICAL_FIXTURE_PATH)
+@Public()
 export class E2eIcalFixtureController {
   @Get()
   @Header("Content-Type", "text/calendar; charset=utf-8")

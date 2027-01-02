@@ -135,6 +135,19 @@ describe("ContactController", () => {
       expect(feedbackProvider.send).not.toHaveBeenCalled()
     })
 
+    it("refuses a calendarIds that is not a list", async () => {
+      await request(app)
+        .post("/contact")
+        .send({
+          message: "My message",
+          email: "martin.matin@email.com",
+          calendarIds: "one-id",
+        })
+        .expect(400)
+
+      expect(feedbackProvider.send).not.toHaveBeenCalled()
+    })
+
     it("returns a static 503 when feedback delivery fails", async () => {
       feedbackProvider.send.mockRejectedValueOnce(new TestDeliveryError())
 

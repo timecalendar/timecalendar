@@ -40,11 +40,12 @@ describe("a new epoch for every account", () => {
     const after = await accounts()
     after.forEach((account, index) => {
       const { epoch, version } = before[index]
-      expect(account).toEqual({
-        ...before[index],
-        epoch: expect.stringMatching(UUID_V4),
-        restores: [{ epoch, position: Number(version) }],
-      })
+      expect(account).toEqual(
+        Object.assign({}, before[index], {
+          epoch: expect.stringMatching(UUID_V4),
+          restores: [{ epoch, position: Number(version) }],
+        }),
+      )
       expect(account.epoch).not.toBe(epoch)
     })
     expect(after[0].epoch).not.toBe(after[1].epoch)

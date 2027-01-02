@@ -303,6 +303,8 @@ export interface CreateCalendarRepDto {
     'token': string;
 }
 export interface CreateMigrationReportDto {
+    'datasets': { [key: string]: any; };
+    'errors': Array<{ [key: string]: any; }>;
     'reportId': string;
     'schemaVersion': number;
     'platform': CreateMigrationReportDtoPlatformEnum;
@@ -317,8 +319,6 @@ export interface CreateMigrationReportDto {
     'attemptCount': number;
     'outcome': CreateMigrationReportDtoOutcomeEnum;
     'reason': string;
-    'datasets': object;
-    'errors': Array<object>;
     'examplesTruncated': boolean;
     'calendarIds': Array<string>;
     'calendarIdsTruncated': boolean;
@@ -3202,6 +3202,10 @@ export const SchoolsApiAxiosParamCreator = function (configuration?: Configurati
             const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
+
+            // authentication bearer required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     

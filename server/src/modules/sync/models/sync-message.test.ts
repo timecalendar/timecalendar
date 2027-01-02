@@ -1,4 +1,5 @@
-import { createOpenApiDocument } from "config/swagger"
+import { createOpenApiDocument } from "@lyrolab/nest-shared/openapi"
+import { openApiOptions } from "config/swagger"
 import { SYNC_KINDS } from "modules/sync/kinds/sync-kinds.model"
 import { SyncModule } from "modules/sync/sync.module"
 import createTestApp from "test-utils/create-test-app"
@@ -166,7 +167,7 @@ describe("the messages of POST /v1/sync", () => {
 
   beforeAll(async () => {
     const app = await createTestApp({ imports: [SyncModule] })
-    check = createSchemaChecker(createOpenApiDocument(app))
+    check = createSchemaChecker(createOpenApiDocument(app, openApiOptions))
   })
 
   const changed = (change: object) => ({
@@ -243,7 +244,7 @@ describe("the fields of each kind", () => {
 
   beforeAll(async () => {
     const app = await createTestApp({ imports: [SyncModule] })
-    check = createSchemaChecker(createOpenApiDocument(app))
+    check = createSchemaChecker(createOpenApiDocument(app, openApiOptions))
   })
 
   const whole = {

@@ -1,3 +1,4 @@
+import { Public } from "@lyrolab/nest-shared/auth"
 import { Body, Controller, HttpCode, Post, Res } from "@nestjs/common"
 import { ApiOperation, ApiTags } from "@nestjs/swagger"
 import { Response } from "express"
@@ -6,6 +7,7 @@ import { GetCalendarLogsDto } from "modules/calendar-log/models/dto/get-calendar
 import { CalendarLogGet } from "modules/calendar-log/models/dto/calendar-log-get.dto"
 
 @Controller("calendar-logs")
+@Public()
 @ApiTags("Calendar Logs")
 export class CalendarLogController {
   constructor(private readonly service: CalendarLogService) {}

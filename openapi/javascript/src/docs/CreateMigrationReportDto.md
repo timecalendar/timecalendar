@@ -5,6 +5,8 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**datasets** | **{ [key: string]: any; }** |  | [default to undefined]
+**errors** | **Array&lt;{ [key: string]: any; }&gt;** |  | [default to undefined]
 **reportId** | **string** |  | [default to undefined]
 **schemaVersion** | **number** |  | [default to undefined]
 **platform** | **string** |  | [default to undefined]
@@ -19,8 +21,6 @@ Name | Type | Description | Notes
 **attemptCount** | **number** |  | [default to undefined]
 **outcome** | **string** |  | [default to undefined]
 **reason** | **string** |  | [default to undefined]
-**datasets** | **object** |  | [default to undefined]
-**errors** | **Array&lt;object&gt;** |  | [default to undefined]
 **examplesTruncated** | **boolean** |  | [default to undefined]
 **calendarIds** | **Array&lt;string&gt;** |  | [default to undefined]
 **calendarIdsTruncated** | **boolean** |  | [default to undefined]
@@ -31,6 +31,8 @@ Name | Type | Description | Notes
 import { CreateMigrationReportDto } from './api';
 
 const instance: CreateMigrationReportDto = {
+    datasets,
+    errors,
     reportId,
     schemaVersion,
     platform,
@@ -45,8 +47,6 @@ const instance: CreateMigrationReportDto = {
     attemptCount,
     outcome,
     reason,
-    datasets,
-    errors,
     examplesTruncated,
     calendarIds,
     calendarIdsTruncated,
