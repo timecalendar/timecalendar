@@ -59,7 +59,7 @@
     "@bull-board/api": "^9.14.0",
     "@bull-board/express": "^9.14.0",
     "@golevelup/ts-jest": "^3.0.0",
-    "@lyrolab/nest-shared": "^3.0.0",
+    "@lyrolab/nest-shared": "^3.0.1",
     "@nestjs/bullmq": "^11.0.5",
     "@nestjs/cli": "^11.0.24",
     "@nestjs/common": "^11.2.12",

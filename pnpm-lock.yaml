@@ -742,8 +742,8 @@ importers:
         specifier: ^3.0.0
         version: 3.0.0
       '@lyrolab/nest-shared':
-        specifier: ^3.0.0
-        version: 3.0.0(bd9fcff5c2e9ff5219b3cda1a830d4f1)
+        specifier: ^3.0.1
+        version: 3.0.1(bd9fcff5c2e9ff5219b3cda1a830d4f1)
       '@nestjs/bullmq':
         specifier: ^11.0.5
         version: 11.0.5(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.12(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.2))(bullmq@5.81.6(supports-color@8.1.1))
@@ -4408,8 +4408,8 @@ packages:
       react-native:
         optional: true
 
-  '@lyrolab/nest-shared@3.0.0':
-    resolution: {integrity: sha512-UzUTufytfJUgj1GrdF73I6timTwCBCMAPD+Gcd2SZOrNPmaG5IhZiWFQKnASWVmC6+6jVGa0k4PUxtST65EdDg==}
+  '@lyrolab/nest-shared@3.0.1':
+    resolution: {integrity: sha512-UQAIaBeNv53jsHfEtwMNeMkim0/0zH4THqV/u8AcNOidR8v8uahwfREp0v/gsTajjNqQOlI3g5tYAsp21ialXg==}
     peerDependencies:
       '@ai-sdk/provider': ^4.0.0
       '@aws-sdk/client-s3': ^3.729.0
@@ -19065,7 +19065,7 @@ snapshots:
       react: 19.3.0
       react-native: 0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)
 
-  '@lyrolab/nest-shared@3.0.0(bd9fcff5c2e9ff5219b3cda1a830d4f1)':
+  '@lyrolab/nest-shared@3.0.1(bd9fcff5c2e9ff5219b3cda1a830d4f1)':
     dependencies:
       '@keyv/redis': 4.6.0(keyv@5.6.0)
       '@nestjs/bullmq': 11.0.5(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.12(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.2))(bullmq@5.81.6(supports-color@8.1.1))
